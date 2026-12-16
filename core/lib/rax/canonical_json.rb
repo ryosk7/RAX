@@ -22,6 +22,12 @@ module Rax
   module CanonicalJSON
     class Error < ArgumentError; end
 
+    # Error messages are bounded and never run code of the value being
+    # rejected (no inspect/to_s of arbitrary objects): the core will hand this
+    # module data shaped by the guest.
+    MAX_MESSAGE_BYTES = 1000
+    PREVIEW_BYTES = 64
+
     def self.generate(value)
       out = +""
       write(value, out, "$")
@@ -39,7 +45,7 @@ module Rax
       when false then out << "false"
       when nil then out << "null"
       else
-        raise Error, "#{path}: unsupported value of #{value.class}: #{value.inspect}"
+        fail!(path, "unsupported value #{describe(value)}")
       end
     end
     private_class_method :write
@@ -48,10 +54,15 @@ module Rax
       hash.each_key do |key|
         unless key.is_a?(String) && (key.encoding == Encoding::UTF_8 || key.encoding == Encoding::US_ASCII) &&
             key.valid_encoding?
-          raise Error, "#{path}: object key #{key.inspect} is not a valid UTF-8 String"
+          fail!(path, "object key #{describe(key)} is not a valid UTF-8 String")
         end
       end
       members = hash.to_a.sort_by { |key, _| key.b }
+      # A compare_by_identity Hash can hold two distinct Strings with equal
+      # content; two members with one name are not canonical JSON.
+      members.each_cons(2) do |(a, _), (b, _)|
+        fail!(path, "duplicate object key #{describe(a)}") if a == b
+      end
       out << "{"
       members.each_with_index do |(key, value), index|
         out << "," unless index.zero?
@@ -81,7 +92,7 @@ module Rax
     def self.write_string(string, out, path)
       unless (string.encoding == Encoding::UTF_8 || string.encoding == Encoding::US_ASCII) &&
           string.valid_encoding?
-        raise Error, "#{path}: string #{string.inspect} is not valid UTF-8"
+        fail!(path, "string #{describe(string)} is not valid UTF-8")
       end
       out << '"'
       string.each_char do |char|
@@ -102,7 +113,7 @@ module Rax
     private_class_method :write_string
 
     def self.write_integer(n, out, path)
-      raise Error, "#{path}: integer #{n} does not print as a double" unless integer_qualified?(n)
+      fail!(path, "integer #{describe(n)} does not print as a double") unless integer_qualified?(n)
       out << n.to_s
     end
     private_class_method :write_integer
@@ -129,7 +140,7 @@ module Rax
 
     def self.write_float(x, out, path)
       unless x.finite?
-        raise Error, "#{path}: non-finite float #{x.inspect}"
+        fail!(path, "non-finite float #{describe(x)}")
       end
       if x.zero?
         out << "0" # also -0.0, which prints as "0" per the spec
@@ -200,5 +211,43 @@ module Rax
       end
     end
     private_class_method :write_number
+
+    def self.fail!(path, what)
+      message = "#{path}: #{what}"
+      message = message.byteslice(0, MAX_MESSAGE_BYTES).scrub("") if message.bytesize > MAX_MESSAGE_BYTES
+      raise Error, message
+    end
+    private_class_method :fail!
+
+    # A short description of a rejected value: its class, plus a bounded
+    # preview for the core scalar types. Nothing of the value runs: the class
+    # is read through Kernel#class (a BasicObject has none and is named so).
+    def self.describe(value)
+      klass = begin
+        Kernel.instance_method(:class).bind_call(value)
+      rescue TypeError
+        return "of BasicObject"
+      end
+      preview =
+        case value
+        when String then preview_string(value)
+        when Symbol then ":" + preview_string(value.name)
+        when Integer
+          text = value.to_s
+          text.length > PREVIEW_BYTES ? "#{text[0, PREVIEW_BYTES]}... (#{text.length} digits)" : text
+        when Float then value.nan? ? "NaN" : value.to_s
+        end
+      preview ? "of #{klass} #{preview}" : "of #{klass}"
+    end
+    private_class_method :describe
+
+    # String#dump of the first PREVIEW_BYTES bytes (dump escapes invalid
+    # bytes instead of raising), with the total size when cut.
+    def self.preview_string(string)
+      head = string.byteslice(0, PREVIEW_BYTES)
+      suffix = string.bytesize > head.bytesize ? "... (#{string.bytesize} bytes)" : ""
+      head.dump + suffix
+    end
+    private_class_method :preview_string
   end
 end

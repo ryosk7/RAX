@@ -267,6 +267,14 @@ module Rax
       end
       # a String scope_digest is accepted
       EffectRequest.new(**base.merge(scope_digest: "s" * 64))
+      # equal keys in a compare_by_identity args Hash are rejected, not
+      # merged silently by the copy
+      identity = {}.compare_by_identity
+      identity[+"path"] = "a"
+      identity[+"path"] = "b"
+      assert_raises(Rax::CanonicalJSON::Error) { EffectRequest.new(**base.merge(args: identity)) }
+      nested = { "outer" => identity }
+      assert_raises(Rax::CanonicalJSON::Error) { EffectRequest.new(**base.merge(args: nested)) }
     end
 
     def test_effect_request_is_deeply_frozen

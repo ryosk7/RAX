@@ -85,7 +85,7 @@ module Rax
     end
 
     def test_key_order_by_utf8_bytes
-      # U+FF61 (fullwidth A) encodes as EF BD A1 and U+1F600 (grinning
+      # U+FF61 (HALFWIDTH IDEOGRAPHIC FULL STOP) encodes as EF BD A1 and U+1F600 (grinning
       # face) as F0 9F 98 80: by UTF-8 bytes U+FF61 sorts first, but by
       # UTF-16 code units its first unit D83D < FF61, so U+1F600 sorts
       # first. The design (and this module) sort by UTF-8 bytes.
@@ -178,6 +178,46 @@ module Rax
         Rax::CanonicalJSON.generate([100000000000000000000, 18446744073709552000]))
     end
 
+    def test_duplicate_keys_in_identity_hash_are_rejected
+      h = {}.compare_by_identity
+      h[+"k"] = 1
+      h[+"k"] = 2
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate({ "outer" => h }) }
+      assert_includes e.message, "$[\"outer\"]"
+      assert_includes e.message, "duplicate"
+      # distinct keys in an identity hash are fine
+      ok = {}.compare_by_identity
+      ok[+"b"] = 2
+      ok[+"a"] = 1
+      assert_equal '{"a":1,"b":2}', Rax::CanonicalJSON.generate(ok)
+    end
+
+    def test_error_messages_are_bounded
+      big = ("\xFF".b * 5_000_000).force_encoding(Encoding::UTF_8)
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate([big]) }
+      assert_operator e.message.bytesize, :<=, Rax::CanonicalJSON::MAX_MESSAGE_BYTES
+      assert_includes e.message, "5000000 bytes"
+      huge_key = { ("k" * 5_000_000) => Float::NAN }
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate(huge_key) }
+      assert_operator e.message.bytesize, :<=, Rax::CanonicalJSON::MAX_MESSAGE_BYTES
+      assert e.message.valid_encoding?
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate([10**5000]) }
+      assert_operator e.message.bytesize, :<=, Rax::CanonicalJSON::MAX_MESSAGE_BYTES
+    end
+
+    def test_rejection_never_runs_the_values_code
+      hostile = Object.new
+      def hostile.inspect = raise("inspect called")
+      def hostile.to_s = raise("to_s called")
+      def hostile.class = raise("class called")
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate([hostile]) }
+      assert_includes e.message, "Object"
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate({ "b" => BasicObject.new }) }
+      assert_includes e.message, "BasicObject"
+      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate({ hostile => 1 }) }
+      assert_includes e.message, "object key"
+    end
+
     def test_frozen_utf8_and_input_unchanged
       input = { "b" => [1, 2.5], "a" => { "z" => nil, "y" => true }, "s" => "\u{1F600}" }
       copy = Marshal.load(Marshal.dump(input))
@@ -204,11 +244,15 @@ module Rax
           end
         else
           refute_includes " \t\n\r", c,
-            -> { "whitespace outside strings in output #{i}: #{s.inspect}" }
+            -> { "whitespace outside strings in output #{i} (seed #{PROPERTY_SEED}): #{s.inspect}" }
         end
       end
-      refute in_string, -> { "unterminated string in output #{i}: #{s.inspect}" }
-      JSON.parse(s)
+      refute in_string, -> { "unterminated string in output #{i} (seed #{PROPERTY_SEED}): #{s.inspect}" }
+      begin
+        JSON.parse(s)
+      rescue JSON::ParserError => e
+        flunk "invalid JSON in output #{i} (seed #{PROPERTY_SEED}): #{e.message}"
+      end
     end
 
     # Re-insert every hash's keys in a shuffled order.
@@ -220,13 +264,14 @@ module Rax
       end
     end
 
-    # A random JSON-shaped value: nested Hash/Array (depth up to 6),
+    # A random JSON-shaped value: nested Hash/Array (depth up to 6; at the
+    # maximum depth a container slot becomes a leaf),
     # strings of ASCII, control, multibyte and astral characters,
     # integers within ±2**53, and finite doubles (which include integral
     # doubles with 2**53 < |x| < 1e21). Every Float produced is appended
     # to floats.
     def generate_value(rng, depth, floats)
-      case rng.rand(12)
+      case depth >= 6 ? rng.rand(7) : rng.rand(12)
       when 0 then nil
       when 1 then rng.rand(2).zero?
       when 2, 3 then generate_string(rng)
@@ -240,17 +285,11 @@ module Rax
         floats << x
         x
       when 7..11
-        if depth >= 6
-          generate_value(rng, 0, floats)
+        n = rng.rand(4)
+        if rng.rand(2).zero?
+          Array.new(n) { generate_value(rng, depth + 1, floats) }
         else
-          kind = rng.rand(2)
-          if kind.zero?
-            n = rng.rand(4)
-            Array.new(n) { generate_value(rng, depth + 1, floats) }
-          else
-            n = rng.rand(4)
-            Array.new(n) { [generate_key(rng), generate_value(rng, depth + 1, floats)] }.to_h
-          end
+          Array.new(n) { [generate_key(rng), generate_value(rng, depth + 1, floats)] }.to_h
         end
       end
     end

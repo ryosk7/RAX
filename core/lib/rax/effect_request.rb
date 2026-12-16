@@ -22,11 +22,11 @@ module Rax
   # instance's method(:canonical) does not work). That is intentional; the
   # design names the field method.
   EffectRequest = Data.define(:cap_kind, :resource_id, :scope_digest, :method, :args) do
-    # Validates the members, validates the full canonical form (so a
-    # non-UTF-8 member or a non-canonicalisable args is rejected here, not
-    # later when #canonical is called), and stores frozen copies of every
-    # member (args as a deep copy). CanonicalJSON::Error (an ArgumentError)
-    # propagates.
+    # Checks the member types, makes frozen deep copies, then validates the
+    # copies: every string member must be valid UTF-8 and the whole form
+    # must canonicalise. What is stored is exactly what was validated, and an
+    # invalid member is rejected here, not later in #canonical.
+    # CanonicalJSON::Error (an ArgumentError) propagates.
     def initialize(cap_kind:, resource_id:, scope_digest:, method:, args:)
       unless cap_kind.is_a?(String) && !cap_kind.empty?
         raise ArgumentError, "cap_kind must be a non-empty String"
@@ -43,20 +43,15 @@ module Rax
       unless args.is_a?(Hash)
         raise ArgumentError, "args must be a Hash"
       end
-      Rax::CanonicalJSON.generate(
-        "cap_kind" => cap_kind,
-        "resource_id" => resource_id,
-        "scope_digest" => scope_digest,
-        "method" => method,
-        "args" => args,
-      )
-      super(
+      copies = {
         cap_kind: EffectRequest.deep_copy(cap_kind),
         resource_id: EffectRequest.deep_copy(resource_id),
         scope_digest: EffectRequest.deep_copy(scope_digest),
         method: EffectRequest.deep_copy(method),
         args: EffectRequest.deep_copy(args),
-      )
+      }
+      Rax::CanonicalJSON.generate(copies.transform_keys(&:to_s))
+      super(**copies)
       freeze
     end
 
@@ -78,7 +73,13 @@ module Rax
     def self.deep_copy(value)
       case value
       when Hash
-        value.each_with_object({}) { |(key, v), h| h[key.dup.freeze] = deep_copy(v) }.freeze
+        # A compare_by_identity Hash may hold equal keys; copying into a
+        # plain Hash would merge them silently, so reject them here.
+        value.each_with_object({}) do |(key, v), h|
+          copy = key.is_a?(String) ? key.dup.freeze : key
+          raise Rax::CanonicalJSON::Error, "args: duplicate object key" if h.key?(copy)
+          h[copy] = deep_copy(v)
+        end.freeze
       when Array
         value.map { |v| deep_copy(v) }.freeze
       when String
