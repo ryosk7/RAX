@@ -31,13 +31,12 @@ module Rax
   # Ruby actually loads (see measure_and_check_gem_versions).
   #
   # build copies, never links: a later change of the source install cannot
-  # alter a built bundle (guarantee G3, "Must not"). After the atomic rename
-  # the write bits are removed from every regular file (never through a
-  # symlink) so an accidental write fails (criterion 6); the directories,
-  # including the bundle root, keep their owner write bit, so a plain
-  # recursive remove deletes the bundle without a chmod pass — e.g. the
-  # implicit cleanup of Dir.mktmpdir { } (criterion 7). Tampering is caught
-  # by open's digest check (G1), not by directory modes.
+  # alter a built bundle. After the atomic rename the write bits are removed
+  # from every regular file and every directory, the bundle root included
+  # (never through a symlink), so creating, changing, renaming or deleting
+  # anything inside a built bundle fails with Errno::EACCES for a non-root
+  # user. Deleting a bundle is deliberate: EpochBundle.remove. Tampering that
+  # gets past the modes is still caught by open's digest check.
   class EpochBundle
     class Error < StandardError; end
 
@@ -107,11 +106,25 @@ module Rax
             gems_lock_digest: gems_lock_digest(gems_doc),
             prism_version: prism_version, json_version: json_version, gems: sorted)
       ensure
-        if File.exist?(staging)
-          make_staging_removable(staging)
-          FileUtils.rm_rf(staging)
-        end
+        remove_staging(staging, $!) if File.exist?(staging)
       end
+    end
+
+    # Delete the built bundle at +path+: restore the owner write bit on its
+    # directories (top-down, never through a symlink), then remove it. Only a
+    # directory named by a 64-hex digest directly inside a "bundles"
+    # directory is accepted, so this cannot be pointed at an arbitrary tree.
+    def self.remove(path)
+      full = File.expand_path(path)
+      unless File.basename(full).match?(/\A[0-9a-f]{64}\z/) && File.basename(File.dirname(full)) == "bundles"
+        raise Error, "EpochBundle.remove: #{path.inspect} is not a bundles/<64 hex digest> directory"
+      end
+      unless File.lstat(full).directory?
+        raise Error, "EpochBundle.remove: #{path.inspect} is not a directory (symlinks are refused)"
+      end
+      make_dirs_writable(full)
+      FileUtils.rm_r(full)
+      nil
     end
 
     # Reopen the bundle at +path+, verifying its directory name is the tree
@@ -120,11 +133,12 @@ module Rax
     # prism_version/json_version derived from the vendored gems' versions,
     # and gems_lock_digest recomputed from the "gems" member.
     def self.open(path)
+      path = File.expand_path(path)
       unless File.directory?(path)
         raise Error, "EpochBundle: #{path.inspect} is not a directory"
       end
       digest = Rax::TreeDigest.of(path)
-      name = File.basename(File.expand_path(path))
+      name = File.basename(path)
       unless digest == "sha256:#{name}"
         raise Error, "EpochBundle: #{path.inspect} content digest #{digest} does not match directory name #{name.inspect}"
       end
@@ -333,46 +347,48 @@ module Rax
       end
     end
 
-    # Remove the write bits from the bundle's files (never symlinks: chmod
-    # follows them on Linux) so a write into the bundle fails with
-    # Errno::EACCES. The directories keep their write bits: unlink and rmdir
-    # need them, so the bundle stays deletable by ordinary means (e.g.
-    # Dir.mktmpdir's implicit FileUtils.remove_entry) without restoring
-    # permissions first. Content integrity does not rest on the directory
-    # bits: open re-digests the whole tree, so a new or changed file fails
-    # the digest check.
+    # Remove the write bits from every regular file and directory of the
+    # bundle, the root included. Symlinks are skipped: chmod follows them on
+    # Linux. Removing a directory's write bit does not stop chmod of its
+    # entries (that needs ownership only), so the order does not matter.
     def self.make_read_only(dir)
-      files = []
-      queue = [dir]
-      while (current = queue.shift)
-        Dir.children(current).each do |name|
-          entry = File.join(current, name)
-          stat = File.lstat(entry)
-          next if stat.symlink?
-          stat.directory? ? queue << entry : files << entry
-        end
-      end
-      files.each do |file|
-        File.chmod(File.lstat(file).mode & ~0o222, file)
+      each_entry(dir) do |entry, stat|
+        File.chmod(stat.mode & ~0o222, entry) unless stat.symlink?
       end
     end
 
-    # Restore the owner write bits of the staging directory's directories,
-    # so the ensure's FileUtils.rm_rf can always remove it: a 0555
-    # subdirectory copied from the prefix would otherwise survive rm_rf,
-    # which swallows StandardError, and a failed build would leave staging
-    # behind (guarantee G3). Symlinks are never chmodded.
-    def self.make_staging_removable(dir)
+    # Restore the owner write bit of +dir+ and every directory below it,
+    # top-down, so a recursive remove can unlink their entries. Symlinks are
+    # never followed or chmodded.
+    def self.make_dirs_writable(dir)
+      each_entry(dir) do |entry, stat|
+        File.chmod(stat.mode | 0o200, entry) if stat.directory?
+      end
+    end
+
+    # +dir+ and every entry below it, breadth first (a directory before its
+    # entries), with its lstat; symlinks are yielded, never followed.
+    def self.each_entry(dir)
       queue = [dir]
       while (current = queue.shift)
-        File.chmod(File.lstat(current).mode | 0o200, current)
-        Dir.children(current).each do |name|
-          entry = File.join(current, name)
-          stat = File.lstat(entry)
-          next if stat.symlink?
-          queue << entry if stat.directory?
-        end
+        stat = File.lstat(current)
+        yield current, stat
+        next unless stat.directory?
+        Dir.children(current).each { |name| queue << File.join(current, name) }
       end
+    end
+
+    # Remove a staging directory after a finished or failed build. A copied
+    # prefix may hold read-only directories, so their owner write bits come
+    # back first. A staging directory that cannot be removed raises (a failed
+    # build must leave no partial bundle) and names the error that ended the
+    # build, if any.
+    def self.remove_staging(staging, cause)
+      make_dirs_writable(staging)
+      FileUtils.rm_r(staging)
+    rescue SystemCallError => e
+      after = cause ? " (the build had failed: #{cause.class}: #{cause.message})" : ""
+      raise Error, "EpochBundle: could not remove staging #{staging.inspect}: #{e.message}#{after}"
     end
 
     # Run a script under the bundle's Ruby with a cleared environment
@@ -390,7 +406,7 @@ module Rax
                          :measure_and_check_gem_versions, :check_measured,
                          :write_bundle_json, :gems_lock_digest, :read_bundle_doc,
                          :check_string, :check_digest, :make_read_only,
-                         :make_staging_removable, :run
+                         :make_dirs_writable, :each_entry, :remove_staging, :run
 
     private
 
@@ -402,16 +418,16 @@ module Rax
     # the same order as sorting the directory names.
     def initialize(path:, digest:, ruby_version:, platform:, prefix_digest:,
                    gems_lock_digest:, prism_version:, json_version:, gems:)
-      @path = path.freeze
+      @path = path.dup.freeze
       @digest = digest.freeze
       @ruby_version = ruby_version.freeze
       @platform = platform.freeze
       @prefix_digest = prefix_digest.freeze
       @gems_lock_digest = gems_lock_digest.freeze
-      @prism_version = prism_version
-      @json_version = json_version
+      @prism_version = prism_version&.dup&.freeze
+      @json_version = json_version&.dup&.freeze
       @gem_lib_dirs = gems.sort.map do |name, version|
-        File.join(path, "gems", "#{name}-#{version}", "lib").freeze
+        File.join(@path, "gems", "#{name}-#{version}", "lib").freeze
       end.freeze
       freeze
     end

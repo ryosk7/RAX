@@ -18,9 +18,9 @@ module Rax
   # partial bundle (G3).
   #
   # One real bundle is built once per test run, from the pinned Ruby the
-  # tests run under, into a temp store, and shared across the tests. A
-  # second build inside a Dir.mktmpdir block verifies the block's implicit
-  # cleanup (criterion 7).
+  # tests run under, into a temp store, and shared across the tests. Built
+  # bundles are read-only, directories included, so every store is cleaned
+  # through Rax::EpochBundle.remove.
   class EpochBundleTest < Minitest::Test
     PREFIX = File.expand_path(RbConfig::CONFIG["prefix"])
     GEMS = { "json" => "2.21.2", "prism" => "1.9.0" }.freeze
@@ -41,18 +41,12 @@ module Rax
       PREFIX
     end
 
-    # Delete the store when the process exits (spec: "delete it
-    # afterwards, restoring the write bits first"). Minitest has no
-    # per-class after-all hook, so this uses Minitest.after_run, which the
-    # verify entrypoint (all test files in one process) runs once at exit.
+    # Delete the store when the process exits. Minitest has no per-class
+    # after-all hook, so this uses Minitest.after_run, which the verify
+    # entrypoint (all test files in one process) runs once at exit.
     def self.cleanup_store
       store, @store = @store, nil
-      return unless store
-      make_writable(store)
-      FileUtils.rm_rf(store)
-      # rm_rf swallows StandardError by default, but the spec requires the
-      # store to be gone, so fail if it is not.
-      raise "epoch bundle test store was not deleted: #{store}" if File.exist?(store)
+      remove_store(store) if store
     end
 
     def self.build_shared
@@ -60,26 +54,19 @@ module Rax
       @bundle = Rax::EpochBundle.build(ruby_prefix: PREFIX, gems: GEMS, store: @store)
     end
 
-    # Restore the write bits the build removed from the bundle's files, so
-    # the store can be deleted (spec: "delete it afterwards, restoring the
-    # write bits first"). The build leaves the directories writable.
-    def self.make_writable(dir)
-      queue = [dir]
-      while (current = queue.shift)
-        Dir.children(current).each do |name|
-          entry = File.join(current, name)
-          stat = File.lstat(entry)
-          next if stat.symlink?
-          stat.directory? ? queue << entry : File.chmod(stat.mode | 0o222, entry)
-        end
-      end
+    # Remove every bundle of +store+ with EpochBundle.remove, then the store
+    # (FileUtils.rm_r raises if anything is left).
+    def self.remove_store(store)
+      Dir.glob(File.join(store, "bundles", "*")).each { |bundle| Rax::EpochBundle.remove(bundle) }
+      FileUtils.rm_r(store)
     end
 
     Minitest.after_run { cleanup_store }
 
     # Criterion 1: ruby_command + ["-e", ...], run with a cleared
     # environment, loads json 2.21.2 and prism 1.9.0, and every loaded
-    # json/prism feature path lies inside the bundle.
+    # json/prism feature lies under the vendored gem's lib/ directory (not
+    # the bundle's own copy of the standard library).
     def test_bundle_ruby_loads_the_vendored_gem_versions
       b = self.class.bundle
       script = <<~'EOS'
@@ -96,8 +83,9 @@ module Rax
       assert_equal GEMS["prism"], lines[1]
       features = lines[2..]
       refute_empty features
-      assert features.all? { |f| f.start_with?(b.path) },
-             "every json/prism feature must load from inside the bundle: #{features}"
+      vendored = GEMS.map { |name, version| File.join(b.path, "gems", "#{name}-#{version}", "lib") + "/" }
+      assert features.all? { |f| vendored.any? { |dir| f.start_with?(dir) } },
+             "every json/prism feature must load from a vendored gem's lib/: #{features}"
     end
 
     # Criterion 2: the same command without the -I flags loads the
@@ -200,33 +188,74 @@ module Rax
       assert_same_bundle b, Rax::EpochBundle.open(b.path), "restored bytes open again"
     end
 
-    # Criterion 6: opening an existing bundle file for writing or
-    # appending raises Errno::EACCES (the build removed the write bits
-    # from every regular file), unless the tests run as root, which
-    # bypasses permission checks.
+    # Criterion 6: nothing in a built bundle can be written, created or
+    # deleted (the build removed the write bits of every file and
+    # directory), unless the tests run as root, which bypasses permission
+    # checks.
     def test_writing_into_the_bundle_fails
       b = self.class.bundle
-      if Process.uid.zero?
-        skip "running as root: the write bits cannot stop the write"
-      end
+      skip "running as root: the write bits cannot stop the write" if Process.uid.zero?
       file = File.join(b.path, "bundle.json")
       assert_raises(Errno::EACCES) { File.open(file, "wb") }
-      assert_raises(Errno::EACCES) do
-        File.open(file, "ab") { |f| f.write("x") }
+      assert_raises(Errno::EACCES) { File.open(file, "ab") { |f| f.write("x") } }
+      assert_raises(Errno::EACCES) { File.write(File.join(b.path, "new_file"), "x") }
+      assert_raises(Errno::EACCES) { File.write(File.join(b.path, "gems", "new_file"), "x") }
+      assert_raises(Errno::EACCES) { File.unlink(file) }
+      assert_raises(Errno::EACCES) { Dir.mkdir(File.join(b.path, "ruby", "new_dir")) }
+    end
+
+    # remove deletes a built bundle, read-only directories included.
+    def test_remove_deletes_a_bundle
+      Dir.mktmpdir("rax-epoch-bundle-remove-") do |store|
+        built = Rax::EpochBundle.build(ruby_prefix: self.class.prefix, gems: { "json" => "2.21.2" }, store: store)
+        assert File.exist?(built.path)
+        assert_nil Rax::EpochBundle.remove(built.path)
+        refute File.exist?(built.path)
+        assert_equal [], Dir.children(File.join(store, "bundles"))
       end
     end
 
-    # Criterion 7: a bundle built inside Dir.mktmpdir { } is removed by
-    # the block's implicit cleanup (FileUtils.remove_entry, no force)
-    # without any chmod: the build leaves every directory, including the
-    # bundle root, owner-writable.
-    def test_a_bundle_in_mktmpdir_is_removed_by_the_implicit_cleanup
-      store = nil
-      Dir.mktmpdir("rax-epoch-bundle-cleanup-") do |name|
-        store = name
-        Rax::EpochBundle.build(ruby_prefix: self.class.prefix, gems: GEMS, store: name)
+    # remove refuses anything that is not a bundles/<64 hex> directory, and
+    # never follows a symlink.
+    def test_remove_refuses_anything_but_a_bundle_directory
+      Dir.mktmpdir("rax-epoch-bundle-refuse-") do |dir|
+        not_bundles = File.join(dir, "other", "a" * 64)
+        bad_name = File.join(dir, "bundles", "not-a-digest")
+        short = File.join(dir, "bundles", "a" * 63)
+        target = File.join(dir, "target")
+        [not_bundles, bad_name, short, target].each { |d| FileUtils.mkdir_p(d) }
+        link = File.join(dir, "bundles", "b" * 64)
+        File.symlink(target, link)
+        [not_bundles, bad_name, short, link, dir].each do |path|
+          assert_raises(Rax::EpochBundle::Error, "remove must refuse #{path}") { Rax::EpochBundle.remove(path) }
+          assert File.exist?(path), "a refused remove must not delete #{path}"
+        end
+        assert File.directory?(target), "remove must not follow a symlink"
       end
-      refute File.exist?(store), "the implicit cleanup must delete the store without a chmod"
+    end
+
+    # open expands a relative path: path, gem_lib_dirs and ruby_command are
+    # absolute and keep working from another directory.
+    def test_open_with_a_relative_path_gives_absolute_paths
+      b = self.class.bundle
+      relative = File.join("bundles", File.basename(b.path))
+      reopened = Dir.chdir(self.class.store) { Rax::EpochBundle.open(relative) }
+      assert_equal b.path, reopened.path
+      assert reopened.ruby_command.first.start_with?("/")
+      assert reopened.gem_lib_dirs.all? { |dir| dir.start_with?("/") }
+      out, _err, status = Open3.capture3(*reopened.ruby_command, "-e", "print 1", unsetenv_others: true)
+      assert status.success?
+      assert_equal "1", out
+    end
+
+    def test_open_does_not_freeze_the_callers_string
+      b = self.class.bundle
+      path = +b.path
+      reopened = Rax::EpochBundle.open(path)
+      refute path.frozen?, "open must not freeze the caller's String in place"
+      assert reopened.path.frozen?
+      assert reopened.prism_version.frozen?
+      assert reopened.json_version.frozen?
     end
 
     # G1: the directory name is the 64-hex part of the bundle digest.
@@ -273,31 +302,26 @@ module Rax
       end
     end
 
-    # Criterion 6 (second half) and step 4: the build removed the write
-    # bits from every regular file in the bundle; the directories,
-    # including the bundle root, keep their owner write bit, so a plain
-    # recursive remove deletes the bundle without a chmod pass
-    # (criterion 7). Pin both halves: no file carries a write bit, and the
-    # bundle root stays owner-writable.
+    # Step 4: no regular file and no directory of the bundle, the root
+    # included, carries a write bit after the build.
     def test_bundle_is_read_only_after_build
       b = self.class.bundle
-      assert (File.lstat(b.path).mode & 0o200).nonzero?,
-             "the bundle root must stay owner-writable so it can be deleted: #{b.path}"
+      files = 0
+      dirs = 0
       queue = [b.path]
-      seen = 0
       while (current = queue.shift)
-        Dir.children(current).each do |name|
-          entry = File.join(current, name)
-          stat = File.lstat(entry)
-          next if stat.symlink?
-          unless stat.directory?
-            assert (stat.mode & 0o222).zero?, "no write bits allowed on bundle files: #{entry}"
-            seen += 1
-          end
-          stat.directory? ? queue << entry : nil
+        stat = File.lstat(current)
+        next if stat.symlink?
+        assert (stat.mode & 0o222).zero?, "no write bits allowed in a bundle: #{current}"
+        if stat.directory?
+          dirs += 1
+          Dir.children(current).each { |name| queue << File.join(current, name) }
+        else
+          files += 1
         end
       end
-      assert seen > 1000, "the bundle should contain the full Ruby copy"
+      assert files > 1000, "the bundle should contain the full Ruby copy"
+      assert dirs > 100, "the bundle should contain the Ruby copy's directories"
     end
 
     def test_build_refuses_invalid_gem_names
