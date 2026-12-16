@@ -121,7 +121,17 @@ module Rax
       # fields. An invalid field value (for example a digest string that
       # does not match /\Asha256:[0-9a-f]{64}\z/) raises ArgumentError from
       # the construction.
+      #
+      # A document read as binary (File.binread) is read as UTF-8: a copy is
+      # tagged UTF-8 (the caller's String is left alone) and rejected only if
+      # its bytes are not valid UTF-8 or not canonical.
       def self.from_document(string)
+        unless string.encoding == Encoding::UTF_8
+          string = string.dup.force_encoding(Encoding::UTF_8)
+        end
+        unless string.valid_encoding?
+          raise Mismatch, "Epoch: the document is not valid UTF-8"
+        end
         doc =
           begin
             JSON.parse(string)
@@ -169,9 +179,9 @@ module Rax
     # explicit receiver).
     class << self
       def check_digest(name, value)
-        return if value.is_a?(String) && DIGEST.match?(value)
+        return if value.is_a?(String) && valid_utf8?(value) && DIGEST.match?(value)
 
-        raise ArgumentError, "Epoch #{name}: must be a String matching #{DIGEST}"
+        raise ArgumentError, "Epoch #{name}: must be a UTF-8 String matching #{DIGEST}"
       end
 
       def check_version(name, value)
@@ -181,9 +191,9 @@ module Rax
       end
 
       def check_protocol(name, value)
-        return if value.is_a?(String) && PROTOCOL.match?(value)
+        return if value.is_a?(String) && valid_utf8?(value) && PROTOCOL.match?(value)
 
-        raise ArgumentError, "Epoch #{name}: must be a String matching #{PROTOCOL}"
+        raise ArgumentError, "Epoch #{name}: must be a UTF-8 String matching #{PROTOCOL}"
       end
 
       def check_bundle_ruby(name, value)

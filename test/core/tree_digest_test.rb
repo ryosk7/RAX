@@ -139,14 +139,25 @@ module Rax
       end
     end
 
+    # A symlink to a directory is one entry (its target string): changing,
+    # adding or removing files inside the target directory, which lies
+    # outside the tree, leaves the digest unchanged.
     def test_symlinked_directory_is_not_recursed
-      Dir.mktmpdir do |dir|
-        mkdir_p(File.join(dir, "real_dir"))
-        write_file(File.join(dir, "real_dir", "inner"), "inner")
-        File.symlink("real_dir", File.join(dir, "alias_dir"))
-        # alias_dir is one symlink entry; real_dir's contents are covered
-        # once, through real_dir.
-        assert_match(/\Asha256:[0-9a-f]{64}\z/, Rax::TreeDigest.of(dir))
+      Dir.mktmpdir do |outside|
+        write_file(File.join(outside, "inner"), "inner")
+        Dir.mktmpdir do |dir|
+          write_file(File.join(dir, "file"), "data")
+          File.symlink(outside, File.join(dir, "alias_dir"))
+          before = Rax::TreeDigest.of(dir)
+
+          write_file(File.join(outside, "inner"), "changed")
+          write_file(File.join(outside, "added"), "added")
+          mkdir_p(File.join(outside, "sub"))
+          assert_equal before, Rax::TreeDigest.of(dir), "files inside a symlinked directory must not be hashed"
+
+          File.unlink(File.join(outside, "inner"))
+          assert_equal before, Rax::TreeDigest.of(dir)
+        end
       end
     end
 
@@ -193,7 +204,7 @@ module Rax
     end
 
     def test_unreadable_file_raises_errno
-      return if Process.uid.zero? # the test user must not be root
+      skip "running as root: file modes cannot make a file unreadable" if Process.uid.zero?
 
       Dir.mktmpdir do |dir|
         file = File.join(dir, "secret")

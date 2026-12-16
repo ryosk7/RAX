@@ -150,15 +150,66 @@ module Rax
         "not a string (number)" => 42,
         "nil" => nil,
       }
+      # Each case starts from the valid document, so the one changed field is
+      # the field being rejected.
       bad_digests.each do |label, value|
-        doc["guest_runtime_digest"] = value
-        assert_raises(ArgumentError, "guest_runtime_digest #{label} must raise ArgumentError") do
-          Rax::Epoch::Descriptor.from_document(doc.to_json)
+        bad = doc.merge("guest_runtime_digest" => value)
+        e = assert_raises(ArgumentError, "guest_runtime_digest #{label} must raise ArgumentError") do
+          Rax::Epoch::Descriptor.from_document(bad.to_json)
         end
+        assert_includes e.message, "guest_runtime_digest"
       end
 
-      doc["protocol"] = "not-a-protocol"
-      assert_raises(ArgumentError) { Rax::Epoch::Descriptor.from_document(doc.to_json) }
+      bad = doc.merge("protocol" => "not-a-protocol")
+      e = assert_raises(ArgumentError) { Rax::Epoch::Descriptor.from_document(bad.to_json) }
+      assert_includes e.message, "protocol"
+    end
+
+    # A document read with File.binread (ASCII-8BIT) holding non-ASCII UTF-8
+    # bytes reads back as the same descriptor; the caller's String is left
+    # as it was.
+    def test_from_document_accepts_a_binary_read_document
+      d = descriptor(ruby_platform: "x86_64-linux-é")
+      binary = d.to_json_document.b.freeze
+      assert_equal Encoding::ASCII_8BIT, binary.encoding
+      back = Rax::Epoch::Descriptor.from_document(binary)
+      assert_equal d, back
+      assert_equal d.epoch_id, back.epoch_id
+      assert_equal "x86_64-linux-é", back.bundle.ruby.platform
+      assert_equal Encoding::ASCII_8BIT, binary.encoding
+
+      unfrozen = d.to_json_document.b
+      Rax::Epoch::Descriptor.from_document(unfrozen)
+      assert_equal Encoding::ASCII_8BIT, unfrozen.encoding, "the caller's String must not be re-tagged"
+    end
+
+    def test_from_document_rejects_invalid_utf8_bytes
+      d = descriptor(ruby_platform: "x86_64-linux-é")
+      bytes = d.to_json_document.b.sub("\xC3\xA9".b, "\xC3\x28".b)
+      e = assert_raises(Rax::Epoch::Mismatch) { Rax::Epoch::Descriptor.from_document(bytes) }
+      assert_includes e.message, "UTF-8"
+      utf8_tagged = bytes.dup.force_encoding(Encoding::UTF_8)
+      assert_raises(Rax::Epoch::Mismatch) { Rax::Epoch::Descriptor.from_document(utf8_tagged) }
+    end
+
+    # Fields must be valid UTF-8 (or US-ASCII) Strings at construction, not
+    # only later inside Rax::CanonicalJSON.
+    def test_construction_rejects_non_utf8_strings
+      latin1 = "4.0.7\xE9".dup.force_encoding(Encoding::ISO_8859_1)
+      assert_raises(ArgumentError) { descriptor(ruby_version: latin1) }
+      assert_raises(ArgumentError) { descriptor(ruby_platform: latin1) }
+      assert_raises(ArgumentError) { descriptor(prism_version: latin1) }
+      binary_digest = ("sha256:" + "a" * 64).b
+      e = assert_raises(ArgumentError) do
+        descriptor_with_bundle(descriptor.bundle, guest_runtime_digest: binary_digest)
+      end
+      assert_includes e.message, "guest_runtime_digest"
+      e = assert_raises(ArgumentError) { descriptor(protocol: "rax/2.0".encode(Encoding::UTF_16LE)) }
+      assert_includes e.message, "protocol"
+      invalid = "x86_64-linux\xFF".dup.force_encoding(Encoding::UTF_8)
+      assert_raises(ArgumentError) { descriptor(ruby_platform: invalid) }
+      ascii = "rax/2.0".dup.force_encoding(Encoding::US_ASCII)
+      assert_equal descriptor.epoch_id, descriptor(protocol: ascii).epoch_id
     end
 
     def test_construction_validation
