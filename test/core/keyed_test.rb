@@ -65,7 +65,7 @@ module Rax
     end
 
     # Criterion 2: the same method and args sent to two resources of the
-    # same type must never collide (RS CR-1).
+    # same type must never collide (design §7.4).
     def test_resource_aware
       app = request(resource_id: "repo:acme/app")
       web = request(resource_id: "repo:acme/web")

@@ -4,9 +4,9 @@ module Rax
   # Canonical JSON for the trusted core.
   #
   # The core hashes, MACs and compares values across replays (payload_mac,
-  # idem_key, the journal hash chain, replay matching; design §7.4), so the
+  # idem_key, the journal record checksums, replay matching; design §7.4), so the
   # same value must always produce the same bytes, independent of the Ruby
-  # or json gem version (RA C1). This module therefore implements the
+  # or json gem version. This module therefore implements the
   # serialisation itself and never delegates to JSON.generate, to_json or
   # the json gem.
   #

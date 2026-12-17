@@ -5,7 +5,7 @@ require "rax/effect_request"
 require "openssl"
 
 module Rax
-  # The keyed values of design §7.4 ("keyed values", RS MJ-14). All four are
+  # The keyed values of design §7.4 ("keyed values"). All four are
   # keyed HMAC-SHA256 under per-session keys, so none of them is an unkeyed
   # hash: a low-entropy request (mail.send(text: "yes")) cannot be
   # brute-forced from the journal, and deleting the session's keys makes the
@@ -28,7 +28,7 @@ module Rax
     # both non-negative Integers. A retry of the same request at the same
     # position after an abort produces the same key, so the external API
     # deduplicates it; a different position or a different request produces
-    # a different key (design §7.4, RV B4). The key reveals no session id,
+    # a different key (design §7.4). The key reveals no session id,
     # turn number or content.
     def self.idem_key(keys, turn:, seq:, request:)
       check_keys(keys)

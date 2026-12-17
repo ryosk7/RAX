@@ -4,7 +4,7 @@ require "rax/canonical_json"
 
 module Rax
   # The canonical form of an effect request (design §7.4, "the canonical
-  # form of the request", RS CR-1):
+  # form of the request"):
   # {cap_kind, resource_id, scope_digest, method, args}.
   #
   # resource_id and scope_digest are the canonical resource identifiers the
