@@ -68,6 +68,10 @@ purpose: (design stage S5) Per-turn CPU via cgroup, disk, stdout, abort and repl
 status: todo
 purpose: (design stage S6) Measure the attack success rate with and without the label layer and the LLM-side mitigations M1–M5. Acceptance criteria: design §16, stage S6.
 
+### S23: OpenAI-compatible provider adapter
+status: todo
+purpose: (added 2026-12-17, D-0004; comes before S17) A second Rax::Provider adapter for the OpenAI-compatible Chat Completions API on the shared Net::HTTP + SSE transport of S2, so one adapter reaches OpenAI, Gemini and local servers. Raw responses journaled unchanged, as for Anthropic. Claude stays on the native Anthropic adapter (the compatibility layer has no prompt caching or thinking output). Acceptance criteria: the provider contract tests of design §13.4 pass against recorded OpenAI-compatible responses.
+
 ### S17: Production LLM loop and context
 status: todo
 purpose: (design stage S7) Rate limits, pricing, fallback, compaction, the context assembler with cache breakpoints and escaping, ask_user, and a task corpus of 50+. Acceptance criteria: design §16, stage S7.
