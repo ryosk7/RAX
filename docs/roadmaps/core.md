@@ -14,7 +14,7 @@ purpose: Rax::Provider with the Anthropic adapter over the standard library's Ne
 
 ### S3: Walking skeleton with a real LLM
 status: todo
-purpose: A guest without RAX's sandbox (run in a throwaway VM or naive bwrap), the minimal pins, an in-memory broker and fake tools with full manifests run scripted tasks with a real model, to measure whether the LLM can work through RAX's Ruby API including `caps` and the `concurrently` fallback (goal G7); each task's journal is replayed to count divergences, and effects that would ask under the v1 policy defaults are counted. Its results decide the API, the observation format and what of core-later.md comes back (D-0005, D-0006). Acceptance criteria: design, Plan, S3.
+purpose: A guest without RAX's full sandbox (at least bwrap without network, RAX's state or the home directory, and an empty environment; a spending-capped provider key), the first cut of S7's driver and world view and S8's effect layer, the minimal pins, an in-memory broker and fake tools with full manifests run scripted tasks with a real model, to measure whether the LLM can work through RAX's Ruby API including `caps` and the `concurrently` fallback (goal G7). Tasks are written by someone other than the API's designer and judged by oracles fixed before any run; a baseline arm runs them through ordinary JSON tool calling; turns have a wall-clock deadline with abort and replay; each task's journal is replayed to count divergences, and effects that would ask under the v1 policy defaults are counted. Send-back criteria are recorded before the first run. Its results decide the API, the observation format and what of core-later.md comes back (D-0005, D-0006). Acceptance criteria: design, Plan, S3.
 
 ### S4: Sandbox launch
 status: todo
@@ -38,11 +38,11 @@ purpose: The Fiber-based effect layer, capability proxies that behave like ordin
 
 ### S9: Journal durability
 status: todo
-purpose: JSONL journal with write ordering, per-record checksums, a minimal anchor (n, sum) outside sessions/ so a durable line is never truncated and a rolled-back journal is JournalCorrupt, torn-last-line rules, single-writer locking and fsync failure handling (no HMAC chain or blob encryption in v1, D-0005, D-0006). Acceptance criteria: design, Plan, S9.
+purpose: JSONL journal with write ordering, per-record checksums, a minimal anchor (n, sum) outside sessions/ so a durable line is never truncated and a rolled-back journal is JournalCorrupt, torn-last-line rules, single-writer locking with the open order flock, verify!, then appends, fsync failure handling and crash tests by fault injection at the write layer (no HMAC chain or blob encryption in v1, D-0005, D-0006). Acceptance criteria: design, Plan, S9.
 
 ### S10: Recovery and divergence detection
 status: todo
-purpose: recover! by full replay, divergence detection (effects, outcome, output digests, world-view digest) with fail-stop, needs resolution with the core's exit and a resolve CLI, and an adversarial corpus with zero silent false matches outside the documented residual of G3 (D-0006). Acceptance criteria: design, Plan, S10.
+purpose: recover! by full replay, divergence detection (effects, outcome, output digests, world-view digest) with fail-stop, needs resolution with the core's exit and a resolve CLI, pending effects and approvals defined so recovery never writes a record twice, and an adversarial corpus with zero silent false matches outside the documented residual of G3 (D-0006). Acceptance criteria: design, Plan, S10.
 
 ### S11: Policy and approvals
 status: todo
@@ -50,8 +50,8 @@ purpose: Simple policy rules (deny > ask > allow) with every outward effect need
 
 ### S12: Broker and idempotency
 status: todo
-purpose: Typed tool manifests with egress defined per method and destinations only from adapter configuration, the handle table, idempotency keys so no effect runs twice, "result unknown" effects handed to the person instead of retried, and crash-point tests around each effect (no K0-K6 crash-point matrix or egress library in v1, D-0005, D-0006). Acceptance criteria: design, Plan, S12.
+purpose: Typed tool manifests with egress defined per method and destinations only from adapter configuration, host-file adapters confined beneath a configured root, the handle table, idempotency keys so no effect runs twice, "result unknown" effects handed to the person instead of retried, and crash-point tests around each effect (no K0-K6 crash-point matrix or egress library in v1, D-0005, D-0006). Acceptance criteria: design, Plan, S12.
 
 ### S13: Budgets
 status: todo
-purpose: Per-turn and per-session limits on CPU, memory, wall time and tokens, enforced by the host; then S3's task set re-run on the full v1 stack with the same metrics (D-0006). Acceptance criteria: design, Plan, S13.
+purpose: Per-turn and per-session limits on CPU, memory, wall time (without effect and approval time, plus a per-turn effect-time cap) and tokens, enforced by the host, with `NoMemoryError` as an abort; then S3's task set re-run on the full v1 stack with the same metrics (D-0006). Acceptance criteria: design, Plan, S13.

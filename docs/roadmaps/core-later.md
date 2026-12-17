@@ -14,7 +14,7 @@ purpose: Pins beyond v1's seed, clock and entropy (address-free inspect, determi
 
 ### S3: Journal integrity and encryption
 status: todo
-purpose: Hash chain + HMAC for the journal, a writer-generation anchor with fencing (v1 has only the (n, sum) anchor), and encrypted blobs.
+purpose: Hash chain + HMAC for the journal, a writer-generation anchor with fencing and its `writer_begin` record (v1 has only the (n, sum) anchor), and encrypted blobs.
 
 ### S4: Label layer and durable approvals
 status: todo
@@ -38,7 +38,7 @@ purpose: One adapter for the OpenAI-compatible Chat Completions API on the share
 
 ### S9: AgentDojo evaluation
 status: todo
-purpose: Attack success rate with and without the label layer and the LLM-side mitigations M1-M5.
+purpose: Attack success rate with and without the label layer and the LLM-side mitigations M1-M5; M5's light-model screening and its setting are built here (v1 has neither).
 
 ### S10: Skills
 status: todo
@@ -50,7 +50,7 @@ purpose: Dedicated UIDs, the seccomp allowlist, the egress proxy process, MCP ad
 
 ### S12: Epoch migration and Ruby 4.1
 status: todo
-purpose: Shadow replay across epochs and the Ruby 4.1 measurements, including the scheduler's fiber_interrupt hook that Ruby 4.1 requires.
+purpose: Shadow replay across epochs with its `epoch_begin` record and the Ruby 4.1 measurements, including the scheduler's fiber_interrupt hook that Ruby 4.1 requires.
 
 ### S13: Long sessions
 status: todo
@@ -62,4 +62,4 @@ purpose: Measure the ISeq cache and enable it only above a threshold.
 
 ### S15: Capability attenuation
 status: todo
-purpose: attenuate as an effect, grants with parent, scope and expires_at, the scope in the canonical request's scope_digest, and singleton-class narrowing of proxies (D-0006). v1's caps only hands out configured handles.
+purpose: attenuate as an effect, grants with parent, scope and expires_at, `cap_revoke`, the scope in the canonical request's scope_digest, and singleton-class narrowing of proxies (D-0006). v1's caps only hands out configured handles.

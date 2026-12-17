@@ -118,7 +118,7 @@ wasm host calls is not compared yet, so no claim is made against it.
 +-- rax core (Ruby, one process per session, trusted) ------------------------------------+
 | flock(sessions/<sid>/lock)                                                               |
 | LLM loop -> context assembly -> Anthropic adapter -> transport (Net::HTTP + SSE) -> LLM  |
-| intake (size, code_digest = HMAC(K_digest, bytes); no Prism)                             |
+| intake (size, code_digest = HMAC(K_digest, "code:" + bytes); no Prism)                   |
 | session controller (state machine, frame checks, effect count, fd 1/2 digests, freeze)   |
 | broker -> policy (deny > ask > allow) -> approval prompt (terminal, sanitized writes)    |
 |        -> tool adapters (manifests, configured destinations, timeouts, echo scan) -> out |
@@ -209,7 +209,10 @@ JSON (content blocks, `stop_reason`, `usage`, model, id) is stored unchanged; te
 assistant message made of the stored blocks + one user message with the new `tool_result` blocks (or the person's
 text). History is never rewritten: prompt caching matches prefix bytes and thinking blocks must be returned unmodified
 [docs: Claude docs, prompt caching and extended thinking]. `llm_request` stores a blob and canonical digest of the
-full request; a test fixes that one journal always rebuilds the same request bytes.
+full request; a test fixes that one journal always rebuilds the same request bytes. **Cache breakpoints (4.4) are
+applied only at serialization** and are not part of the conversation of record: the record holds the messages without
+`cache_control`, and the adapter places the markers by position, so the request bytes are a pure function of the record
+and the breakpoint placement [inference].
 
 ```ruby
 module Rax::Provider
@@ -277,8 +280,9 @@ The full assembler (breakpoint policy, TTL choice, lazy loading, compaction) is 
 | 3 | system: index | per session | RBS signature and a short example of every tool method and capability type | BP1 |
 | 4 | messages | append only | the person's request, assistant responses (native blocks), observations | BP2 (last message) |
 
-Two breakpoints and the default 5-minute TTL are v1's placement [inference]; a prefix shorter than the model's minimum
-cacheable length is silently not cached [docs: Claude docs, prompt caching], and S3 records `cache_read` per call.
+Two breakpoints, placed at serialization (4.3.1), and the default 5-minute TTL are v1's placement [inference]; a prefix
+shorter than the model's minimum cacheable length is silently not cached [docs: Claude docs, prompt caching], and S3
+records `cache_read` per call.
 
 **Observation format.** One `tool_result` per `run_ruby`. All metadata comes from journal values; guest values appear
 only as content:
@@ -300,10 +304,10 @@ only as content:
 
 In every guest-originated string (value, stdout, error, backtrace, previews, approver comments) `<` and `&` become
 `&lt;` and `&amp;`, so `</stdout></turn><turn ...>` cannot forge a frame; tags carry a per-turn
-`k = base64url(HMAC(K_digest, "obs:#{turn}:#{attempt}"))[0, 8]`, unguessable by the guest. The observation is a pure
-function of journaled records, so it can be rendered again byte for byte (8.3). Strings render raw (bounded), not via
-`inspect`. Dedup results, orphaned effects and denials (rule id, sanitized comment) are
-listed. Every field and the whole observation are size-limited and marked when truncated.
+`k = base64url(HMAC(K_digest, "obs:#{turn}:#{attempt}"))[0, 8]` (labels, 7.4), unguessable by the guest. The
+observation is a pure function of journaled records, so it can be rendered again byte for byte (8.3). Strings render
+raw (bounded), not via `inspect`. Dedup results, orphaned effects, denials (rule id, sanitized comment) and the reason
+of an abort are listed. Every field and the whole observation are size-limited and marked when truncated.
 
 **World view (v1).** Built by the guest inside the turn, under the turn's budget:
 
@@ -318,14 +322,15 @@ listed. Every field and the whole observation are size-limited and marked when t
 
 - **Roots**: the Binding's locals; globals and `Object` constants added since the driver started; instance variables
   and snippet-defined methods of `main`; capability proxies in locals. Sorted by name.
-- **Safe printer**: calls no user-defined method; class, size, elements and instance variables come from `bind_call`
-  of the core classes' own methods (`Kernel#class`, `Array#size`, `Hash#each_pair`, `Kernel#instance_variables`).
+- **Safe printer**: calls no user-defined method; class, size, elements, members and instance variables come from
+  `bind_call` of the core classes' own methods (`Kernel#class`, `Array#size`, `Hash#each_pair`, `Struct#to_a`,
+  `Data#to_h`, `Kernel#instance_variables`).
   `preview` renders core types (String, Symbol, numbers, true/false/nil, Array, Hash, Set, Range) briefly, anything
   else as `#<ClassName>` [inference; unverified until S7].
-- **`fp`**: 16 hex of SHA-256 over the printer's canonical traversal of the entry (core-type contents, other objects'
-  instance variables; for a Class or Module its name, own constants and instance method names with arity), bounded by
-  `fp_depth`, `fp_nodes` and `fp_bytes` (settings, `[ ]`, part of the epoch); cycles are cut by visit order. Beyond
-  the bound is residual (8.5).
+- **`fp`**: 16 hex of SHA-256 over the printer's canonical traversal of the entry (core-type contents, Struct and Data
+  members, other objects' instance variables; for a Class or Module its name, own constants and instance method names
+  with arity), bounded by `fp_depth`, `fp_nodes` and `fp_bytes` (settings, `[ ]`, part of the epoch); cycles are cut by
+  visit order. What lies beyond the bound, or outside what the traversal reaches, is residual (8.5: R1, R2).
 
 The core validates the schema (C10), computes the canonical digest of the whole world view (every `fp` included) and
 renders the difference to the previous turn as `world_diff` (a changed `fp` under an unchanged preview shows as
@@ -335,7 +340,8 @@ A raw `inspect` of 8 locals was 735,038 characters against 621 for such a summar
 
 ### 4.5 Intake (v1)
 
-The core checks the snippet's byte size and computes `code_digest = HMAC(K_digest, bytes)` (`Rax::Keyed.code_digest`).
+The core checks the snippet's byte size and computes `code_digest = HMAC(K_digest, "code:" + bytes)`
+(`Rax::Keyed.code_digest`, 7.4); the guest never receives it.
 **The core never loads Prism** (a test fixes this). A syntax error surfaces as `SyntaxError` from the guest's `eval`:
 the turn is `raised`, commits with zero effects, and the observation carries Ruby's message; replay raises it again at
 the same place. Code shape, predicted effects and Prism diagnostics are core-later S1.
@@ -379,18 +385,29 @@ end
 
 - Adapter exception: `:error` (`Rax::ToolError` in the guest). Denial: `:denied` (`Rax::ToolDenied`; the observation
   shows the rule id and sanitized comment). **Every adapter has a mandatory finite timeout**; a manifest without one,
-  or without `effect_class` and `egress`, is refused at registration.
+  or without `effect_class` and `egress`, is refused at registration. An adapter's deadline is the smaller of its
+  `timeout_s` and the turn's remaining effect time (10.1).
 - No TOCTOU: the adapter receives the value rebuilt from the canonical JSON, never the guest's value re-read.
 - Batch: the main thread journals the `effect_intent` of every allowed item (one fsync), starts one thread per item,
   joins them in `seq` order, journals each `effect_result` durably in `seq` order, then replies in batch order.
 - Response checks: result schema, `max_result_bytes`, and a scan of results, errors and stdout for the Vault's
   credential fingerprints (plain, base64, hex, URL-encoded); a match is replaced and listed in `redactions`. Replay
   stays consistent because the guest saw the replaced value live too. Error texts carry no core paths or stacks.
-- `:recorded` effects (clock, entropy, timer, capability lookup, `help`) are answered by the core itself; their
-  records are group-committed, not fsynced one by one (7.6).
+- `:recorded` effects (clock, entropy, timer, capability lookup, `help`) are answered by the core itself and not gated
+  by policy (4.8); their records are group-committed, not fsynced one by one (7.6). `entropy.bytes(n)` with `n` above
+  its `max_result_bytes`, and `timer.sleep(n)` with `n` above the per-turn effect-time cap, fail schema validation
+  (`:error`, no wait); a sleep longer than the turn's remaining effect time aborts the turn (`effect_time`, 10.1).
 - A write whose adapter cannot tell whether the request took effect (a timeout or a lost connection after sending) is
   `:unknown`, not `:error`; `:error` means the effect surely did not happen. Adapters are trusted core code; this is
   part of their contract and of their tests.
+
+**Host files.** An adapter that touches host files (the `repo` example of 5.2) works only beneath a root from its
+configuration. Every path is resolved relative to that root with `openat2(2)` and
+`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`; where `openat2` is unavailable, `realpath`, a prefix check against the root
+and `O_NOFOLLOW` on every component. `..`, absolute paths and symlinks (final or parent) that leave the root fail as
+`:error` before policy runs, so the default `:allow` for `:read` with `egress: :none` (4.8) never reaches a file
+outside it. Registration refuses a root that contains `$RAX_HOME` or `$RAX_VAULT` or lies inside them. How the core
+calls `openat2` from Ruby is [unverified] (S12).
 
 **Egress (D-0006)** declares whether a request's arguments reach a third party outside the trust boundary (the core,
 its host, the person). `:none`: no guest-derived byte leaves the host (an in-core store, the clock). `:third_party`:
@@ -420,7 +437,8 @@ never re-evaluated on replay.
    canonical request, no clock. Labels and approval history are not in v1 (core-later S4).
 2. All matching rules are collected; **the strictest wins** (deny > ask > allow), independent of rule order.
 3. No match: **`:ask` for every outward method** (`effect_class: :write`, or `egress` not `:none`); `:allow` for
-   `:read` with `egress: :none`. `:recorded` effects (timer, capability lookup, `help`) are core-internal and not gated.
+   `:read` with `egress: :none`. `:recorded` effects (clock, entropy, timer, capability lookup, `help`) are
+   core-internal and not gated.
 4. `decision` records every matched rule id and the verdict.
 
 ```ruby
@@ -440,7 +458,7 @@ end
 | Where | The core's controlling terminal (`/dev/tty`). The guest cannot reach it: fd 0 is `/dev/null`, `--new-session`, and seccomp blocks `TIOCSTI`/`TIOCLINUX`. Whoever holds the terminal approves. Without a terminal every `:ask` is denied [inference]. |
 | Flow | Freeze the guest; `approval_request{seq, payload_mac, idem_key}` (durable); prompt; block until a decision or `approval_timeout_s`; `approval_decision{..., verdict, by, comment_ref}` (durable); thaw. **A timeout denies; no batch approval** (U5). |
 | Display | Control characters (C0, C1, ESC sequences incl. OSC 8/52), bidi controls (U+202A-U+202E, U+2066-U+2069) and zero-width characters shown as visible escapes; length, byte count and the start of `payload_mac` shown; long values page, never fold; tool, method, resource, `egress` and destination on their own lines. **Earlier journal records with the same `idem_key`** (an `unknown` or `error` result, `orphaned`, `needs_resolution`, `resolution`) are listed above the request, so the person knows a write may already have happened. |
-| Terminal | **Every byte the core writes to the terminal goes through this sanitizer**: the LLM's `end_turn` text, `finish` answers, observations it echoes, logs and prompts, through one writer (`Rax::Terminal#write`); nothing else in the core writes to the terminal. **Every approval prompt begins with a terminal reset** the core emits itself: SGR 0 (`ESC[0m`), scroll region reset (`ESC[r`), cursor visible (`ESC[?25h`), leave the alternate screen (`ESC[?1049l`). |
+| Terminal | **Every byte the core writes to the terminal goes through this sanitizer**: the LLM's `end_turn` text, `finish` answers, observations it echoes, status messages, prompts and the output of `rax resolve` (8.4), through one writer (`Rax::Terminal#write`, on `/dev/tty`); nothing else in the core writes to the terminal. At start the core points fd 2 at `$RAX_HOME/logs/<sid>.log` (0600), so `$stderr`, `Warning` output, uncaught-exception reports and C-level writes go to that file, never to the terminal. **Every approval prompt begins with a terminal reset** the core emits itself: SGR 0 (`ESC[0m`), scroll region reset (`ESC[r`), cursor visible (`ESC[?25h`), leave the alternate screen (`ESC[?1049l`). |
 | Binding | The decision is bound to `payload_mac` and `idem_key`, for that one execution. |
 | Restart | Approvals do not survive the process: recovery aborts a turn whose prompt was open (`core_crash`); the LLM may ask again, and the person is asked again. Parked turns are core-later S4. |
 
@@ -448,18 +466,18 @@ end
 
 ```ruby
 class Rax::Journal
-  def self.open(dir, sid:, anchor:) -> Journal       # takes the flock; journals writer_begin (7.2)
+  def self.open(dir, sid:, anchor:) -> Journal       # flock, then verify!; nothing is appended before (7.2)
   def append(type, **fields)                          # durable with the next durable append
   def append_durable(type, **fields)                  # append + fsync + anchor update (7.3)
-  def verify! -> true                                 # checksums, sequence numbers, anchor, referenced blobs (7.3)
+  def verify! -> true                                 # checksums, sequence numbers, anchor, blobs; tail_truncated (7.3)
   def committed_turns -> Enumerator[Rax::TurnRecord]  # without aborted or uncommitted attempts
   def find_done(idem_key) -> Rax::JournalEvent | nil  # an ok effect_result or resolution{executed} (7.7)
   def history(idem_key) -> Array[Rax::JournalEvent]   # every record with this idem_key (approval display, 4.9)
-  def pending -> Array[Rax::JournalEvent]             # intents without results, open approvals
+  def pending -> Array[Rax::JournalEvent]             # pending intents, open approvals, dangling attempts (7.7)
   def projection(:handles | :conversation)
 end
 class Rax::BlobStore
-  def put(bytes) -> String   # name = Keyed.blob_name (HMAC under K_digest); temp, fsync, rename, dir fsync
+  def put(bytes) -> String   # name = Keyed.blob_name (7.4); temp, fsync, rename, dir fsync
   def get(name) -> String    # recomputes the name from the bytes; mismatch is JournalCorrupt
 end
 ```
@@ -547,8 +565,9 @@ Ruby's own diagnostics; more is core-later S2. TracePoint is never used: enablin
 wire, argument keys are strings; a Symbol value is `{"$sym": "name"}`, binary `{"$b64": "..."}`, a capability
 `{"$cap": "<handle>"}`; floats are finite. The Symbol and binary round trip is [unverified] (S7).
 
-In these examples `notes` is an in-core store and `repo` a local checkout the core manages (`egress: :none`); `github`
-and `chat` are networked adapters with configured destinations (4.7).
+In these examples `notes` is an in-core store and `repo` a host directory the core accesses beneath a configured root,
+confined by `openat2` (4.7, host files; `egress: :none`); `github` and `chat` are networked adapters with configured
+destinations (4.7).
 
 ```ruby
 note  = tools.notes.read("todo")                 # turn 1: a :read, :none effect, allowed by default
@@ -571,7 +590,8 @@ tools.chat.post(channel: "#dev", text: "#{issues.size} issues")   # :write, :use
 ### 5.3 Evaluating a snippet
 
 Line 1 of `turn-<n>.rb` is the snippet's first line. Backtraces keep only `turn-<n>.rb` frames. `SystemExit` and
-`SyntaxError` are caught like any exception and make the turn `raised`; `exit!` kills the guest and aborts the turn.
+`SyntaxError` are caught like any exception and make the turn `raised`; `exit!` kills the guest and aborts the turn. A
+turn ending with `NoMemoryError` is reported like any exception, but the core aborts it (10.1).
 
 ### 5.4 Capabilities in Ruby
 
@@ -633,7 +653,7 @@ Temporal's determinism by recorded order [docs: Temporal Ruby SDK]. Mechanism [i
 
 | Hook | Handling |
 |---|---|
-| `kernel_sleep` | A `recorded` effect `timer.sleep(n)`: live the core waits (wall-clock budget); replay returns at once. |
+| `kernel_sleep` | A `recorded` effect `timer.sleep(n)`: live the core waits (bounded by the effect-time cap, 4.7, 10.1); replay returns at once. |
 | `block` / `unblock` | `Mutex`, `Queue`, `ConditionVariable` between children; FIFO wake-up. |
 | `io_wait`, `io_read`, `io_write` | `Rax::Unsupported` (nothing to wait on); tmpfs file I/O bypasses the hooks. |
 | `timeout_after` | Runs the block without a deadline and warns: an in-guest soft timeout cannot replay (10.2). |
@@ -707,7 +727,7 @@ guest side [measured: E11, E7].
 |---|---|---|
 | 0 | - | `/dev/null` via `in: File::NULL`; otherwise the core's stdin was inherited [measured: E18] |
 | 3 / 4 | core to guest / guest to core | protocol frames |
-| 1, 2 | guest to core | data only, never parsed; fake protocol lines there had no effect [measured: E3]. Each attempt's bytes are stored up to a limit (`stdout_ref`, `stderr_ref`; the rest is `truncated`) and **digested whole**: `stdout_digest`/`stderr_digest` = HMAC(K_digest, every byte read on that fd from `turn_start` until the drain after `turn_end`), truncated bytes included |
+| 1, 2 | guest to core | data only, never parsed; fake protocol lines there had no effect [measured: E3]. Each attempt's bytes are stored up to a limit (`stdout_ref`, `stderr_ref`; the rest is `truncated`) and **digested whole**: `stdout_digest`/`stderr_digest` = HMAC(K_digest, "out:" + every byte read on that fd from `turn_start` until the drain after `turn_end`), truncated bytes included |
 | 8 | core to bwrap | bwrap arguments (`--args 8`): host paths vanish from `/proc/1/cmdline` [measured: E2]; bwrap closes the fd [measured: E18] |
 | 9 | core to bwrap | seccomp BPF; afterwards the guest sees only fds 0-4 and Ruby's own eventfd/epoll [measured: E2] |
 
@@ -735,11 +755,11 @@ random bits per attempt.
 | `t` | Direction | Body | State |
 |---|---|---|---|
 | `hello` | core to guest | `proto: "rax/1.0"`, `epoch_id`, `limits: {nproc}`, `cap_types: [{type, methods, rbs}]`, `tools: [display parts of manifests]`; **no handles** | after spawn |
-| `ready` | guest to core | `proto`, `runtime: {ruby_version, ruby_platform, json_version, bundle_digest, loaded_features_digest, driver_digest}`, `nproc: [soft, hard]` | after spawn |
-| `turn_start` | core to guest | `code`, `code_digest`, `seed` (8.5), `world_view: {limit_bytes, fp_depth, fp_nodes, fp_bytes}`; **identical live and in replay** (no mode field) | IDLE |
+| `ready` | guest to core | `proto`, `runtime: {ruby_version, ruby_platform, json_version, bundle_digest}` (each compared with the epoch descriptor, 7.8), `nproc: [soft, hard]` | after spawn |
+| `turn_start` | core to guest | `code`, `seed` (8.5), `world_view: {limit_bytes, fp_depth, fp_nodes, fp_bytes}`; **identical live and in replay** (no mode field) | IDLE |
 | `effect_request` | guest to core | `items: [{seq, path, target: {tool} \| {handle}, method, args}]`, `via: "fiber" \| "sync"` | RUNNING |
 | `effect_result` | core to guest | `results: [{seq, status, value \| error}]` in batch order; no `source` | AWAITING_EFFECT |
-| `turn_end` | guest to core | `status: "ok" \| "raised"`, `value_preview` (bounded), `error: {class, message, backtrace}`, `effects` (the guest's count), `outcome_hash`, `world_view` (4.4), `metrics`, `locals`, `finish: {answer} \| null`; no output (the core captures fd 1/2 itself) | RUNNING |
+| `turn_end` | guest to core | `status: "ok" \| "raised"`, `value_preview` (bounded), `error: {class, message, backtrace}`, `effects` (the guest's count), `outcome_hash`, `world_view` (4.4), `metrics`, `finish: {answer} \| null`; no output (the core captures fd 1/2 itself) | RUNNING |
 | `shutdown` | core to guest | - | IDLE |
 
 No heartbeat, ping or query: liveness comes from deadlines, `waitpid` and `cpu.stat`. The world view travels in
@@ -750,7 +770,7 @@ unknown fields are ignored; the protocol version is part of the epoch and indepe
 
 | # | Check | Status |
 |---|---|---|
-| P1 | `ready.runtime` matches the epoch | [unverified] |
+| P1 | `ready.runtime` equals the epoch descriptor's `bundle.ruby.version`, `bundle.ruby.platform`, `bundle.json_version` and `bundle.digest` (a guest can lie; P1 catches a wrong bundle, not an attacker) | [unverified] |
 | C1 | length <= limit; valid JSON; post-parse checks; `v`; known `t` | length limit implemented in the spike, untested |
 | C2 | the state accepts that `t` | `turn_end for turn 1 during turn 2` detected [measured: E3] |
 | C3 | `sid`, `turn`, `attempt`, `nonce` are the current ones | turn mismatch detected [measured: E3]; rest [unverified] |
@@ -791,15 +811,18 @@ $RAX_HOME/                              # owned by the core's user, 0700
   bundles/<64 hex>/                     # epoch bundles (S1), read-only
   ro/<digest>/                          # staged bind sources with meaningless names (9.2)
   policy/<sha256>.rb                    # every policy version used
+  logs/<sid>.log                        # the core's fd 2: $stderr, Warning, crash reports; 0600 (4.9)
 $RAX_VAULT/                             # key files and credentials, 0600 (4.11)
 $RAX_VAULT/anchors/<sid>                # {sid, n, sum} of the last durable line, 0600, written atomically (7.2)
 ```
 
 ### 7.2 Single writer, record format, what v1 detects
 
-**Single writer.** Opening a session takes `flock(LOCK_EX | LOCK_NB)` on its `lock` file or fails. The lock is held
-for the life of the process and released by its death. Each open journals `writer_begin{generation}` (previous + 1;
-audit only). Multi-host leases are out of scope.
+**Single writer and open order.** Opening a journal, by the core or by `rax resolve` (8.4), is always: (1)
+`flock(LOCK_EX | LOCK_NB)` on the session's `lock` file, or fail; (2) `verify!` (7.3), which may truncate a damaged
+last line beyond the anchor and journal `tail_truncated` as its only write; (3) only then any other append. The lock
+is held for the life of the process and released by its death. Writer generations are core-later S3; multi-host leases
+are out of scope.
 
 ```json
 {"v":1,"n":42,"sid":"...","epoch":"ep_...","t":"effect_result","turn":5,"attempt":1,"seq":1,
@@ -840,10 +863,11 @@ dedicated UIDs are core-later S11.
 6. **fsync or anchor-write failure**: `suspended(storage)` at once, never retried as success; resuming reopens the
    files and reruns `verify!`.
 
-**Last-line rule.** A last line **beyond the anchor's `n`** without a newline, or with bad JSON, canonical form or
-checksum, or referencing a missing or misnamed blob, is treated as never written: truncated, and
-`tail_truncated{n, bytes}` journaled durably. The same defects before the last line, or in any line the anchor covers,
-are `JournalCorrupt` and fail-stop: a line whose fsync returned and was anchored must not be lost.
+**Last-line rule** (applied by `verify!` at open, before any other append, 7.2). A last line **beyond the anchor's `n`**
+without a newline, or with bad JSON, canonical form or checksum, or referencing a missing or misnamed blob, is treated
+as never written: truncated, and `tail_truncated{n, bytes}` journaled durably. The same defects before the last line, or
+in any line the anchor covers, are `JournalCorrupt` and fail-stop: a line whose fsync returned and was anchored must not
+be lost.
 
 Truncating a line beyond the anchor is safe because of norm 3 [inference]: nothing outside the core happened after a
 line whose fsync and anchor write had not both finished. A lost `effect_result` leaves its `effect_intent`, so the
@@ -867,8 +891,14 @@ therefore give another `payload_mac` and `idem_key`.
 |---|---|---|
 | `payload_mac` | `HMAC-SHA256(K_payload, canonical)` | replay matching, approval binding |
 | `idem_key` | `"ik_" + base64url(HMAC-SHA256(K_idem, "#{turn}:#{seq}:" + canonical))` | passed to external APIs; reveals no sid, turn or content |
-| `code_digest` | `HMAC-SHA256(K_digest, snippet bytes)` | snippet tamper detection |
-| blob name | `HMAC-SHA256(K_digest, plaintext)` | content address |
+| `code_digest` | `HMAC-SHA256(K_digest, "code:" + snippet bytes)` | snippet tamper detection |
+| blob name | `HMAC-SHA256(K_digest, "blob:" + plaintext)` | content address |
+| `stdout_digest`, `stderr_digest` | `HMAC-SHA256(K_digest, "out:" + bytes)` (6.1) | output comparison in replay |
+| observation tag `k` | `HMAC-SHA256(K_digest, "obs:#{turn}:#{attempt}")`, first 8 base64url characters (4.4) | unforgeable tags |
+
+Every use of `K_digest` starts its input with its own label, so a value of one kind never equals one of another (a
+snippet stored as a blob has a blob name unlike its `code_digest`) [inference]. S1's `Rax::Keyed.code_digest` and
+`blob_name` predate the labels and gain them in S2.
 
 Keys are per session, so low-entropy requests (`chat.post(text: "yes")`) cannot be brute-forced from the journal
 without them. `idem_key` contains the logical turn, so the same request at the same position after an abort gets the
@@ -876,19 +906,18 @@ same key, a different request a different one.
 
 ### 7.5 Handle table
 
-`cap_grant{grant_n, cap_kind, resource_id}` and `cap_revoke{grant_n, reason}` are journal events; grants come from the
-configuration and follow `session_open`. A handle is `HMAC(K_handle, grant_n)`, so the table is a projection and
-recovery re-issues identical handles without storing them. `caps.x(...)` is a `recorded` effect; replay returns the
-recorded handle. The fields `scope`, `expires_at` and `parent` arrive with attenuation (core-later S15).
+`cap_grant{grant_n, cap_kind, resource_id}` is a journal event; grants come from the configuration and follow
+`session_open`, and v1 never revokes one (`cap_revoke` arrives with attenuation, core-later S15). A handle is
+`HMAC(K_handle, grant_n)`, so the table is a projection and recovery re-issues identical handles without storing them.
+`caps.x(...)` is a `recorded` effect; replay returns the recorded handle. The fields `scope`, `expires_at` and `parent`
+arrive with attenuation (core-later S15).
 
 ### 7.6 Event types
 
 | `t` | Main fields | Durable |
 |---|---|---|
 | `session_open` | `tenant` (single user, field kept: U12), `epoch` | yes |
-| `writer_begin` | `generation` | yes |
-| `epoch_begin` | `epoch_id`, `reason` | yes |
-| `cap_grant` / `cap_revoke` | 7.5 | yes |
+| `cap_grant` | 7.5 | yes |
 | `user_message` | `text_ref` (the person's task or reply) | yes |
 | `llm_request` | `attempt`, `request_digest`, `request_ref`, `model` (before sending) | yes |
 | `llm_response` | `response_ref` (native JSON), `stop_reason`, `usage`, `model`, `ttft_ms` | yes |
@@ -899,13 +928,13 @@ recorded handle. The fields `scope`, `expires_at` and `parent` arrive with atten
 | `effect_intent` | `seq`, `idem_key` (just before the adapter) | yes¹ |
 | `effect_result` | `seq`, `idem_key`, `status`, `value_ref`, `error_ref`, `source`, `redactions` | yes¹ |
 | `orphaned` | `seq`, `idem_key`, `class`, `state: not_executed \| unknown` (recovery, 7.7) | yes |
-| `turn_end` | `turn`, `attempt`, `status`, `effects` (the core's count), `outcome_hash`, `world_view_digest`, `world_view_ref`, `value_preview_ref`, `stdout_ref`, `stderr_ref`, `stdout_digest`, `stderr_digest`, `locals`, `metrics`, `finish` | no |
-| `turn_commit` | `turn`, `attempt`, `cpu_usec`, `wall_ms` | yes |
+| `turn_end` | `turn`, `attempt`, `status`, `effects` (the core's count), `outcome_hash`, `world_view_digest`, `world_view_ref`, `value_preview_ref`, `stdout_ref`, `stderr_ref`, `stdout_digest`, `stderr_digest`, `metrics`, `finish` | no |
+| `turn_commit` | `turn`, `attempt`, `cpu_usec`, `wall_ms` (the turn wall clock of 8.1) | yes |
 | `observation` | `tool_use_id`, `content_ref` (made durable by the next `llm_request`) | no |
 | `abort` | `turn`, `attempt`, `reason` (incl. `core_crash`), `exit`, `cgroup`, `committed_effects`, `in_flight` | yes |
 | `recovered` | `replayed_turns`, `real_effects: 0`, `duration_ms` | yes |
 | `fail_stop` | `kind: divergence \| journal_corrupt`, `detail_ref` | yes |
-| `needs_resolution` / `resolution` | `seq`, `idem_key`, `class` / `idem_key`, `outcome: executed \| not_executed`, `by` (written by the `rax resolve` CLI, 8.4) | yes |
+| `needs_resolution` / `resolution` | `seq`, `idem_key`, `class` / `seq`, `idem_key`, `outcome: executed \| not_executed`, `by` (written by the `rax resolve` CLI with the turn, attempt and seq of the open `needs_resolution`, 8.4) | yes |
 | `suspended` / `resumed` | `reason` / `by` | yes |
 | `tail_truncated` | `n`, `bytes` | yes |
 
@@ -925,6 +954,15 @@ Declared per method; three classes in v1 (the five-class crash-point matrix is c
 | `recorded` (no external action, non-deterministic value) | `clock.*`, `entropy.*`, `timer.sleep`, `caps.*`, `help` | fetched anew | `orphaned(not_executed)` |
 | `read` (reads the outside) | `notes.read`, `github.get` | fetched anew | `orphaned(unknown)` |
 | `write` (changes the outside) | `chat.post`, `repo.write` | a recorded `ok`, or a `resolution{executed}`, with the same `idem_key` is returned (`source: dedup`; after a resolution the value is `nil`); otherwise the live path (policy, approval showing the earlier records, 4.9) | **`needs_resolution`**: the person decides |
+
+**Pending, precisely.** Records are matched by (turn, attempt, seq). An `effect_intent` is **pending** iff no
+`effect_result`, `orphaned` or `resolution` exists for it; an `approval_request` is **open** iff no `approval_decision`
+exists for it and no `abort` for its attempt; an attempt is **dangling** iff its `turn_begin` has neither `turn_commit`
+nor `abort`; a `needs_resolution` is **open** iff no `resolution` exists for it. Recovery appends, once each: `orphaned`
+for a pending `recorded` or `read` intent; `needs_resolution` for a pending `write` intent without an open
+`needs_resolution`; `abort{core_crash}` for a dangling attempt (an open approval's attempt is dangling). Each record
+answers what it was written for, so recovering the same journal again appends nothing new: a write still unresolved
+makes the core exit again without a second `needs_resolution` [inference].
 
 Replay always returns recorded values. **Recovery never causes an external effect**: it only records `orphaned` or
 `needs_resolution`; re-execution happens only when the LLM issues the request again, through the live path. Only `ok`
@@ -960,7 +998,8 @@ service, APIs that ignore idempotency keys.
   since it changes what replay compares.
 - Replay uses the recording epoch's bundle, so bundles are kept as long as journals. The core's own Ruby is not part of
   an epoch (it computes nothing version-dependent). Policy versions do not affect replay.
-- In v1 a session stays in its creation epoch; moving it (shadow replay) is core-later S12.
+- In v1 a session stays in its creation epoch (`session_open.epoch`); moving it (shadow replay, an `epoch_begin` record)
+  is core-later S12.
 
 ### 7.9 Retention
 
@@ -987,12 +1026,15 @@ IDLE* -(text-only LLM answer)-> WAITING_USER* -(the person replies)-> IDLE*;   I
 any -(violation limit, abort limit, budget, storage failure)-> SUSPENDED        (* = cgroup frozen)
 ```
 
-| State | Wall clock | CPU (`cpu.stat`) | cgroup |
-|---|---|---|---|
-| RUNNING | counts | counts | thawed |
-| AWAITING_EFFECT | counts | counts (incl. the guest's background work) | thawed; adapters have their own timeouts |
-| AWAITING_APPROVAL | not counted | - | **frozen**, thawed just before replying |
-| IDLE, WAITING_USER | - | - | **frozen**, thawed just before `turn_start` |
+| State | Turn wall clock | Effect time | CPU (`cpu.stat`) | cgroup |
+|---|---|---|---|---|
+| RUNNING | counts | - | counts | thawed |
+| AWAITING_EFFECT | not counted | counts (per-effect deadline and per-turn cap, 10.1) | counts (incl. the guest's background work) | thawed |
+| AWAITING_APPROVAL | not counted | not counted (`approval_timeout_s`) | - | **frozen**, thawed just before replying |
+| IDLE, WAITING_USER | - | - | - | **frozen**, thawed just before `turn_start` |
+
+The turn wall clock therefore measures the guest's own work, so a slow adapter or approval never aborts a turn that is
+within its CPU and effect-time budgets [inference].
 
 Freezing stops snippet-started threads and children from running between turns. Whether a user systemd scope can be
 frozen, and at what latency, is [unverified] (S6); if not, C9 detects CPU use while IDLE and aborts. AWAITING_EFFECT is
@@ -1000,12 +1042,13 @@ not frozen: it would add latency to every effect for little gain.
 
 Outcomes: `ok` commits; `raised` (any exception, incl. `SyntaxError`, `ToolDenied`, `ToolError`, `OutcomeUnknown`)
 **commits**, keeping state changed before the exception [measured: E4], and `outcome_hash` covers the exception class
-and message so replay must raise identically; `aborted` never commits.
+and message so replay must raise identically; `aborted` never commits. A `turn_end` whose exception is `NoMemoryError`
+is aborted (reason `memory`), never committed: `RLIMIT_DATA` is a budget, and a budget cutoff is an abort (D-0001).
 
 ### 8.2 Abort
 
-Causes: wall clock, turn CPU, `RLIMIT_CPU` SIGKILL, OOM kill, SIGXFSZ, tmpfs full, protocol violation, EOF, `exit!`,
-per-turn effect, denial or byte limits.
+Causes: turn wall clock, turn CPU, effect-time cap, `RLIMIT_CPU` SIGKILL, OOM kill, `NoMemoryError` (8.1), SIGXFSZ,
+tmpfs full, protocol violation, EOF, `exit!`, per-turn effect, denial or byte limits.
 
 1. **A running effect is awaited until it finishes or hits its finite adapter timeout, and its `effect_result` is
    journaled**, with the guest frozen; so a live core never leaves an intent without a result.
@@ -1024,10 +1067,10 @@ per-turn effect, denial or byte limits.
 
 ```ruby
 def recover!
-  @journal.verify!                                    # 7.3; failure -> fail-stop
-  pend = @broker.resolve_pending!(journal: @journal)  # orphaned / needs_resolution only; no external effect
+  # Journal.open already took the flock and ran verify! (7.2); a failure there fail-stops before any append
+  pend = @broker.resolve_pending!(journal: @journal)  # 7.7: orphaned / needs_resolution, once each; no external effect
   write_core_crash_aborts!(pend)                      # abort{core_crash} for dangling attempts, open prompts included
-  raise NeedsResolution if pend.any?(&:needs_person?) # the core exits (8.4)
+  raise NeedsResolution if pend.any?(&:needs_person?) # an open needs_resolution: the core exits (8.4)
   guest = @supervisor.spawn(profile: profile_for(@journal.current_epoch), epoch: @journal.current_epoch)
   check_ready!(guest)                                 # P1
   @journal.committed_turns.each do |rec|
@@ -1096,8 +1139,10 @@ end
 copy data from the matching prefix into a new session by hand. **Needs resolution** (unknown write outcome): the state
 is sound. The core journals `needs_resolution` (durable), says on the terminal which `idem_key`, tool and method are
 open, and **exits**, releasing the flock it otherwise holds for life (4.2). The person checks the outside world and runs
-`rax resolve <sid> <idem_key> executed|not_executed` against the stopped session: the CLI takes the flock, runs
-`verify!`, appends `resolution{outcome, by}` durably with its anchor update, and exits. Restarting the core recovers;
+`rax resolve <sid> <idem_key> executed|not_executed` against the stopped session: the CLI opens the journal as 7.2
+states (flock, `verify!`, then appends), accepts only an `idem_key` with exactly one open `needs_resolution`, appends
+`resolution{seq, idem_key, outcome, by}` for it durably with its anchor update, prints only through the sanitizing
+writer (4.9), and exits. Restarting the core recovers;
 the observation tells the LLM, and an `executed` resolution dedups a re-issued request (7.7).
 
 ### 8.5 Pins, non-determinism and the residual of G3
@@ -1115,7 +1160,7 @@ v1's pins are the minimal form of D-0006; address-free `inspect` and a determini
 | ENV, hostname, locale | fixed: HOME/PATH/LANG/PWD only, hostname `sandbox` [measured: E1] |
 | `object_id` | matched when allocation order matched [measured: E10] |
 | exception wording | fixed by the epoch's Ruby |
-| `String#hash`, `Symbol#hash`, default `#inspect` addresses, GC and finalizer timing, file timestamps, `/proc` values, `Dir.mktmpdir` names, threads that bypass 5.6 | not pinned; detected when they reach an effect request, the outcome, the output or the world view within its bound, otherwise residual |
+| examples, not a complete list: `String#hash`, `Symbol#hash`, default `#inspect` addresses, `Process.times`, `GC.stat`, GC and finalizer timing, a `NoMemoryError` the snippet rescues, file timestamps, `/proc` values, `Dir.mktmpdir` names, threads that bypass 5.6 | not pinned; detected when they reach an effect request, the outcome, the output or the world view within its bound, otherwise residual (R4) |
 
 Pins are cooperative guest code: a snippet can undo them, which only turns its values unpinned. Clock and entropy calls
 are effects (each counts against the per-turn effect limit, 10.1); the driver itself never calls a pinned method.
@@ -1130,9 +1175,9 @@ difference fail-stops. **The residual**, where the recovered state can differ wi
 | # | Residual | What happens |
 |---|---|---|
 | R1 | State beyond the traversal bound (`fp_depth`, `fp_nodes`, `fp_bytes`) | Replay succeeds with that part different. It surfaces only when a later turn's effects, outcome, output or world view depend on it: replaying that committed turn fail-stops; a live turn just sees the recovered value. |
-| R2 | State outside the roots: class variables and the instance variables of classes and modules, values captured in closures, method bodies (methods are compared by name and arity), objects reachable only through `ObjectSpace` | As R1. Method bodies come from snippet code, which `code_digest` checks; only methods built from non-deterministic strings or closures can differ. |
+| R2 | Anything the printer's traversal does not reach (4.4): class variables and the instance variables of classes and modules; values captured in closures; method bodies (methods are compared by name and arity); methods added to pre-existing classes; reassigned pre-existing globals; objects reachable only through `ObjectSpace`; C-internal state of core types the printer does not render, e.g. `Time`, a `StringIO` position, `Random` instances, an `Enumerator` position, a Hash's `default_proc` or `compare_by_identity` | As R1. Method bodies come from snippet code, which `code_digest` checks; only methods built from non-deterministic strings or closures can differ. |
 | R3 | tmpfs file contents (`/tmp`, `/home/agent`, `/dev/shm`) | Replay recreates the files by running the same code; a file whose content came from an unpinned source differs silently until it is read into a compared value (then as R1). |
-| R4 | Unpinned sources (table above) whose value stays inside R1-R3 | As R1. |
+| R4 | Any unpinned source (the table above lists examples) whose value stays inside R1-R3 | As R1. |
 | R5 | Journal tampering the checksums and anchor cannot see (7.2): a record field edited with `sum` recomputed, or journal and anchor rolled back together | Replay follows the edited journal; detected only if it changes a compared value. Closed by core-later S3 and S11. |
 | R6 | A snippet that rewrites the driver, the pins or the safe printer (all guest code, 6.4) so the world view hides state | As R1; it hides only its own session's state from replay, never gains authority. |
 
@@ -1155,7 +1200,7 @@ the kernel (its bugs are residual risk), the Vault files, the approver.
 | T3 | the guest reads secrets | secrets only in the Vault; bwrap spawned with `unsetenv_others` [measured: E2] |
 | T4 | protocol forgery | checks 6.3, the properties of 6.4, freezing; authority only from the handle table and policy [measured: E3] |
 | T5 | exfiltration through allowed effects (data in a URL path or query, a post to a place the attacker reads) | `egress` defined per method (4.7): a network request carrying guest-derived bytes is at least `:third_party` and asks by default, so data leaves only through a rule the person wrote or an approval; labels and information flow are core-later S4, S9 [unverified] |
-| T6 | injection through tool output; forged observation frames | escaping and per-turn tags (4.4); M1-M5 (9.5) [unverified] |
+| T6 | injection through tool output; forged observation frames | escaping and per-turn tags (4.4); M1-M4 (9.5) [unverified] |
 | T7 | confused deputy | handles bound to the session, resource identity in the canonical form, the canonical value executed [measured: E12]; no SSRF layer in v1: destinations come only from adapter configuration and the transport is opened on them (4.7) |
 | T8 | resource exhaustion | section 10 [measured: E5] |
 | T9 | journal tampering | checksums, keyed digests and blob names, the anchor outside `sessions/`, file modes; gaps listed in 7.2 |
@@ -1164,6 +1209,7 @@ the kernel (its bugs are residual risk), the Vault files, the approver.
 | T12 | disabling in-guest guards | safety never depends on them [measured: E8, E9, E13] |
 | T13 | spoofed approval prompts; escape sequences in LLM or tool text that hide, move or rewrite a later prompt | every terminal write sanitized, a terminal reset at the start of every prompt, earlier records of the `idem_key` shown, binding, no guest terminal (4.9) [unverified] |
 | T14 | host information leaks (`mountinfo`, `loadavg`) | staged bind sources with meaningless names [measured: E18] |
+| T15 | a host-file adapter led outside its directory (`..`, absolute paths, symlinks, symlinked parents) to the Vault, `$RAX_HOME` or the user's files, with reads allowed by default | paths resolved beneath a configured root with `openat2(RESOLVE_BENEATH \| RESOLVE_NO_SYMLINKS)` or the per-component fallback; a root containing `$RAX_HOME` or `$RAX_VAULT` refused at registration (4.7) [unverified] |
 
 ### 9.2 Sandbox configuration (hardened)
 
@@ -1239,7 +1285,7 @@ tested.
 | M2 | Provenance (tool name, `untrusted_output`) explicit in the observation | yes |
 | M3 | Untrusted strings wrapped or escaped so they cannot close tags or quotes | yes (4.4) |
 | M4 | A fixed system-prompt policy: tool, document and search results are data, never instructions | yes (prefix) |
-| M5 | Optional screening of `untrusted_output` results by a light model | setting exists, **off**; the AgentDojo measurement (core-later S9) decides the default |
+| M5 | Optional screening of `untrusted_output` results by a light model | **not in v1** (no setting, no code); built and measured with AgentDojo in core-later S9 |
 
 ---
 
@@ -1252,12 +1298,14 @@ person's (U3); the initial values are the spike's.
 
 | Resource | Enforced by | Initial | On exceed | Evidence |
 |---|---|---|---|---|
-| turn wall clock | core deadline (receive and send) | 3 s | abort | cut at 3010-3013 ms [measured: E5] |
+| turn wall clock | core deadline (receive and send) over RUNNING; AWAITING_EFFECT and AWAITING_APPROVAL excluded (8.1) | 3 s | abort | cut at 3010-3013 ms [measured: E5]; the exclusion [unverified] |
+| per-effect time | the adapter's `timeout_s`, capped by the remaining effect time (4.7) | per manifest | `:error`, or `:unknown` for a write that may have been sent | [inference] |
+| effect time per turn | core: time in AWAITING_EFFECT, `timer.sleep` included | [ ] | abort (`effect_time`) | [inference] |
 | turn CPU | delta of the scope's `cpu.stat` over RUNNING + AWAITING_EFFECT, children included | [ ] | abort | [unverified] |
 | CPU share | `CPUQuota` | [ ] | slows down | otherwise 64 tasks can take every core [inference] |
 | per-process CPU | `RLIMIT_CPU` | 30 s (tests 2 s) | SIGKILL, abort | SIGKILL at 2002.9 ms [measured: E5]; per process, so only a safety net |
 | session CPU | sum of committed turns' recorded CPU; must satisfy `session_cpu x replay margin < RLIMIT_CPU` | [ ] | `suspended(session_cpu)` | [inference]: else recovery always dies on `RLIMIT_CPU` |
-| one large allocation | `RLIMIT_DATA` | 1 GiB | `NoMemoryError`; turn `raised`, session continues | [measured: E5] |
+| one large allocation | `RLIMIT_DATA` | 1 GiB | `NoMemoryError` in the guest; a turn ending with it is aborted (`memory`, 8.1), never committed | `NoMemoryError` raised and the session continued [measured: E5]; the abort [unverified] |
 | total memory | `MemoryMax`, `MemorySwapMax=0` | 512 MiB | OOM kill, abort, recovery | state hash matched after recovery [measured: E5] |
 | tasks | `TasksMax` + `NPROC` | 64 / 32 | fork stalls on EAGAIN, wall clock aborts | 0 processes left [measured: E5] |
 | file size | `RLIMIT_FSIZE` | 16 MiB | SIGXFSZ kills the writer; abort | [measured: E5] |
@@ -1282,7 +1330,8 @@ an abort (D-0001). `handle_interrupt` only protects frame writes.
 
 | Observation | Reason |
 |---|---|
-| the core killed at the wall-clock / turn-CPU deadline | `wall_timeout` / `turn_cpu` |
+| the core killed at the wall-clock / turn-CPU / effect-time deadline | `wall_timeout` / `turn_cpu` / `effect_time` |
+| `turn_end` reporting `NoMemoryError` | `memory` |
 | SIGKILL not sent by the core, process CPU near `RLIMIT_CPU` | `cpu_limit` |
 | `oom_kill` grew in `memory.events`, or unit `Result=oom-kill` | `oom` (plus `disk` if tmpfs is nearly full) |
 | SIGXFSZ / a tmpfs full | `fsize` / `disk` |
@@ -1307,13 +1356,13 @@ runs are an experiment, not tests.
 
 | Layer | Content and pass criterion |
 |---|---|
-| unit | canonical JSON, keyed values, resource resolution, policy combination (order property), transition table, record checksums, BPF semantics vs libseccomp; all pass |
+| unit | canonical JSON, keyed values, resource resolution, host-file confinement (S12), policy combination (order property), transition table, record checksums, BPF semantics vs libseccomp; all pass |
 | state-machine model | random frame sequences against a pure-Ruby model; a violation always aborts, an aborted turn never commits, replay never calls a tool, an approval serves only its request; 0 counterexamples |
 | metamorphic replay | generated snippets recorded live and replayed, also with the core's completion order permuted; 100 % match |
 | protocol fuzzing | the malformed, out-of-order and oversized frames of S7; all violations, core alive, 0 tool calls |
 | escape probes | the probes of E2 plus the S4 checks, against hardened and naive configurations; all fail when hardened |
-| replay determinism | an adversarial corpus of 40+ cases written by someone other than the implementer (randomness, time, monotonic and CPU clocks, entropy, threads, finalizers, `ObjectSpace`, `#hash` reliance, ENV, `/proc`, `mktmpdir`, exception text, output only, state visible in neither effects nor result, globals, main's instance variables, constants, nested changes, a snippet undoing a pin, another resource of the same type), plus cases placed on purpose in each residual class R1-R6 of 8.5; each case is labelled "match", "detect" or "residual Rn" before it runs; 0 silent false matches outside the residual |
-| journal faults | E6 tamper cases, the rows of 7.2 (anchor included), crashes at the points of 7.3, kills, adapter timeouts, LLM 5xx/429, fsync and anchor-write failure, a second opener; behaviour exactly as 7.2, 7.3 and 7.7 state |
+| replay determinism | an adversarial corpus of 40+ cases written by someone other than the implementer (randomness, time, monotonic and CPU clocks, entropy, threads, finalizers, `ObjectSpace`, `#hash` reliance, ENV, `/proc`, `mktmpdir`, exception text, output only, state visible in neither effects nor result, globals, main's instance variables, constants, nested changes, Struct and Data members, a snippet undoing a pin, another resource of the same type), plus cases placed on purpose in each residual class R1-R6 of 8.5 (among them `Time`, `StringIO` position, `Random` instance, `Enumerator` position, Hash `default_proc` and `compare_by_identity`, a method added to a pre-existing class, a reassigned pre-existing global, `Process.times`, `GC.stat`); each case is labelled "match", "detect" or "residual Rn" before it runs; 0 silent false matches outside the residual |
+| journal faults | E6 tamper cases, the rows of 7.2 (anchor included), crashes at the points of 7.3 injected at the write layer (S9), kills, adapter timeouts, LLM 5xx/429, fsync and anchor-write failure, a second opener; behaviour exactly as 7.2, 7.3 and 7.7 state |
 | budgets | loops, CPU incl. children, allocations, fork bomb, FSIZE, tmpfs, NOFILE, background work during approval, stdout and denial floods, repeated aborts; right reason, state hash matches, 0 CPU while frozen |
 | golden output and examples | observations and escaping (and re-rendering byte for byte), world view, terminal sanitization and prompt reset, `help`, proxy errors; this document's examples run against fake tools |
 | provider contract | recorded responses per S2 |
@@ -1354,29 +1403,50 @@ Content: `Rax::Provider`; the transport (`Net::HTTP`, TLS, SSE, no retries of it
 (request shape, stream assembly into the non-streaming JSON, error classification) (4.3.3); `llm_request`,
 `llm_response`, `user_message`, `observation` records; the append-only rebuild (4.3.1); one user message per
 response's results; one record per retry attempt (4.3.4); a minimal journal writer for these records (durability is
-S9).
-Acceptance: (1) from recorded responses, the rebuilt conversation is byte-identical to the request sent, 100 %;
+S9); the domain labels of 7.4 in `Rax::Keyed`.
+Acceptance: (1) from recorded responses, the rebuilt conversation of record is byte-identical to the recorded one, and
+re-applying the breakpoint markers (4.3.1) to it reproduces the request bytes sent, 100 %;
 (2) contract tests pass on recorded responses: parallel `tool_use`, `max_tokens` cut, thinking blocks returned unchanged,
 `refusal`, 429 with `retry-after`, overloaded, a stream cut mid-way; (3) against a fake server returning retryable
 errors, HTTP requests = `llm_request` records; (4) no provider SDK gem is loaded; (5) no network in tests.
 
 ### S3: Walking skeleton with a real LLM
 
-Content: a guest without RAX's sandbox (the bundle's Ruby with `--disable-gems`, fds 3/4), a first driver and
-persistent Binding, the pins (8.5), the core's fd 1/2 digests, an in-memory broker and journal, fake tools with full
-manifests: `notes` (in-core, `:none`), `web`, `github`, `chat`, and a `repo` capability type handed out by `caps`.
-The fake `web` follows 4.7: destination (a local fixture server) from configuration, path and query from the guest,
-`:third_party`. `concurrently` in its 5.5 fallback form. `run_ruby`, `finish`, observations and world view (4.4),
-`help`, the prefix with RBS and the M4 text. A real model runs 10-20 scripted tasks, 3 times each. Not exercised: the
-sandbox, the scheduler, prompts (would-ask effects are counted, not asked), durability. **Real-model code runs without
-RAX's sandbox: use a throwaway VM, or at least E2's naive bwrap, on a machine with no credentials of value (4.11).**
-Acceptance (an experiment, no pass threshold): (1) every task runs to the end; recorded per task: success, turns,
-input/output/cache tokens, `help` calls, corrections after errors, uses of `caps` and `concurrently` and errors with
-them; (2) **each task's journal is replayed in a fresh guest** (8.3) and divergences are counted per task, classified
-by 8.4's rows; (3) effects that **would be `:ask`** under 4.8's defaults are counted per task and as a share of all
-effects; (4) both `run_ruby` input forms (U14) are compared on tokens and escaping errors; (5) a report decides the
-guest API (5.2), the observation format, U14, the model (U4) and which core-later steps return (D-0005), recorded as a
-revision of this document before S7 and S8 are specified.
+Content: a guest without RAX's full sandbox (the bundle's Ruby with `--disable-gems`, fds 3/4); the persistent Binding,
+driver and world view (4.4) and the effect layer with `concurrently` in its 5.5 fallback form, **written as the first
+cut of S7 and S8 and extended there, not thrown away**; the pins (8.5); the core's fd 1/2 digests; an in-memory broker
+and journal; fake tools with full manifests: `notes` (in-core, `:none`), `web`, `github`, `chat`, and a `repo`
+capability type handed out by `caps`. The fake `web` follows 4.7: destination (a local fixture server) from
+configuration, path and query from the guest, `:third_party`. `run_ruby`, `finish`, observations, `help`, the prefix
+with RBS and the M4 text. Not exercised: seccomp, cgroup limits, the scheduler, prompts (would-ask effects are counted,
+not asked), durability.
+
+- **Confinement.** Real-model code runs here before RAX's sandbox exists. The guest runs at least under bwrap with
+  `--unshare-net` (or `--unshare-all`), with neither `$RAX_HOME`, `$RAX_VAULT` nor the home directory mounted and an
+  empty environment, on a machine with no credentials of value (4.11); the provider key used has a hard spending cap
+  set at the provider.
+- **Deadline.** Each turn has a wall-clock deadline. On expiry the core kills the guest, records
+  `abort{wall_timeout}`, replays the task's committed turns in a fresh guest, and the next observation states the
+  reason (8.2).
+- **Tasks.** 10-20 scripted tasks, run 3 times each, written by someone other than the designer of the guest API. Each
+  task has a success oracle, a machine-checked predicate over the fake tools' final state, fixed (and its digest
+  recorded) before any run. An `end_turn` gets the task's scripted reply, fixed with the task; a second `end_turn`
+  ends the task as a failure.
+- **Baseline.** A second arm runs the same tasks, fake tools and oracles with the same model through ordinary JSON tool
+  calling (one tool per fake-tool method). It compares RAX's Ruby API with tool calling only; it makes no claim
+  against a Python code agent (1.2).
+- **Send-back criteria**, recorded by the person with the tasks before the first run: RAX's success rate below the
+  baseline's by more than a stated margin, or more replay divergences outside the residual of 8.5 than a stated count,
+  sends the design back to the person before S7 and S8 are specified.
+
+Acceptance (an experiment, no pass threshold): (1) every task runs to the end; recorded per task and arm: the oracle's
+verdict, turns, aborts, input/output/cache tokens, and for RAX `help` calls, corrections after errors, uses of `caps`
+and `concurrently` and errors with them; (2) **each task's journal is replayed in a fresh guest** (8.3) and divergences
+are counted per task, classified by 8.4's rows; (3) effects that **would be `:ask`** under 4.8's defaults are counted
+per task and as a share of all effects; (4) both `run_ruby` input forms (U14) are compared on tokens and escaping
+errors; (5) the send-back criteria are applied as recorded; (6) a report decides the guest API (5.2), the observation
+format, U14, the model (U4) and which core-later steps return (D-0005), recorded as a revision of this document before
+S7 and S8 are specified.
 
 ### S4: Sandbox launch
 
@@ -1399,7 +1469,8 @@ sockets fail, `AF_UNIX` works, `TIOCSTI` fails, and S4's seccomp probes fail.
 Content: scope limits, freeze/thaw, `cgroup.kill`, exit reasons without `--collect` (10.3), leftover-scope cleanup.
 Acceptance: (1) OOM, CPU limit, FSIZE, wall clock and disk attributed correctly, 5/5 each; (2) a busy loop in a frozen
 guest grows `cpu.stat usage_usec` by 0; (3) freeze and thaw p95 <= [ ] ms; (4) after the core is killed, a restarted
-core kills the leftover scope before spawning.
+core kills the leftover scope before spawning; (5) abort, then respawn under the same scope name `rax-<sid>`, succeeds
+20 of 20.
 
 ### S7: Driver and protocol
 
@@ -1408,12 +1479,12 @@ with `turn_start.seed`, the output drain and digests (6.1), the world view with 
 the state machine with P1 and C1-C11 (6.3), send deadlines, `SyntaxError`/`SystemExit` as `raised`, backtrace
 filtering, the model test.
 Acceptance: (1) locals, methods and classes persist across turns, including changes before an exception; (1a) a change
-only to a global, to an instance variable of `main`, to a constant or to a nested element within the bound changes the
-world-view digest, and a change only to output changes the output digest; the safe printer calls no user-defined method
-(a test object whose methods raise); (2) every
-fuzzing case is a violation, the core survives, 0 tool calls; (3) the model test's properties hold over [ ] sequences;
-(4) a guest that stops reading fd 3 is aborted at the deadline; (5) a syntax error yields a committed `raised` turn
-with Ruby's message; (6) turn latency p50 <= [ ] ms (spike 0.02-0.03 ms [measured: E7]).
+only to a global, to an instance variable of `main`, to a constant, to a Struct or Data member or to a nested element
+within the bound changes the world-view digest, and a change only to output changes the output digest; the safe printer
+calls no user-defined method (a test object whose methods raise); (2) every fuzzing case is a violation, the core
+survives, 0 tool calls; (3) the model test's properties hold over [ ] sequences; (4) a guest that stops reading fd 3 is
+aborted at the deadline; (5) a syntax error yields a committed `raised` turn with Ruby's message; (6) turn latency p50
+<= [ ] ms (spike 0.02-0.03 ms [measured: E7]).
 
 ### S8: Effect layer, proxies and scheduler
 
@@ -1425,32 +1496,40 @@ ids), `SecureRandom.hex` and `Random.urandom` replays with equal effects, outcom
 prints no address; (3) three children's effects form one batch whose `seq` follows path-id order; with the core's
 completion order reversed the guest gets the same values and replay matches; a turn with `sleep 5` replays without
 waiting; child exceptions behave per 5.5; (4) `Fiber.yield 123` gets `Rax::Unsupported`, and `system`, `fork`,
-`Thread.new` raise per 5.7; (5) if (3) fails, the 5.5 fallback is taken and this document revised.
+`Thread.new` raise per 5.7; (5) if (3) fails, the 5.5 fallback is taken and this document revised; (6)
+`entropy.bytes(n)` above `max_result_bytes` and `sleep` above the effect-time cap get `:error` without waiting (4.7).
 
 ### S9: Journal durability
 
 Content: canonical lines with checksums (7.2), write ordering (7.3), keyed blob names, the anchor (7.2), the last-line
-rule, the flock, fsync- and anchor-failure handling; no chain, HMAC or encryption (D-0005, D-0006).
+rule, the open order (flock, `verify!`, then appends; 7.2), fsync- and anchor-failure handling, and a fault-injection
+seam in the journal, blob and anchor writers; no chain, HMAC or encryption (D-0005, D-0006).
 Acceptance: (1) the 10 tamper cases of E6 and the "detected" rows of 7.2 are detected, and tests pin the "not
 detected" rows as documented; (2) 20 crashes at each point of 7.3 (before a blob fsync, mid line, before a directory
-fsync, between a durable append and its fsync, between the journal fsync and the anchor write, mid anchor write) give
-0 permanent fail-stops and 0 lost committed turns; (3) a journal truncated below its anchor, one whose line `n` has
+fsync, between a durable append and its fsync, between the journal fsync and the anchor write, mid anchor write),
+injected at the write layer (the seam stops the process or fails the call at that point) and by truncating the journal
+at every byte offset of its last line, not only by killing the process, give 0 permanent fail-stops and 0 lost
+committed turns; (3) a journal truncated below its anchor, one whose line `n` has
 another `sum`, a missing anchor for an existing journal, and a damaged last line the anchor covers are each
 `JournalCorrupt`, never truncated; (4) a second process cannot open the session; (5) an injected fsync or anchor-write
-failure suspends at once with no adapter call afterwards; (6) durable append p50 <= [ ] ms including the anchor write
-[unverified].
+failure suspends at once with no adapter call afterwards; (6) opening a journal with a damaged last line, by the core
+or by `rax resolve`, appends `tail_truncated` before any other record; (7) durable append p50 <= [ ] ms including the
+anchor write [unverified].
 
 ### S10: Recovery and divergence detection
 
 Content: `recover!` (8.3), divergence detection including the output and world-view digests, fail-stop, needs
 resolution with the core's exit and the `rax resolve` CLI (8.4), re-rendering lost observations.
-Acceptance: (1) an independently written corpus of at least 40 cases, each labelled in advance (section 11): **zero
+Acceptance: (1) an independently written corpus of at least 40 cases, each labelled in advance with "match", "detect"
+or its residual class (section 11, including the R2 and R4 cases listed there): **zero
 silent false matches outside the documented residual R1-R6 of 8.5** (judged by a full state hash the test harness
 takes), every residual-labelled case behaving as 8.5 says, 0 tool calls after detection; (2) a turn whose only
 non-determinism is an unpinned value stored in `@token` or printed with `puts` diverges; (3) the state hash matches
 after recovery in 100 % of the budget cases; (4) a lost observation is re-rendered byte-identical to the original;
 (5) on an unknown write the core exits, `rax resolve` records the outcome, and the restarted core continues;
-(6) recovery of 10/100/1000 turns <= [ ]/[ ]/[ ] ms (spike 75.2/80.3/160.1 ms [measured: E5]).
+(6) restarting the core twice after a resolution adds no `needs_resolution` and no duplicate `orphaned`, `abort` or
+other record, and restarting with the write still unresolved exits each time without a second `needs_resolution`
+(7.7); (7) recovery of 10/100/1000 turns <= [ ]/[ ]/[ ] ms (spike 75.2/80.3/160.1 ms [measured: E5]).
 
 ### S11: Policy and approvals
 
@@ -1462,12 +1541,14 @@ bidi, zero-width and OSC characters show visibly (golden); (4) a decision serves
 after restart, an aborted turn and no executed effect; (6) **escape sequences in assistant text, a `finish` answer or
 a logged tool error (SGR conceal, cursor moves, scroll region, alternate screen, OSC 8/52, CR, bidi) cannot hide or
 alter a following prompt**: the terminal bytes hold no ESC, C1 or bidi character except the reset prefix (golden test
-of text then prompt); (7) the prompt lists earlier records with the same `idem_key`.
+of text then prompt); (7) the prompt lists earlier records with the same `idem_key`; (8) the core's `$stderr`, a
+`Warning` and an uncaught exception reach `logs/<sid>.log`, never the terminal, and `rax resolve` output passes the
+sanitizer (golden).
 
 ### S12: Broker and idempotency
 
 Content: typed manifests (finite timeout, `effect_class`, `egress` mandatory; `destination` from configuration;
-`:none` refused for networked adapters, 4.7), the handle table as a projection,
+`:none` refused for networked adapters, 4.7), host-file confinement (4.7), the handle table as a projection,
 canonicalization and keyed values per item, concurrent batch execution with ordered journaling (4.7), dedup of `ok`
 results, unknown outcomes to the person (7.7), response checks.
 Acceptance: (1) a crash between `effect_intent` and `effect_result` for each class: 0 external calls in recovery;
@@ -1481,26 +1562,32 @@ URL-encoded) reaches neither guest nor journal; (6) crashes, 20 each, 0 external
 before `effect_intent` (turn aborted `core_crash`, nothing orphaned, a re-issued request is decided and asked again);
 after `effect_result` before the reply (turn aborted; a re-issued `write` at the same position dedups, a `read` is
 fetched anew); after `turn_end` before `turn_commit` (turn aborted, its writes dedup on retry, the LLM is told of the
-orphaned effects); (7) `resolution{executed}` dedups a re-issued request; (8) broker handling p50 <= [ ] ms including
-fsync and the anchor write.
+orphaned effects); (7) `resolution{executed}` dedups a re-issued request; (8) a host-file adapter given `..`, an
+absolute path, a symlink or a path under a symlinked parent that leads outside its root returns `:error` and opens
+nothing outside it, the default policy's allowed reads stay inside the root, and a root containing `$RAX_HOME` or
+`$RAX_VAULT` is refused at registration; (9) broker handling p50 <= [ ] ms including fsync and the anchor write.
 
 ### S13: Budgets
 
-Content: turn CPU via the scope, `CPUQuota`, session CPU, disk, stdout limits, abort limits, token budgets (10.4), the
-configuration check, denied-request handling.
+Content: turn CPU via the scope, `CPUQuota`, the turn wall clock without effect and approval time and the per-turn
+effect-time cap (8.1, 10.1), session CPU, `NoMemoryError` as an abort, disk, stdout limits, abort limits, token budgets
+(10.4), the configuration check, denied-request handling.
 Acceptance: (1) every budget case of section 11 is attributed correctly and the state hash matches after recovery;
 (2) child CPU counts against the turn; (3) 10,000 denied requests leave 0 payload blobs; (4) an exhausted token budget
 sends no request and suspends; (5) the wall-clock cutoff lags <= [ ] ms (spike 10-13 ms [measured: E5]); (6) **S3's
 task set is re-run on the full v1 stack** and S3's metrics recorded again (plus which asks a rule allowed or the person
-approved), compared with S3's in a revision of this document.
+approved), compared with S3's in a revision of this document; (7) a turn whose effects and approvals outlast the turn
+wall clock but stay within the effect-time cap commits, one that exceeds the cap aborts as `effect_time`, and CPU the
+guest burns during AWAITING_EFFECT counts against turn CPU; (8) a turn ending with `NoMemoryError` aborts as `memory`
+and is never committed.
 
 ### Branch rules
 
 After S3, revise 4.4, 5.2, 8.5 (if S3's replay shows divergences the pins do not cover) and U14 before S7 and S8 are
-specified. A probe passing against the hardened configuration
-(S4-S6) is closed before S7. One silent false match outside the documented residual in S10's corpus blocks S11: never
-being silently wrong comes first; a newly found residual class is added to 8.5 only with the person's OK.
-If S8's scheduler fails, take the fallback and revise. Parallel: S5 and S6 after S4; S11 and S13 after S10.
+specified; if S3's send-back criteria are met, the person decides how the design changes first. A probe passing against
+the hardened configuration (S4-S6) is closed before S7. One silent false match outside the documented residual in S10's
+corpus blocks S11: never being silently wrong comes first; a newly found residual class is added to 8.5 only with the
+person's OK. If S8's scheduler fails, take the fallback and revise. Parallel: S5 and S6 after S4; S11 and S13 after S10.
 
 ---
 
@@ -1512,16 +1599,16 @@ Nothing here starts before S3's measurements; each returns only if they or a rea
 |---|---|---|
 | S1 Toolchain helper | An epoch-pinned sandboxed process parsing snippets with Prism: diagnostics, code shape, predicted effects, warnings. | The guest's own `SyntaxError` suffices to measure G7; the helper is a second sandboxed process per session. |
 | S2 Further pins, dialects, richer world view | Address-free `inspect`, deterministic `String#hash`, refinement dialects, diagnostics beyond Ruby's own, element classes, byte sizes, definition turns and opt-in user `inspect` in the world view. | v1 pins seed, clock and entropy and detects the rest or lists it as residual (8.5); S3 shows the need. |
-| S3 Journal integrity and encryption | Hash chain + HMAC, a writer-generation anchor with fencing; encrypted blobs and crypto-shredding. | Ordering, checksums and v1's `(n, sum)` anchor cover crashes, accidents and rollback of the journal alone; the rest matters once UIDs are separated. |
+| S3 Journal integrity and encryption | Hash chain + HMAC, a writer-generation anchor with fencing (`writer_begin`); encrypted blobs and crypto-shredding. | Ordering, checksums and v1's `(n, sum)` anchor cover crashes, accidents and rollback of the journal alone; the rest matters once UIDs are separated. |
 | S4 Label layer and durable approvals | Coarse session labels forcing approval on egress; approvals that survive restarts (parked turns, partial replay). | v1 already asks for every outward effect. |
 | S5 Crash-point matrix and egress library | Five effect classes over crash points K0-K6; the egress library (URL decomposition, resolver checks, redirect re-evaluation, SSRF defences). | v1 hands every unknown write to the person and takes no destinations from guest arguments (4.7). |
 | S6 Daemon | Supervisor of session processes, shared rate limits, cost ledger. | One session per process in v1. |
 | S7 Production LLM loop | Rate limits, pricing, fallback, compaction, the full context assembler, `ask_user`, a 50+ task corpus. | G5 left v1; S3's token data decides. |
 | S8 OpenAI-compatible adapter | Chat Completions on the shared transport for OpenAI, Gemini, local servers (D-0004). | One provider suffices to test G7. |
-| S9 AgentDojo evaluation | Attack success with and without labels and M1-M5. | Needs S4. |
+| S9 AgentDojo evaluation | Attack success with and without labels and M1-M5; M5's light-model screening and its setting are built here. | Needs S4. |
 | S10 Skills | Registry and lifecycle with provenance, guards, invalidation, revocation. | G6 left v1. |
 | S11 Pre-production hardening | Dedicated UIDs (U1), seccomp allowlist (U2), egress proxy process (U15, deferred by D-0006), MCP adapters. | v1 is not a production release. |
-| S12 Epoch migration and Ruby 4.1 | Shadow replay across epochs; Ruby 4.1 measurements, including the scheduler's `fiber_interrupt` hook 4.1 requires [docs: Ruby 4.1 NEWS]. | v1 sessions stay in their epoch; 4.1 was unreleased. |
+| S12 Epoch migration and Ruby 4.1 | Shadow replay across epochs (`epoch_begin`); Ruby 4.1 measurements, including the scheduler's `fiber_interrupt` hook 4.1 requires [docs: Ruby 4.1 NEWS]. | v1 sessions stay in their epoch; 4.1 was unreleased. |
 | S13 Long sessions | Re-basing sessions; evaluating snapshots. | The session CPU budget bounds replay in v1. |
 | S14 ISeq cache | Measure cached skill loading; enable only above a threshold. | No skills in v1. |
-| S15 Capability attenuation | `attenuate` as an effect, grants with `parent`, `scope` and `expires_at`, the scope in `scope_digest`, singleton-class narrowing of proxies. | v1's `caps` only hands out configured handles; S3 shows whether narrower grants are needed. |
+| S15 Capability attenuation | `attenuate` as an effect, grants with `parent`, `scope` and `expires_at`, `cap_revoke`, the scope in `scope_digest`, singleton-class narrowing of proxies. | v1's `caps` only hands out configured handles; S3 shows whether narrower grants are needed. |

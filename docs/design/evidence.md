@@ -115,7 +115,7 @@ Unless an entry says otherwise:
 |---|---|
 | infinite loop, wall-clock budget 3 s | cut at 3010-3013 ms |
 | `RLIMIT_CPU` 2 s | SIGKILL at 2002.9 ms of CPU |
-| a 2 GiB allocation with `RLIMIT_DATA` 1 GiB | `NoMemoryError` inside the guest; the session continued |
+| a 2 GiB allocation with `RLIMIT_DATA` 1 GiB | `NoMemoryError` inside the guest; the session continued (the design now aborts such a turn, 8.1, 10.1; not measured) |
 | 16 MiB allocations repeated under `MemoryMax` 512 MiB | the kernel OOM killer fired and systemd stopped the scope (`oom-kill`; bwrap saw SIGTERM); after abort and recovery the state hash matched |
 | fork bomb (NPROC 32 in the user namespace, TasksMax 64) | `fork` blocked on EAGAIN and the turn stalled; the wall clock cut it at about 3010 ms; same-UID task count rose by 36-69 and returned; 0 processes left |
 | `RLIMIT_NPROC` set at spawn | counted all 1078 tasks of the UID on the host; bwrap failed with EAGAIN. Set by the driver inside the user namespace, only the namespace's tasks counted |
@@ -313,6 +313,11 @@ Unless an entry says otherwise:
 - The D-0006 restorations: v1's pin set (8.5), the core's stdout/stderr digests and output drain (6.1), the world view's
   roots, safe printer and `fp` and their cost (4.4), the `(n, sum)` anchor and its fsync cost (7.2), the egress
   registration check (4.7), and the terminal sanitizer with its prompt reset (4.9).
+- The second-review revisions: the journal open order and `tail_truncated` before any append (7.2), the pending rules
+  without duplicate recovery records (7.7), host-file confinement with `openat2` or its fallback (4.7), Struct and Data
+  members in `fp` (4.4), `NoMemoryError` as an abort (8.1), the turn wall clock without effect and approval time and
+  the effect-time cap (8.1, 10.1), the labelled `K_digest` inputs (7.4), the core's fd 2 log (4.9), and S3's
+  confinement, oracles and baseline arm (13).
 
 ---
 
