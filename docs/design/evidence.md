@@ -188,8 +188,9 @@ Unless an entry says otherwise:
 - **Result**: levels 0, 1 and 2 each gave a different state hash in 3 of 3 runs (the `#hash`-dependent values always
   differed); level 3 matched in 3 of 3. No way was found to set CRuby's per-process `String#hash` seed from outside
   the process. `object_id` matched when allocation order matched. Hash iteration order is insertion order and was not
-  a source of divergence.
-- **Used by**: design 1.2, 8.5.
+  a source of divergence. v1 keeps level 1 only (seed, seeded `Random.new`, `Time.now` as an effect) and adds
+  `Process.clock_gettime`, `SecureRandom` and `Random.urandom` as effects; that combination was not measured.
+- **Used by**: design 1.2, 5.1, 8.4, 8.5.
 
 ## E11. Effects by Fiber suspension
 
@@ -309,6 +310,9 @@ Unless an entry says otherwise:
 - Every item marked [unverified] in the design, including the deterministic scheduler, cgroup freeze in a user scope,
   the socket and ioctl seccomp filters, `--remount-ro /`, tmpfs `noexec`, the keyed-digest forms of E6, and protocol
   fuzzing.
+- The D-0006 restorations: v1's pin set (8.5), the core's stdout/stderr digests and output drain (6.1), the world view's
+  roots, safe printer and `fp` and their cost (4.4), the `(n, sum)` anchor and its fsync cost (7.2), the egress
+  registration check (4.7), and the terminal sanitizer with its prompt reset (4.9).
 
 ---
 

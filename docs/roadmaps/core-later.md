@@ -1,6 +1,6 @@
 ---
 name: core-later
-goal: Parts of the RAX design held back from v1 (D-0005). None starts before core/S3's measurements; each comes back only if those measurements or a real need call for it, and is then re-specified against the design at that time.
+goal: Parts of the RAX design held back from v1 (D-0005, D-0006). None starts before core/S3's measurements; each comes back only if those measurements or a real need call for it, and is then re-specified against the design at that time.
 ---
 ## Steps
 
@@ -8,21 +8,21 @@ goal: Parts of the RAX design held back from v1 (D-0005). None starts before cor
 status: todo
 purpose: The epoch-pinned helper process inside the sandbox doing intake (code digest, code shape, warnings). v1 records only the code's byte digest.
 
-### S2: Pins, dialects and world view
+### S2: Further pins, dialects and a richer world view
 status: todo
-purpose: Determinism pins, refinement dialects, LLM-facing diagnostics beyond Ruby's own, and a world view built without running user-defined methods (S3 keeps the minimal world view it needs).
+purpose: Pins beyond v1's seed, clock and entropy (address-free inspect, deterministic String#hash), refinement dialects, LLM-facing diagnostics beyond Ruby's own, and world-view details beyond v1's (element classes, byte sizes, definition turns, opt-in user inspect).
 
 ### S3: Journal integrity and encryption
 status: todo
-purpose: Hash chain + HMAC + anchors for the journal, and encrypted blobs.
+purpose: Hash chain + HMAC for the journal, a writer-generation anchor with fencing (v1 has only the (n, sum) anchor), and encrypted blobs.
 
 ### S4: Label layer and durable approvals
 status: todo
 purpose: The fixed label layer over policy, labels as a journal projection, and approvals that survive restarts (PARKED and resume).
 
-### S5: Crash-point matrix
+### S5: Crash-point matrix and egress library
 status: todo
-purpose: The five effect classes across crash points K0-K6 with egress rules and SSRF defences.
+purpose: The five effect classes across crash points K0-K6, and the egress library (URL decomposition, resolver checks, redirect re-evaluation, SSRF defences) that D-0006 left out of v1.
 
 ### S6: Daemon
 status: todo
@@ -50,7 +50,7 @@ purpose: Dedicated UIDs, the seccomp allowlist, the egress proxy process, MCP ad
 
 ### S12: Epoch migration and Ruby 4.1
 status: todo
-purpose: Shadow replay across epochs and the Ruby 4.1 measurements.
+purpose: Shadow replay across epochs and the Ruby 4.1 measurements, including the scheduler's fiber_interrupt hook that Ruby 4.1 requires.
 
 ### S13: Long sessions
 status: todo
@@ -59,3 +59,7 @@ purpose: Session re-basing and the snapshot evaluation.
 ### S14: ISeq cache evaluation
 status: todo
 purpose: Measure the ISeq cache and enable it only above a threshold.
+
+### S15: Capability attenuation
+status: todo
+purpose: attenuate as an effect, grants with parent, scope and expires_at, the scope in the canonical request's scope_digest, and singleton-class narrowing of proxies (D-0006). v1's caps only hands out configured handles.
