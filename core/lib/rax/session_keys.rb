@@ -3,13 +3,13 @@
 require "securerandom"
 
 module Rax
-  # Per-session secret keys (design §4.10, the Vault's keys, and §7.4,
+  # Per-session secret keys (design §4.11, the Vault's keys, and §7.4,
   # K_payload). Every member is a 32-byte binary String, frozen; the members
   # must be pairwise distinct, because each derives a different family of
   # keyed values and they must stay independent.
   #
   # Member names: +payload+ is K_payload of §7.4; +journal+ is the journal
-  # HMAC key that §4.10 lists as +hmac+; the remaining names match §4.10
+  # HMAC key; the names match the list in §4.11
   # verbatim. Keys are shredded (deleted) with the session, so the keyed
   # values built from them become unrecoverable (crypto-shredding).
   SessionKeys = Data.define(:payload, :idem, :digest, :handle, :journal, :blob, :seed) do

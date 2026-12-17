@@ -6,7 +6,7 @@ module Rax
   # Deterministic digest of a directory tree.
   #
   # The identity of an epoch must come from content digests of its trees,
-  # not from version strings (design §7.9: the bundle's Ruby install, the
+  # not from version strings (design §7.8: the bundle's Ruby install, the
   # gem directory, and later the guest/ and helper/ trees). +of+ is a
   # function of the tree's paths, types, exec bits, contents and symlink
   # targets only (guarantee G1): it does not cover mtimes, owners, groups,

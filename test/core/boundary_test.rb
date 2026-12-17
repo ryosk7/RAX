@@ -5,7 +5,7 @@ require "open3"
 require "rbconfig"
 
 module Rax
-  # The core's module boundary (AGENTS.md, design §7.9): version-dependent
+  # The core's module boundary (AGENTS.md, design §4.5): version-dependent
   # parsing runs in the epoch-pinned helper, never in the core, so loading
   # every core file must not load Prism. Checked in a fresh process, since
   # this test process may have loaded Prism for other reasons.

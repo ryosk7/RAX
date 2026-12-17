@@ -5,7 +5,7 @@ require "json"
 require "rax/canonical_json"
 
 module Rax
-  # The epoch (design §7.9): every version that affects a guest's execution,
+  # The epoch (design §7.8): every version that affects a guest's execution,
   # identified by content digests rather than version strings alone.
   #
   # An epoch groups the bundle (the pinned Ruby install and the vendored
@@ -25,7 +25,7 @@ module Rax
     DIGEST = /\Asha256:[0-9a-f]{64}\z/
     PROTOCOL = /\Arax\/\d+\.\d+\z/
 
-    # The epoch bundle (design §7.9 "bundle"): the pinned Ruby install and
+    # The epoch bundle (design §7.8 "bundle"): the pinned Ruby install and
     # the vendored gems, identified by their content digests.
     Bundle = Data.define(:digest, :ruby, :gems_lock_digest, :prism_version, :json_version) do
       def initialize(digest:, ruby:, gems_lock_digest:, prism_version:, json_version:)
@@ -56,7 +56,7 @@ module Rax
       end
     end
 
-    # The epoch descriptor, with the fields of design §7.9. Construction
+    # The epoch descriptor, with the fields of design §7.8. Construction
     # validates every field; all Strings are frozen copies (a descriptor
     # cannot change after its epoch_id has been computed).
     Descriptor = Data.define(
@@ -79,7 +79,7 @@ module Rax
         freeze
       end
 
-      # The JSON shape of design §7.9: String keys, nested exactly as the
+      # The JSON shape of design §7.8: String keys, nested exactly as the
       # design's object (no epoch_id inside).
       def to_h
         {
