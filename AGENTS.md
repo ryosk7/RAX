@@ -5,8 +5,8 @@ suspends the agent at effects and approvals, Prism takes in its code, capabiliti
 give per-skill dialects, Binding and objects hold session state. The LLM acts by writing Ruby that runs in a
 persistent guest session.
 
-Design: docs/design/rax-design.ja.md (Japanese; version 2.0, peer reviewed). Its evidence is in
-docs/design/evidence/. Read the sections your task names before writing code.
+Design: docs/design/rax-design.md (the v1 design, D-0005). Its measured evidence is docs/design/evidence.md.
+Read the sections your task names before writing code.
 Decisions: docs/decisions (one file each). They are fixed constraints: never contradict one; a change of scope or
 of a decision needs the person's OK first. Roadmap: docs/roadmaps/core.md; a spec names its step (`core/S3`),
 and the step maps to a design stage whose acceptance criteria are in design §16.
