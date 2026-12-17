@@ -239,7 +239,7 @@ Unless an entry says otherwise:
   `Object.const_get(:ObjectSpace)` through. Without `scopes:` existing locals parse as method calls. (review)
   `Prism.parse` of nested `[`: n = 7000 (14 KB) worked, n = 10000 (20 KB) raised `SystemStackError`, which is not a
   `StandardError`. (review) A token normal form without newlines made `foo\nbar` and `foo bar` collide.
-- **Used by**: design 5.7; the deferred helper (section 14, S1).
+- **Used by**: design 5.7; the deferred helper (sections 14 and 14.1, S1).
 
 ## E16. json and prism versions differ with `--disable-gems`
 
@@ -304,6 +304,25 @@ Unless an entry says otherwise:
   the fixes for two critical and two high advisories published on 2026-12-04 (fixed in 50.0.4 and 51.0.1).
 - **Used by**: design 5.7, 12.
 
+## E22. Loading skill code (for core-later S10 and S14)
+
+- **Measured** (review) on Ruby 4.0.7.
+- **Result**: `Module#set_temporary_name` on a named module (`Skills::FetchIssue`) raised
+  `RuntimeError: can't change permanent name`. Code run through `RubyVM::InstructionSequence` eval
+  (`load_from_binary(bin).eval`) did not appear in `$LOADED_FEATURES` (it stayed an empty array), so a later `require`
+  of the same file would define it a second time. Top-level `using` worked under ISeq eval (also in E13).
+- **Used by**: design 14.1 (S10, S14).
+
+## E23. `Timeout` inside the VM
+
+- **Measured** (spike, the same run as E9): `Timeout.timeout(0.05)` around an infinite Ruby loop and around one long C
+  operation, `(3**5_000_000).to_s`.
+- **Result**: on the loop, `Timeout::Error` came after 102.3 ms and 101.9 ms (two runs), about twice the 50 ms asked.
+  The C operation, which took 16,349.9 ms without `Timeout`, was interrupted after 245.1 ms and 314.7 ms (two runs).
+  The wrapper's own overhead was within noise (x0.99). Whether other C functions check for interrupts was not tested.
+  An in-guest cutoff therefore lands at a timing-dependent point.
+- **Used by**: design 10.2.
+
 ## Not measured
 
 - Tree-digest (`Rax::TreeDigest`) timing: no measurement was recorded. [unverified]
@@ -318,6 +337,8 @@ Unless an entry says otherwise:
   members in `fp` (4.4), `NoMemoryError` as an abort (8.1), the turn wall clock without effect and approval time and
   the effect-time cap (8.1, 10.1), the labelled `K_digest` inputs (7.4), the core's fd 2 log (4.9), and S3's
   confinement, oracles and baseline arm (13).
+- The traceability-audit restorations: the address-free default `inspect`/`to_s` pin (8.5), `guest_runtime_digest` in
+  P1 (6.3), no redirects in the transport and adapters (4.3.3, 4.7), and the proxy's local `methods` (5.4).
 
 ---
 

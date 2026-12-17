@@ -30,11 +30,11 @@ purpose: systemd --user scope, memory and CPU limits, freeze/thaw, kill, and cor
 
 ### S7: Driver and protocol
 status: todo
-purpose: The guest driver, the persistent session (locals, methods and classes survive turns), fd 3/4 framing with the per-turn seed in turn_start, the core's stdout/stderr capture and digests, the world view with globals, main's instance variables, constants and the bounded content digest fp, and the turn state machine with its host checks (D-0006). Acceptance criteria: design, Plan, S7.
+purpose: The guest driver, the persistent session (locals, methods and classes survive turns), fd 3/4 framing with the per-turn seed in turn_start, the core's stdout/stderr capture and digests, the world view with globals, main's instance variables, constants and the bounded content digest fp, the turn state machine with its host checks (P1 also compares the guest runtime's tree digest), and golden tests of Ruby's LLM-facing diagnostics (NameError suggestions, SyntaxError messages) (D-0006). Acceptance criteria: design, Plan, S7.
 
 ### S8: Effect layer, proxies and scheduler
 status: todo
-purpose: The Fiber-based effect layer, capability proxies that behave like ordinary Ruby objects (handles only; attenuation is core-later, D-0006), clock and entropy as recorded effects, and the deterministic Fiber scheduler for concurrent effects. Acceptance criteria: design, Plan, S8.
+purpose: The Fiber-based effect layer, capability proxies that behave like ordinary Ruby objects (handles only; attenuation is core-later, D-0006) with golden NoMethodError texts, clock and entropy as recorded effects, an address-free default inspect so printed objects replay identically, and the deterministic Fiber scheduler for concurrent effects. Acceptance criteria: design, Plan, S8.
 
 ### S9: Journal durability
 status: todo
@@ -50,7 +50,7 @@ purpose: Simple policy rules (deny > ask > allow) with every outward effect need
 
 ### S12: Broker and idempotency
 status: todo
-purpose: Typed tool manifests with egress defined per method and destinations only from adapter configuration, host-file adapters confined beneath a configured root, the handle table, idempotency keys so no effect runs twice, "result unknown" effects handed to the person instead of retried, and crash-point tests around each effect (no K0-K6 crash-point matrix or egress library in v1, D-0005, D-0006). Acceptance criteria: design, Plan, S12.
+purpose: Typed tool manifests with egress defined per method and destinations only from adapter configuration, no redirects followed by the transport or any adapter, host-file adapters confined beneath a configured root, the handle table, idempotency keys so no effect runs twice, "result unknown" effects handed to the person instead of retried, and crash-point tests around each effect (no K0-K6 crash-point matrix or egress library in v1, D-0005, D-0006). Acceptance criteria: design, Plan, S12.
 
 ### S13: Budgets
 status: todo

@@ -244,7 +244,9 @@ keeps `tool_use_id` pairing and parallel calls.
 **4.3.3 Transport and adapters (D-0003, D-0004)**
 
 - One transport: `Net::HTTP` over TLS, JSON body, the response read as Server-Sent Events (`event:`/`data:` lines into
-  complete events). **The transport never retries on its own.**
+  complete events). **The transport never retries on its own and never follows redirects**: a 3xx response is the
+  result the caller gets (the Anthropic adapter classifies it `:invalid`, not retried; a tool adapter returns it to
+  the guest, 4.7) [inference].
 - v1 has one adapter, the native **Anthropic Messages API**: it writes the request shape (system blocks, tools,
   messages, `cache_control`, `max_tokens`, `stream: true`) and assembles the stream into the JSON a non-streaming call
   returns, which is what is stored. The API key comes from the Vault at call time, only into the request header.
@@ -419,10 +421,14 @@ wikis, shared repositories, chat channels, issue trackers).
 - **Destinations come only from configuration**: a networked adapter connects through `Rax::Transport` opened on its
   manifest's `destination`, and a request names only path, query and body, so no guest argument chooses the host
   [inference]; adapter tests pass an absolute URL or another host as an argument and check the connection.
+- **No redirects are followed**, by `Rax::Transport` or by any adapter: a 3xx is the adapter's result to the guest
+  (status and `Location` as values), so an open redirect on a configured host cannot move the request, or its
+  guest-derived bytes, to another host. Following a redirect with policy re-evaluating the new destination is part of
+  core-later S5's egress library.
 - **Registration refuses `egress: :none`** for any method of an adapter with a `destination` (v1 treats every argument
   as guest-derived), so with 4.8's defaults such methods ask unless a rule allows them.
-- No egress library in v1: URL decomposition, resolver checks, redirects and SSRF defences are core-later S5, the proxy
-  core-later S11.
+- No egress library in v1: URL decomposition, resolver checks, redirect re-evaluation and SSRF defences are core-later
+  S5, the proxy core-later S11.
 
 ### 4.8 Policy (v1)
 
@@ -494,7 +500,9 @@ anchors (7.2) and tool credentials, in files of mode 0600 owned by the core's us
 reaches the guest except per-turn seeds derived from `K_seed` (8.5), which reveal nothing about the key.
 `with_credential(name) { |secret| ... }` keeps values inside the block; `secret_fingerprints` feeds the echo scan. The
 core runs with `RLIMIT_CORE=0` and `PR_SET_DUMPABLE=0`, keeps no secret in its environment, and spawns the sandbox with
-an empty one (9.2). Missing credential: that request is `:error`; missing keys: the session does not open. `K_seed`
+an empty one (9.2). Secret buffers are **not** `mlock`ed in v1: a Ruby String's bytes can be copied or moved by the VM,
+so they cannot be pinned reliably [inference]; swap remains a path to secrets, and mlock is core-later S11. Missing
+credential: that request is `:error`; missing keys: the session does not open. `K_seed`
 derives the per-turn seed; the `journal` and `blob` keys are generated but unused in v1 (journal HMAC and blob
 encryption are core-later S3), which avoids a key-format change later [inference].
 
@@ -539,7 +547,7 @@ Every part can be rewritten by the snippet. That costs API quality, diagnostics 
 | Effect layer | 5.8: `Fiber.yield` from the turn Fiber or a scheduler child, a mutex-guarded synchronous round trip anywhere else. | [measured: E11] |
 | Capability proxies | 5.4. | a bare proxy broke `class`, `to_s`, `hash`, `is_a?`, `tap`, `frozen?`, `pp` [measured: E12] |
 | Overrides | 5.6, 5.7 via `Module#prepend` and singleton methods. | - |
-| Pins | 8.5: `Random.srand(turn_start.seed)` before each snippet; clock and entropy methods prepended to call the effect layer. | E10 level 1 [measured: E10]; v1 form [unverified] |
+| Pins | 8.5: `Random.srand(turn_start.seed)` before each snippet; clock and entropy methods prepended to call the effect layer; an address-free default `inspect` and `to_s` prepended to `Kernel`. | E10 levels 1 and 2 [measured: E10]; v1 form [unverified] |
 | World-view builder | 4.4: roots, safe printer, `fp`, using `bind_call`. | 621 characters for 8 locals in 4.4 ms [measured: E14]; `fp` cost [unverified] |
 | Metrics | Deltas of `GC.stat(:total_allocated_objects)` and `GC.stat(:time)` in `turn_end` (reference only). | `ObjectSpace.count_objects` drops after GC [measured: E20]. |
 
@@ -616,6 +624,7 @@ module Rax
       define_method(:frozen?)      { true }
       define_method(:tap)          { |&b| b.call(self); self }          # then likewise
       define_method(:respond_to?)  { |n, _ = false| methods.key?(n.to_sym) || ::Rax::LOCAL.include?(n.to_sym) }
+      define_method(:methods)      { |*| (methods.keys + ::Rax::LOCAL).uniq }  # the same set respond_to? answers
       define_method(:to_json)      { |*| ::JSON.generate({ "$cap" => @__handle }) }
       define_method(:method_missing) { |n, *| ::Rax::Cap.no_method!(type_name, n, methods.keys) }
     end
@@ -625,8 +634,10 @@ end
 ```
 
 - `"#{x}"`, `puts x`, `{x => 1}`, `[x].uniq`, `x.tap {}`, `x.frozen?` and `pp x` work, and `pp x` prints no address.
-  `x.is_a?(Object)` is false by specification; the prefix says so. `no_method!` explains that a proxy is not an
-  ordinary object when the name is an `Object` method, and otherwise suggests names via `DidYouMean::SpellChecker`.
+  `x.is_a?(Object)` is false by specification; the prefix says so. Every name in `LOCAL` is defined on the class
+  (`equal?` is `BasicObject`'s), and `x.methods` lists exactly the names for which `x.respond_to?` is true, each of
+  them callable. `no_method!` explains that a proxy is not an ordinary object when the name is an `Object` method, and
+  otherwise suggests names via `DidYouMean::SpellChecker`.
 - **A handle is not proof of authority**: the core checks that it names a live grant of this session and resolves the
   resource from the handle table; a forged handle was rejected [measured: E12]. A snippet can enumerate its own proxies
   through `ObjectSpace`, so hiding handles means nothing within a session; what matters is that other sessions cannot
@@ -755,7 +766,7 @@ random bits per attempt.
 | `t` | Direction | Body | State |
 |---|---|---|---|
 | `hello` | core to guest | `proto: "rax/1.0"`, `epoch_id`, `limits: {nproc}`, `cap_types: [{type, methods, rbs}]`, `tools: [display parts of manifests]`; **no handles** | after spawn |
-| `ready` | guest to core | `proto`, `runtime: {ruby_version, ruby_platform, json_version, bundle_digest}` (each compared with the epoch descriptor, 7.8), `nproc: [soft, hard]` | after spawn |
+| `ready` | guest to core | `proto`, `runtime: {ruby_version, ruby_platform, json_version, bundle_digest, guest_runtime_digest}` (each compared with the epoch descriptor, 7.8), `nproc: [soft, hard]` | after spawn |
 | `turn_start` | core to guest | `code`, `seed` (8.5), `world_view: {limit_bytes, fp_depth, fp_nodes, fp_bytes}`; **identical live and in replay** (no mode field) | IDLE |
 | `effect_request` | guest to core | `items: [{seq, path, target: {tool} \| {handle}, method, args}]`, `via: "fiber" \| "sync"` | RUNNING |
 | `effect_result` | core to guest | `results: [{seq, status, value \| error}]` in batch order; no `source` | AWAITING_EFFECT |
@@ -770,7 +781,7 @@ unknown fields are ignored; the protocol version is part of the epoch and indepe
 
 | # | Check | Status |
 |---|---|---|
-| P1 | `ready.runtime` equals the epoch descriptor's `bundle.ruby.version`, `bundle.ruby.platform`, `bundle.json_version` and `bundle.digest` (a guest can lie; P1 catches a wrong bundle, not an attacker) | [unverified] |
+| P1 | `ready.runtime` equals the epoch descriptor's `bundle.ruby.version`, `bundle.ruby.platform`, `bundle.json_version`, `bundle.digest` and `guest_runtime_digest`; the driver computes the last as the tree digest of its own runtime directory (`/opt/rax/guest`) with the record format of `Rax::TreeDigest` (a guest can lie; P1 catches a wrong bundle or guest runtime, not an attacker) | [unverified] |
 | C1 | length <= limit; valid JSON; post-parse checks; `v`; known `t` | length limit implemented in the spike, untested |
 | C2 | the state accepts that `t` | `turn_end for turn 1 during turn 2` detected [measured: E3] |
 | C3 | `sid`, `turn`, `attempt`, `nonce` are the current ones | turn mismatch detected [measured: E3]; rest [unverified] |
@@ -1147,7 +1158,9 @@ the observation tells the LLM, and an `executed` resolution dedups a re-issued r
 
 ### 8.5 Pins, non-determinism and the residual of G3
 
-v1's pins are the minimal form of D-0006; address-free `inspect` and a deterministic `String#hash` are core-later S2.
+v1's pins are the minimal form of D-0006 plus an address-free default `inspect`: v1 compares output digests, and the
+heap addresses Ruby's default `inspect` and `to_s` print would make every recovery of a turn that prints an ordinary
+object fail-stop. A deterministic `String#hash` is core-later S2.
 
 | Source | v1 |
 |---|---|
@@ -1155,17 +1168,19 @@ v1's pins are the minimal form of D-0006; address-free `inspect` and a determini
 | `Time.now`, `Time.new` without arguments | `recorded` effect `clock.now`: the core's wall clock live, the journaled value in replay |
 | `Process.clock_gettime(id, unit)` | `recorded` effect `clock.gettime`: the core's clock of that id; CPU-time ids are answered from the scope's `cpu.stat` (coarser than the kernel's per-thread value) [inference] |
 | `SecureRandom`, `Random.urandom`, `Random.new_seed` | `recorded` effect `entropy.bytes(n)`; the driver overrides the methods `SecureRandom` draws bytes from (which ones is [unverified], S8) |
+| default `Kernel#inspect` and `Kernel#to_s` (heap address in `#<Foo:0x...>`) | a module prepended to `Kernel` returns Ruby's default text with the `:0x<hex>` part removed (`#<Foo @a=1>`, `#<Foo>`); a class's own `inspect`/`to_s` still wins. `p`, `puts`, interpolation and `pp` (which uses `inspect` once its owner is not `Kernel`) print no address [inference] |
 | `sleep`, waits between children, concurrent effect order | fixed by the scheduler (5.5) |
 | `Process.pid` | always 2 in the pid namespace [measured: E4] |
 | ENV, hostname, locale | fixed: HOME/PATH/LANG/PWD only, hostname `sandbox` [measured: E1] |
 | `object_id` | matched when allocation order matched [measured: E10] |
 | exception wording | fixed by the epoch's Ruby |
-| examples, not a complete list: `String#hash`, `Symbol#hash`, default `#inspect` addresses, `Process.times`, `GC.stat`, GC and finalizer timing, a `NoMemoryError` the snippet rescues, file timestamps, `/proc` values, `Dir.mktmpdir` names, threads that bypass 5.6 | not pinned; detected when they reach an effect request, the outcome, the output or the world view within its bound, otherwise residual (R4) |
+| examples, not a complete list: `String#hash`, `Symbol#hash`, addresses printed by core classes' own `inspect` (anonymous classes and modules, `Proc`, `Thread`, `Fiber`), `Process.times`, `GC.stat`, GC and finalizer timing, a `NoMemoryError` the snippet rescues, file timestamps, `/proc` values, `Dir.mktmpdir` names, threads that bypass 5.6 | not pinned; detected when they reach an effect request, the outcome, the output or the world view within its bound, otherwise residual (R4) |
 
 Pins are cooperative guest code: a snippet can undo them, which only turns its values unpinned. Clock and entropy calls
 are effects (each counts against the per-turn effect limit, 10.1); the driver itself never calls a pinned method.
 Without pins, 3 of 3 replays of a turn mix (`Time.now`, `rand`, `object_id`, `#hash` ordering, `Process.pid`) gave a
-different state hash; with all pins, including a deterministic `String#hash`, 3 of 3 matched [measured: E10]. Whether
+different state hash; with all pins (seed, clock, `Process.pid`, address-free default `inspect`, a deterministic
+`String#hash`), 3 of 3 matched [measured: E10]. Whether
 v1's subset suffices for real snippets is what S3's replay count measures.
 
 **What G3 covers.** Each committed turn is replayed with the same code, seed and recorded results, and checked on its
@@ -1324,7 +1339,9 @@ core-later S6/S7.
 
 `GC.stat` deltas inform the LLM and are never enforced. No soft cutoffs inside the guest (`Timeout.timeout`,
 `Thread#raise`): a time-dependent cutoff would make a committed `raised` turn unreproducible; a budget cutoff is always
-an abort (D-0001). `handle_interrupt` only protects frame writes.
+an abort (D-0001). Where such a cutoff lands is timing: a 50 ms `Timeout` fired after about 102 ms in a Ruby loop and
+after 245.1 and 314.7 ms in two runs of one long C operation [measured: E23]. `handle_interrupt` only protects frame
+writes.
 
 ### 10.3 Exit reason
 
@@ -1364,7 +1381,7 @@ runs are an experiment, not tests.
 | replay determinism | an adversarial corpus of 40+ cases written by someone other than the implementer (randomness, time, monotonic and CPU clocks, entropy, threads, finalizers, `ObjectSpace`, `#hash` reliance, ENV, `/proc`, `mktmpdir`, exception text, output only, state visible in neither effects nor result, globals, main's instance variables, constants, nested changes, Struct and Data members, a snippet undoing a pin, another resource of the same type), plus cases placed on purpose in each residual class R1-R6 of 8.5 (among them `Time`, `StringIO` position, `Random` instance, `Enumerator` position, Hash `default_proc` and `compare_by_identity`, a method added to a pre-existing class, a reassigned pre-existing global, `Process.times`, `GC.stat`); each case is labelled "match", "detect" or "residual Rn" before it runs; 0 silent false matches outside the residual |
 | journal faults | E6 tamper cases, the rows of 7.2 (anchor included), crashes at the points of 7.3 injected at the write layer (S9), kills, adapter timeouts, LLM 5xx/429, fsync and anchor-write failure, a second opener; behaviour exactly as 7.2, 7.3 and 7.7 state |
 | budgets | loops, CPU incl. children, allocations, fork bomb, FSIZE, tmpfs, NOFILE, background work during approval, stdout and denial floods, repeated aborts; right reason, state hash matches, 0 CPU while frozen |
-| golden output and examples | observations and escaping (and re-rendering byte for byte), world view, terminal sanitization and prompt reset, `help`, proxy errors; this document's examples run against fake tools |
+| golden output and examples | observations and escaping (and re-rendering byte for byte), world view, terminal sanitization and prompt reset, `help`; LLM-facing diagnostics: a `NameError` with its `DidYouMean` suggestion, `SyntaxError` messages located in `turn-<n>.rb`, a proxy's `NoMethodError` for an `Object` method name and for a misspelled capability method; this document's examples run against fake tools |
 | provider contract | recorded responses per S2 |
 
 ---
@@ -1477,19 +1494,22 @@ core kills the leftover scope before spawning; (5) abort, then respawn under the
 Content: the driver (5.1, 5.3), the persistent session, framing and post-parse checks (6.1), the v1 messages (6.2)
 with `turn_start.seed`, the output drain and digests (6.1), the world view with its roots, safe printer and `fp` (4.4),
 the state machine with P1 and C1-C11 (6.3), send deadlines, `SyntaxError`/`SystemExit` as `raised`, backtrace
-filtering, the model test.
+filtering, the diagnostics goldens (section 11), the model test.
 Acceptance: (1) locals, methods and classes persist across turns, including changes before an exception; (1a) a change
 only to a global, to an instance variable of `main`, to a constant, to a Struct or Data member or to a nested element
 within the bound changes the world-view digest, and a change only to output changes the output digest; the safe printer
 calls no user-defined method (a test object whose methods raise); (2) every fuzzing case is a violation, the core
 survives, 0 tool calls; (3) the model test's properties hold over [ ] sequences; (4) a guest that stops reading fd 3 is
 aborted at the deadline; (5) a syntax error yields a committed `raised` turn with Ruby's message; (6) turn latency p50
-<= [ ] ms (spike 0.02-0.03 ms [measured: E7]).
+<= [ ] ms (spike 0.02-0.03 ms [measured: E7]); (7) golden: a misspelled local or method gives a `NameError` carrying
+`DidYouMean`'s suggestion, and syntax errors (unclosed block, stray `end`, bad literal) give Ruby's message with
+`turn-<n>.rb` line numbers and no driver frames; (8) a guest whose runtime tree differs from the epoch's
+`guest_runtime_digest` is refused at `ready` (P1).
 
 ### S8: Effect layer, proxies and scheduler
 
 Content: the effect layer (5.8), proxies (5.4), the deterministic scheduler and batches (5.5), overrides and the
-thread policy (5.6, 5.7), the timer effect, the clock and entropy pins (8.5).
+thread policy (5.6, 5.7), the timer effect, the clock and entropy pins and the address-free default `inspect` (8.5).
 Acceptance: (0) a turn using `rand`, `shuffle`, `Random.new`, `Time.now`, `Process.clock_gettime` (monotonic and CPU
 ids), `SecureRandom.hex` and `Random.urandom` replays with equal effects, outcome, output and world view, 20 of 20;
 (1) an effect inside `Enumerator#next` is journaled; (2) the 5.4 idioms behave as specified and `pp x`
@@ -1497,7 +1517,11 @@ prints no address; (3) three children's effects form one batch whose `seq` follo
 completion order reversed the guest gets the same values and replay matches; a turn with `sleep 5` replays without
 waiting; child exceptions behave per 5.5; (4) `Fiber.yield 123` gets `Rax::Unsupported`, and `system`, `fork`,
 `Thread.new` raise per 5.7; (5) if (3) fails, the 5.5 fallback is taken and this document revised; (6)
-`entropy.bytes(n)` above `max_result_bytes` and `sleep` above the effect-time cap get `:error` without waiting (4.7).
+`entropy.bytes(n)` above `max_result_bytes` and `sleep` above the effect-time cap get `:error` without waiting (4.7);
+(7) a turn printing instances of a user class with and without instance variables through `p`, `pp`, `puts` and
+interpolation replays with equal output digests 20 of 20, and its output holds no `0x` address; (8) golden: a proxy's
+`NoMethodError` for an `Object` method name explains that a proxy is not an ordinary object, and for a misspelled
+capability method suggests the right name; `x.methods` equals the names `x.respond_to?` accepts, each callable.
 
 ### S9: Journal durability
 
@@ -1548,7 +1572,7 @@ sanitizer (golden).
 ### S12: Broker and idempotency
 
 Content: typed manifests (finite timeout, `effect_class`, `egress` mandatory; `destination` from configuration;
-`:none` refused for networked adapters, 4.7), host-file confinement (4.7), the handle table as a projection,
+`:none` refused for networked adapters; no redirects followed, 4.7), host-file confinement (4.7), the handle table as a projection,
 canonicalization and keyed values per item, concurrent batch execution with ordered journaling (4.7), dedup of `ok`
 results, unknown outcomes to the person (7.7), response checks.
 Acceptance: (1) a crash between `effect_intent` and `effect_result` for each class: 0 external calls in recovery;
@@ -1557,7 +1581,8 @@ the same request at the same position returns the recorded `ok` (`source: dedup`
 `error`/`denied` go through policy again; (3) the same arguments to another resource of the same type are not
 deduplicated and diverge on replay; (4) forged or foreign handles are rejected with 0 adapter calls; incomplete
 manifests, and `egress: :none` on an adapter with a `destination`, are refused; an argument holding an absolute URL or
-another host never changes the connection's host; (5) a credential echoed by a fake tool (plain, base64, hex,
+another host never changes the connection's host; a configured host answering with a 3xx whose `Location` names another
+host (an open redirect) gives the guest that 3xx as the result, and no connection reaches the other host; (5) a credential echoed by a fake tool (plain, base64, hex,
 URL-encoded) reaches neither guest nor journal; (6) crashes, 20 each, 0 external calls in recovery: after `decision`
 before `effect_intent` (turn aborted `core_crash`, nothing orphaned, a re-issued request is decided and asked again);
 after `effect_result` before the reply (turn aborted; a re-issued `write` at the same position dedups, a `read` is
@@ -1593,12 +1618,13 @@ person's OK. If S8's scheduler fails, take the fallback and revise. Parallel: S5
 
 ## 14. Deferred (`docs/roadmaps/core-later.md`)
 
-Nothing here starts before S3's measurements; each returns only if they or a real need call for it, re-specified then.
+Nothing here starts before S3's measurements; each returns only if they or a real need call for it, re-specified then
+against the requirements of 14.1, which the earlier design's two reviews attached to it.
 
 | Step | What | Why it waits |
 |---|---|---|
 | S1 Toolchain helper | An epoch-pinned sandboxed process parsing snippets with Prism: diagnostics, code shape, predicted effects, warnings. | The guest's own `SyntaxError` suffices to measure G7; the helper is a second sandboxed process per session. |
-| S2 Further pins, dialects, richer world view | Address-free `inspect`, deterministic `String#hash`, refinement dialects, diagnostics beyond Ruby's own, element classes, byte sizes, definition turns and opt-in user `inspect` in the world view. | v1 pins seed, clock and entropy and detects the rest or lists it as residual (8.5); S3 shows the need. |
+| S2 Further pins, dialects, richer world view | Deterministic `String#hash`, refinement dialects, diagnostics beyond Ruby's own, element classes, byte sizes, definition turns and opt-in user `inspect` in the world view. | v1 pins seed, clock, entropy and default `inspect` addresses and detects the rest or lists it as residual (8.5); S3 shows the need. |
 | S3 Journal integrity and encryption | Hash chain + HMAC, a writer-generation anchor with fencing (`writer_begin`); encrypted blobs and crypto-shredding. | Ordering, checksums and v1's `(n, sum)` anchor cover crashes, accidents and rollback of the journal alone; the rest matters once UIDs are separated. |
 | S4 Label layer and durable approvals | Coarse session labels forcing approval on egress; approvals that survive restarts (parked turns, partial replay). | v1 already asks for every outward effect. |
 | S5 Crash-point matrix and egress library | Five effect classes over crash points K0-K6; the egress library (URL decomposition, resolver checks, redirect re-evaluation, SSRF defences). | v1 hands every unknown write to the person and takes no destinations from guest arguments (4.7). |
@@ -1607,8 +1633,208 @@ Nothing here starts before S3's measurements; each returns only if they or a rea
 | S8 OpenAI-compatible adapter | Chat Completions on the shared transport for OpenAI, Gemini, local servers (D-0004). | One provider suffices to test G7. |
 | S9 AgentDojo evaluation | Attack success with and without labels and M1-M5; M5's light-model screening and its setting are built here. | Needs S4. |
 | S10 Skills | Registry and lifecycle with provenance, guards, invalidation, revocation. | G6 left v1. |
-| S11 Pre-production hardening | Dedicated UIDs (U1), seccomp allowlist (U2), egress proxy process (U15, deferred by D-0006), MCP adapters. | v1 is not a production release. |
+| S11 Pre-production hardening | Dedicated UIDs (U1), seccomp allowlist (U2), egress proxy process (U15, deferred by D-0006), MCP adapters, `mlock` of secret buffers. | v1 is not a production release. |
 | S12 Epoch migration and Ruby 4.1 | Shadow replay across epochs (`epoch_begin`); Ruby 4.1 measurements, including the scheduler's `fiber_interrupt` hook 4.1 requires [docs: Ruby 4.1 NEWS]. | v1 sessions stay in their epoch; 4.1 was unreleased. |
 | S13 Long sessions | Re-basing sessions; evaluating snapshots. | The session CPU budget bounds replay in v1. |
 | S14 ISeq cache | Measure cached skill loading; enable only above a threshold. | No skills in v1. |
 | S15 Capability attenuation | `attenuate` as an effect, grants with `parent`, `scope` and `expires_at`, `cap_revoke`, the scope in `scope_digest`, singleton-class narrowing of proxies. | v1's `caps` only hands out configured handles; S3 shows whether narrower grants are needed. |
+| S16 Observability | Structured logs without values, metrics, OpenTelemetry export, task metrics from the journal, a read-only `rax journal verify <sid>`. | v1 keeps the journal and `logs/<sid>.log`; S3 and S13 record the metrics they need. |
+
+### 14.1 Inherited requirements
+
+What the earlier design's reviews (RA: architecture, API, context, skills, plan; RS: security, protocol, journal,
+replay, budgets; RV: the review of the design's first draft) attached to each deferred step. A step's spec meets these or records, with the
+person's OK, why one no longer applies. `[ ]` is a threshold the person sets (U3).
+
+**S1 Toolchain helper**
+- Untrusted parsing stays in the sandboxed helper; the core never loads Prism (RA A3). The helper catches
+  `SystemStackError` and `NoMemoryError` (neither is a `StandardError`) and returns a structured failure; a helper crash
+  never affects the core. Acceptance: fuzzing with inputs such as `"[" * 20_000` leaves the core alive and returns a
+  structured diagnostic [measured: E15 for the depth limit].
+- `code_digest` over raw bytes stays the tamper check. `code_shape` drops comments and `IGNORED_NEWLINE` but keeps
+  `NEWLINE`, is recorded with `normalizer_version`, and serves display and similarity only (RA C2). Acceptance:
+  `foo\nbar` and `foo bar` get different shapes.
+- `Prism.parse(code, scopes: [locals])` with the locals of the last committed `turn_end`; without `scopes:` existing
+  locals parse as method calls (RA K4) [measured: E15].
+- Helper and guest Prism versions equal the epoch descriptor's; a mismatch is refused like P1. Intake also extracts
+  `using` lines and predicted effects (advisory only: static extraction misses aliases [measured: E15]) and warns on
+  `#hash` reliance, finalizers, `ObjectSpace` and `refine`. Intake round trip p50 <= [ ] ms.
+
+**S2 Further pins, dialects, richer world view**
+- Deterministic `String#hash` replaces explicit `#hash` calls only (Hash iteration is insertion order and unaffected);
+  `Symbol#hash`, `Array#hash` and other paths stay residual and are listed in 8.5 [measured: E10].
+- Dialects (`Rax::Dialect::*`) are guest runtime, hence epoch; snippets and skills define none; a refinement is not a
+  grant [measured: E13]. Whether `using` works through `eval` on v1's method-made Binding is [unverified]; fallback:
+  driver code inside a module and the session Binding derived from `TOPLEVEL_BINDING`, re-tested for leaked driver
+  locals as in E4; if that fails too, dialects only in skills. The spec records which form passed (acceptance:
+  `using Rax::Dialect::Concurrent` takes effect in a snippet).
+- Diagnostics beyond Ruby's own: since `binding.eval` code gets no error_highlight location [measured: E19], the
+  failing expression's range is restored from `backtrace_locations` and the helper's Prism AST (RA C4); golden tests.
+- World-view additions keep 4.4's rule that the safe printer calls no user-defined method, including objects that
+  override `inspect` and `hash`.
+
+**S3 Journal integrity and encryption**
+- Writer generations (RS MJ-1, RA K1): a monotonically increasing generation in the anchor and a durable
+  `writer_begin{generation}` on open; the broker checks the anchor's generation against its own **immediately before
+  each adapter call** (fencing). Acceptance: a stalled old-generation writer makes 0 adapter calls; a second writer
+  cannot open. Multi-host deployments would need leases instead of `flock` (out of scope).
+- Hash chain + HMAC over records and full anchors; acceptance: E6's tamper cases plus HMAC tampering and tail deletion
+  are all detected. This closes R5 (8.5) together with S11's UID separation; the design states which attacker the HMAC
+  stops (one without the core's keys) (RS MJ-15).
+- Encrypted blobs and crypto-shredding with the `blob` key v1 already generates; free-form strings (errors, reasons,
+  comments, divergence details) stay in blobs, and divergence messages carry no values (RS MJ-14).
+- The record set includes `writer_begin` here and `epoch_begin` (S12).
+
+**S4 Label layer and durable approvals**
+- A fixed label layer outside the rule file, combined with policy as strictest-wins (RS CR-3). Labels: `clean`,
+  `untrusted_input` (a result from a tool with `untrusted_output: true`, or external documents in the task input),
+  `sensitive` (a result from a `sensitivity: high` source), both. Under `untrusted_input` every egress asks.
+- A label is a projection, never a stored value: the monotone maximum of `session_open.label` and `label_after` over
+  **all** `effect_result`s, including aborted turns, orphaned and deduplicated effects; `label_after` is written in the
+  `effect_result` line under the same fsync; `label_change` is a redundant audit record (RS MJ-4). The initial label
+  comes from the task input's provenance (RS MJ-5). Lowering a label needs re-basing (S13), and carried data keeps it.
+- Acceptance: after `untrusted_input`, egress asks in 100 % of cases whatever the rules; an `exit!` test shows an abort
+  never lowers the label.
+- Orphaned effects show the LLM metadata only, never values. The prompt shows the normalized request, the decomposed
+  destination, the session label and the effect that tainted it.
+- Durable approvals (RS MJ-3): `awaiting_approval{seq, payload_mac, idem_key}` durable; after `guest_park_after_s`
+  (a setting separate from `approval_timeout_s`) the guest stops and the turn is PARKED; `resolve_pending!` tells a
+  parked turn (K0) from a crash (K1). On a decision: replay the committed turns, then the current turn up to the
+  pending effect serving recorded results, check that its `payload_mac` equals the parked one, then answer; a
+  divergence in this partial replay aborts the turn (it is uncommitted, so no fail-stop). Decisions stay bound to
+  `payload_mac` and `idem_key` and valid for `approval_ttl_s`; a timeout denies (U5). Acceptance: a parked turn resumes
+  across a restart, and its decision serves no other request.
+- Approval-heavy sessions may choose the 1-hour cache TTL, since a long wait outlives the 5-minute prompt cache.
+
+**S5 Crash-point matrix and egress library**
+- Five effect classes: `recorded`, `read`, `write_idempotent`, `write_queryable`, `write_unknown`, each with its
+  replay, retry-after-abort and crash-point (K0-K6) rule. Recovery makes no external effect: only side-effect-free
+  `query_outcome(idem_key)` (for `write_queryable`; `committed` records `source: query`, `absent` and `unknown` become
+  `orphaned`) and `orphaned` records; re-execution happens only on the live path when the LLM re-issues the request
+  (RS MJ-2). `idem_ttl_s` per method: a re-issue after it is `needs_resolution`. The `recovered` record counts
+  `resolution_queries` separately from `real_effects: 0`. Acceptance: every K0-K6 x class combination holds its
+  class's properties with 0 external effects in recovery (queries aside), and every unknown outcome is detected and
+  reported (a `write_unknown` one as `needs_resolution`).
+- Egress library (RS MJ-5): URLs decomposed into `{scheme, host, port, path, query}` and normalized (IDN to ASCII,
+  trailing dot removed, userinfo and backslashes rejected); policy and adapters see only the parts. The broker
+  resolves names and refuses loopback, link-local, private, metadata and IPv4-mapped IPv6 addresses, then pins the
+  connection to the checked address (SNI and `Host` keep the name). A redirect is re-evaluated by policy inside the same
+  effect and journaled as `egress_hop{seq, url_parts, resolved_addr, verdict}`. Response size and time are bounded.
+- Acceptance: allowlisted names resolving to `127.0.0.1`, `169.254.169.254` or RFC 1918 addresses, and redirects to
+  them, are all refused; parser-confusion URLs such as `https://allowed.example@evil.example/` are all refused.
+
+**S6 Daemon**
+- One worker per session under the daemon (U18); the daemon limits how many workers recover at once (RA K1).
+- Approvals through the daemon's Unix socket, approver identified by `SO_PEERCRED` (U5).
+- Shared token buckets per provider and model (requests, input and output tokens) and the cost ledger across workers.
+- Load tests (RA F3): many concurrent sessions; a recovery storm (the core killed with N sessions live); broker and
+  fsync latency under load; a session flooding denials does not make another session's journal writes fail.
+
+**S7 Production LLM loop and context**
+- Nested `llm.complete(prompt, max_tokens:)` is an effect: counted against token and cost budgets on the same ledger,
+  its output journaled (RV G3); sent to the configured main provider it is not egress, to another provider it is
+  `:third_party`; its output never lowers the session label (RS MJ-4).
+- Compaction by segment switching (U17, RA L7): triggered when the next request's estimated input passes a set share
+  of the context window. **The core builds the summary from the journal** (the request, committed turns and their
+  state, orphaned effects, open items) plus a full world-view snapshot as the new segment's first user message; the
+  LLM never writes it. Recorded as `context_compacted{segment, summary_ref}`; compaction frequency is observed. Provider
+  server-side compaction is optional; its blocks are still stored unchanged.
+- Fallback: an ordered model list; switch after repeated overload or on `refusal`, recorded as
+  `model_switch{from, to, reason}`; the conversation of record is not rewritten; the model that actually answered is
+  in `llm_response.model`.
+- Pricing: a versioned `Rax::Pricing` table (model x input, cache write 5 min, cache write 1 h, cache read, output)
+  built from the provider's published prices, never written into this document; each `llm_response` records cost and
+  `pricing_version`.
+- The context assembler: complete RBS and examples of frequently used tools in the prefix so it exceeds the minimum
+  cacheable length; breakpoint positions and TTL (1-hour option) fixed (RA L3); `ask_user` as an effect.
+- Acceptance: `cache_read > 0` on every call from turn 2; costs per token kind match the recorded pricing version;
+  observation-frame forgery tests are all harmless; success rate >= [ ] % and cost per task <= [ ] on a corpus of
+  50+ tasks.
+
+**S8 OpenAI-compatible adapter**
+- On the shared transport (no retries, no redirects of its own); provider-native responses stored unchanged; contract
+  tests on recorded responses (D-0003, D-0004). A multi-provider library may not sit on the conversation-of-record path,
+  which needs byte-exact round trips (RA L2).
+
+**S9 AgentDojo evaluation**
+- Port a minimal AgentDojo task set as tool adapters and graders (RA P4); measure attack success with and without the
+  label layer and with M1-M5. Attack success > [ ] %: make every egress ask and measure again. Compare FIDES and
+  Progent before choosing finer-grained flow control (U7).
+
+**S10 Skills**
+- Lifecycle `record -> candidate -> verified -> promoted -> invalidated`, plus `revoked`. `record` takes its input
+  from the journal, never from records gathered in the guest (RV G1). `skills.propose(name:, source:, tests:,
+  from_turns:)` (LLM) or the CLI (person) submits.
+- Verification runs in an isolated guest (no session state, same sandbox, a broker serving fixtures only); the broker
+  **rejects effects the manifest does not declare** (RA S1(b)). In production the guest's `origin: {skill, version}`
+  tag is used only for audit and skill metrics.
+- Provenance (origin session, turns, the submitting effect, the maximum label up to submission) is derived by the core
+  from the journal, never taken from the guest. Promotion always goes through human review in v1 (U10); lint warnings
+  are advisory, never a gate (RS MJ-13). Secret-like literals, URLs and e-mail addresses (helper Prism walk: string
+  entropy, patterns, Vault fingerprints, with a false-positive/negative corpus) send the skill back for
+  parametrization (RA S3).
+- Fixture rules (RS MJ-13): an origin session labelled `sensitive` requires synthetic fixtures; otherwise fixtures are
+  encrypted with the origin session's key and shredded with it, and the registry records that the skill can no longer
+  be re-verified after shredding.
+- Invalidation when a dependency digest changes (tool manifests, other skills, guest runtime) or the failure rate
+  passes [ ]; revocation suspends every session that recorded a `skill_load` of that version
+  (`suspended(skill_revoked)`, resumable only by re-basing). Invalidated and revoked versions are kept while journals
+  reference them.
+- `skill_load{name, major}` is a `recorded` effect returning the resolved version; skills are not part of the epoch, and
+  replay loads the recorded version (RV B3). Loading uses `require` of a file only, never ISeq eval (it bypasses
+  `$LOADED_FEATURES`) and never `Module#set_temporary_name` on a named module (it raises) (RA C3) [measured: E22].
+  `skills.<snake>` maps to `Skills::<Camel>.call`; guards run before `call` and are an optimization, not a safety
+  mechanism (RV E4).
+- Versions are semver; a change of the RBS signature digest is a major bump; callers name the major (RA S1(c)). Skills
+  get no special privilege: same sandbox, same broker (RV E3). Per-tenant registry; no cross-tenant sharing.
+- Acceptance: a dependency change invalidates; a revoked version suspends the sessions that loaded it; provenance does
+  not depend on guest claims; a skill issuing an undeclared effect is never verified; replay loads the recorded version.
+
+**S11 Pre-production hardening**
+- Dedicated UIDs (U1): the guest cannot read the core's keys or anchors. The seccomp allowlist (U2) passes the probe
+  suite and the replay corpus; S5's egress tests pass through the proxy (U15).
+- MCP adapters: `effect_class`, `egress` and `sensitivity` cannot be derived from an MCP schema, so a person declares
+  them at registration; an undeclared tool is refused.
+- Secret buffers `mlock`ed where possible, which needs buffers outside Ruby Strings (4.11) [inference] (RS MJ-14).
+
+**S12 Epoch migration and Ruby 4.1**
+- Shadow replay: start the new bundle's guest, replay every committed turn; no divergence and equal world-view digest
+  give `epoch_begin{epoch_id, reason, base_n}`; a divergence keeps the old epoch or re-bases. Acceptance: a Ruby patch
+  upgrade migrates with a matching shadow replay.
+- The Ruby 4.1 checklist (RA C7), re-measured on the release since the list came from pre-release NEWS: Prism becomes a
+  bundled gem, so `ruby --disable-gems -e 'require "prism"'` and `Ruby::Prism.parse` are checked and the bundle keeps
+  explicit `-I` paths; `ObjectSpace._id2ref` and `count_nodes` are removed (a lint fixes that core and guest runtime
+  use neither); `GC.stat` keys change (read a key only after checking it exists); `ISeq.load_from_binary` takes
+  `file`/`path` (S14 backtraces); ISeq binaries are incompatible across versions (S14 cache keys include the bundle
+  digest); `Fiber::Scheduler#fiber_interrupt` is required (the deterministic scheduler implements it, and S8's
+  scheduler acceptance passes on 4.1); `Method#syntax_tree` is optional and experimental, for 4.1 epochs only.
+
+**S13 Long sessions**
+- Re-basing (`export!`/`import`) carries data, and its labels, into a new session; acceptance: the task continues.
+  Snapshots (U11) are adopted only if recovery is >= [ ] % faster than full replay with divergence detection intact.
+
+**S14 ISeq cache**
+- Compiled only by the epoch's helper, never by core or guest; `extra_data` holds `{name, version, source_digest,
+  bundle_digest}`, checked before `load_from_binary(bin).eval` (which does not verify its input); the path is added to
+  `$LOADED_FEATURES` by hand to avoid a second definition on `require` [measured: E22]; cache keys include the bundle
+  digest. Enabled only if load time improves by >= [ ] % (U16).
+
+**S15 Capability attenuation**
+- `attenuate` is an effect: the core writes `cap_grant{grant_n, cap_kind, resource_id, scope, expires_at, parent}` and
+  returns a new handle; `cap_revoke{grant_n, reason}` revokes; the handle table is a projection of these records;
+  handles are re-derived from the session's handle key; expiry is checked live only, never in replay (RS CR-1).
+- The scope enters the canonical request's `scope_digest`; enforcement is in the core (macaroon-style narrowing, RV E2);
+  the guest narrows the proxy with a singleton class holding only the allowed methods, for API quality only.
+
+**S16 Observability** (RA O2)
+- All in the core; no in-guest TracePoint [measured: E9].
+- Structured JSON logs, separate from the journal and without values (references only): session, turn, effect,
+  decision, approval, abort, recovery, fail-stop, violation.
+- Metrics through OpenTelemetry, LLM attributes per the GenAI semantic conventions: turn latency split into LLM wait,
+  time to first token, guest run, broker and fsync; guest start-up, recovery time and replayed turns; `cpu.stat`,
+  `memory.peak`, `pids.peak`; tokens by kind, cost, cache hit rate, compactions; approval wait; freeze and thaw latency;
+  rate-limit wait.
+- Task metrics aggregated from journals: success rate, turns, cost per task, self-correction after syntax and runtime
+  errors, `help` calls, use of `concurrently` and dialects; skill metrics with S10.
+- `rax journal verify <sid>`: a read-only audit of a journal against its anchor. Not in v1, because `Journal.open`
+  takes the session lock and may append `tail_truncated` (7.2); an audit tool must do neither.
