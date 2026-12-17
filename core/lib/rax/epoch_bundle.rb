@@ -8,7 +8,7 @@ require "rax/canonical_json"
 require "rax/tree_digest"
 
 module Rax
-  # The epoch bundle (design §7.9 and glossary "エポック・バンドル"; review
+  # The epoch bundle (design §7.9 and glossary "epoch bundle"; review
   # finding RA C1): a copy of the pinned Ruby install plus vendored copies of
   # the gems the epoch chose, named by the tree digest of its full content.
   # The guest and the helper run it as `ruby --disable-gems -I <bundle gem

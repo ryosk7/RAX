@@ -218,8 +218,8 @@ module Rax
       assert valid.bundle.frozen?
       assert valid.bundle.ruby.frozen?
 
-      assert_valid_utf8_accepted = descriptor(ruby_version: "4.0.7-ア")
-      assert_equal "4.0.7-ア", assert_valid_utf8_accepted.bundle.ruby.version
+      assert_valid_utf8_accepted = descriptor(ruby_version: "4.0.7-\u00e9")
+      assert_equal "4.0.7-\u00e9", assert_valid_utf8_accepted.bundle.ruby.version
 
       invalid_digests = {
         "uppercase hex" => "sha256:" + "A" * 64,
