@@ -10,7 +10,7 @@ purpose: (design stage S0) Repository layout (rax-core, rax-guest, rax-helper, s
 
 ### S2: Provider and conversation journal
 status: todo
-purpose: (design stage S0.5a) Rax::Provider with the Anthropic adapter on the official Ruby SDK; LLM requests and provider-native responses journaled; the conversation rebuilt by appending, byte-identical. Acceptance criteria: design §16, stage S0.5a.
+purpose: (design stage S0.5a) Rax::Provider with the Anthropic adapter over the standard library's Net::HTTP and SSE (no provider SDK, D-0003); LLM requests and provider-native responses journaled; the conversation rebuilt by appending, byte-identical. Acceptance criteria: design §16, stage S0.5a.
 
 ### S3: Walking skeleton with a real LLM
 status: todo
