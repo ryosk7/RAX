@@ -45,7 +45,7 @@ status: done
 purpose: Locking, verify!, the anchor, the torn-line rule, recovery from the last snapshot plus the journal, needs_attention and rax resolve, rax replay, crash tests. Acceptance criteria: design, Plan, S10.
 
 ### S11: Policy and approvals
-status: todo
+status: done
 purpose: deny > ask > allow rules with defaults, the terminal approval prompt with the sanitizer. Acceptance criteria: design, Plan, S11.
 
 ### S12: Budgets and the re-run

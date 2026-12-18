@@ -620,11 +620,18 @@ path, never values. Audit is reading the journal and the snapshots; replay prove
 ## 8. Policy and approvals
 
 - Rules over `(target, method, args predicates)` with verdicts `allow`, `ask`, `deny`; the strongest match wins
-  (`deny` > `ask` > `allow`). Defaults: `read` effects allow, `outward` effects ask, unknown targets deny.
-- An `ask` needs no freezing: the task Fiber is already suspended in `perform`. The handler prints the request
-  (target, method, sanitized arguments, the idem key's prefix) and reads the person's decision from the terminal.
-- Every byte RAX writes to the terminal goes through the sanitizer (control characters and escape sequences removed
-  or shown escaped), and every prompt starts by resetting the terminal state.
+  (`deny` > `ask` > `allow`). Defaults: `read` and `recorded` effects allow, `outward` effects ask, unknown targets
+  deny (the handler refuses them before the policy). `Rax::Policy.new([Rax::Policy::Rule.new(name:, target:,
+  method:, matching:, verdict:)])`: target and method are a name, a list or `"*"`; `matching` is the person's own
+  predicate over the frozen arguments. The decision record names the rule.
+- An `ask` needs no freezing: the task Fiber is already suspended in `perform`. `Rax::Terminal::Approver` prints the
+  request (capability, method, the arguments as RAX prints them, the start of its `payload_mac`) and reads the
+  person's answer: its first word decides (`y`/`yes` allow; anything else denies) and the rest is a comment, kept as
+  the decision's `comment_ref`.
+- Every byte RAX writes to the terminal goes through `Rax::Terminal.sanitize` (C0 controls other than tab and
+  newline, DEL, C1 controls and the Unicode bidirectional and invisible format characters are shown escaped, as
+  `\e` or `\u{202e}`; invalid UTF-8 becomes `?`), and every prompt starts with a reset (`ESC [0m`), the one escape
+  RAX writes itself.
 - A pending approval does not survive the process; after recovery the turn is aborted (7.5) and the LLM sees the
   abort.
 - Information-flow labels on values (CaMeL-style) are later work; the interpreter makes them possible because every

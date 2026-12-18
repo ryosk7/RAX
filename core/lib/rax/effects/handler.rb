@@ -130,8 +130,14 @@ module Rax
         if verdict == :ask
           idem = Keyed.idem_key(@keys, turn: @turn, seq: at[:seq], request: request)
           @journal.append_durable(:approval_request, **at, payload_mac: mac, idem_key: idem)
-          verdict = @approver.call(effect, mac) == :allow ? :allow : :deny
-          @journal.append_durable(:approval_decision, **at, verdict: verdict.to_s)
+          # An approver answers :allow, :deny, or [verdict, comment];
+          # anything else denies.
+          answer = @approver.call(effect, mac)
+          answer, comment = answer if answer.is_a?(Array)
+          verdict = answer == :allow ? :allow : :deny
+          decision = { verdict: verdict.to_s }
+          decision[:comment_ref] = @journal.blobs.put(comment.to_s) if comment.is_a?(String) && !comment.empty?
+          @journal.append_durable(:approval_decision, **at, **decision)
         end
         if verdict != :allow
           message = "#{effect.target}.#{effect.method} denied (rule #{rule})"
