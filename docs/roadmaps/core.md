@@ -9,7 +9,7 @@ status: done
 purpose: The Ruby toolchain pinned with a `make verify` entrypoint, Rax::CanonicalJSON, session keys, keyed values and the canonical effect request. Acceptance criteria: design, Plan, S1.
 
 ### S2: Retire the guest path
-status: todo
+status: done
 purpose: Remove the guest-bundle code (tree digest, epoch, epoch bundle) and the provider-specific code of the old S2 (the Anthropic adapter, LLMRequest/LLMResponse, Conversation), keeping the transport, the SSE parser, the journal, the blob store and the Keyed labels (D-0007, D-0008). Acceptance criteria: design, Plan, S2.
 
 ### S3: Effects
