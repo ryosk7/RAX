@@ -13,7 +13,7 @@ status: done
 purpose: Remove the guest-bundle code (tree digest, epoch, epoch bundle) and the provider-specific code of the old S2 (the Anthropic adapter, LLMRequest/LLMResponse, Conversation), keeping the transport, the SSE parser, the journal, the blob store and the Keyed labels (D-0007, D-0008). Acceptance criteria: design, Plan, S2.
 
 ### S3: Effects
-status: todo
+status: done
 purpose: Rax::Effect, Rax.perform over Fiber, the handler pipeline (validate, canonicalize, replay check, policy hook, journal, adapter), effect classes, replay mode, clock and random effects. Acceptance criteria: design, Plan, S3.
 
 ### S4: RAX Script core

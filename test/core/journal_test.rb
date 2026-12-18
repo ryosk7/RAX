@@ -14,7 +14,7 @@ module Rax
       Dir.mktmpdir do |root|
         dir = File.join(root, "sessions", "s1")
         FileUtils.mkdir_p(File.dirname(dir))
-        journal = Journal.open(dir, sid: "s1", epoch: "ep_x", keys: KEYS, clock: CLOCK)
+        journal = Journal.open(dir, sid: "s1", keys: KEYS, clock: CLOCK)
         begin
           yield journal, dir
         ensure
@@ -30,7 +30,7 @@ module Rax
         lines = File.binread(File.join(dir, "journal.jsonl")).lines
         assert_equal 2, lines.length
         first = JSON.parse(lines[0])
-        assert_equal({ "v" => 1, "n" => 0, "sid" => "s1", "epoch" => "ep_x", "t" => "user_message",
+        assert_equal({ "v" => 1, "n" => 0, "sid" => "s1", "t" => "user_message",
                        "at" => "2026-12-16T10:00:00.123Z", "text_ref" => "a" * 64 }, first.except("sum"))
         assert_equal CanonicalJSON.generate(first) + "\n", lines[0]
         assert_equal "sha256:" + Digest::SHA256.hexdigest(CanonicalJSON.generate(first.except("sum"))), first["sum"]
@@ -41,10 +41,10 @@ module Rax
     def test_reopening_continues_the_sequence
       Dir.mktmpdir do |root|
         dir = File.join(root, "s")
-        journal = Journal.open(dir, sid: "s", epoch: "e", keys: KEYS, clock: CLOCK)
+        journal = Journal.open(dir, sid: "s", keys: KEYS, clock: CLOCK)
         journal.append_durable("user_message", text_ref: "x")
         journal.close
-        journal = Journal.open(dir, sid: "s", epoch: "e", keys: KEYS, clock: CLOCK)
+        journal = Journal.open(dir, sid: "s", keys: KEYS, clock: CLOCK)
         journal.append_durable("user_message", text_ref: "y")
         assert_equal [0, 1], journal.records.map { |r| r["n"] }
         journal.close

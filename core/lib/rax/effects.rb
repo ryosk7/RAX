@@ -1,0 +1,151 @@
+# frozen_string_literal: true
+
+require "rax/value"
+require "rax/effect_request"
+require "rax/keyed"
+
+module Rax
+  # A request that leaves the interpreter (design 4.1). target names a
+  # registered tool ("tool:notes", "clock", "random"); method is a String;
+  # args is an Array of RAX values (keyword arguments arrive as a trailing
+  # Hash with Symbol keys, as in Ruby).
+  Effect = Data.define(:target, :method, :args) do
+    def initialize(target:, method:, args: [])
+      raise ArgumentError, "target must be a non-empty String" unless target.is_a?(String) && !target.empty?
+      raise ArgumentError, "method must be a non-empty String" unless method.is_a?(String) && !method.empty?
+      raise ArgumentError, "args must be an Array" unless args.is_a?(Array)
+
+      super(target: target.dup.freeze, method: method.dup.freeze, args: args)
+    end
+  end
+
+  # The outcome the handler resumes the task with (design 4.1).
+  #   status: :ok | :denied | :error
+  #   source: :live | :journal (replay)
+  EffectResult = Data.define(:status, :value, :error, :source)
+
+  # A denied effect, raised inside the task where it was performed; RAX
+  # Script can rescue it (design 4.2).
+  class Denied < StandardError; end
+
+  # A failed effect (validation or a known adapter failure), raised inside the
+  # task.
+  class EffectError < StandardError; end
+
+  # perform was called outside a task Fiber, for example from a child Fiber
+  # of the task (design 4.5: only the task Fiber performs effects).
+  class NotInTask < StandardError; end
+
+  # The live run or a replay disagrees with the journal (design 7.6). Never
+  # rescued by the task: the handler raises it outside the task Fiber.
+  class Divergence < StandardError; end
+
+  # An outward effect's outcome is unknown; the session needs the person
+  # (design 4.4). Raised outside the task Fiber after needs_attention is
+  # durable.
+  class NeedsAttention < StandardError; end
+
+  # An adapter raises this when the effect certainly did not happen; any
+  # other exception from an outward adapter makes the outcome unknown.
+  class AdapterError < StandardError; end
+
+  # Performs effect from the current task Fiber and returns its value, or
+  # raises Rax::Denied or Rax::EffectError (design 4.2). The task Fiber is
+  # the one Rax::Effects::Handler#run created; it is marked in a fiber-local
+  # variable, which child Fibers do not inherit, so a child cannot perform.
+  def self.perform(effect)
+    raise ArgumentError, "perform takes a Rax::Effect" unless effect.is_a?(Effect)
+
+    task = Thread.current[Effects::TASK_KEY]
+    raise NotInTask, "Rax.perform outside a task Fiber" unless task
+
+    result = Fiber.yield(Effects::Request.new(task, effect))
+    case result.status
+    when :ok then result.value
+    when :denied then raise Denied, result.error
+    else raise EffectError, result.error
+    end
+  end
+
+  module Effects
+    TASK_KEY = :__rax_task
+    Request = Data.define(:task, :effect)
+
+    # The effect classes of design 4.4 and the durability of their records.
+    CLASSES = %i[recorded read outward].freeze
+
+    # One method of a tool: its effect class and how many arguments it
+    # takes (argument schemas are core/S6).
+    MethodSpec = Data.define(:effect_class, :arity) do
+      def initialize(effect_class:, arity:)
+        raise ArgumentError, "unknown effect class #{effect_class.inspect}" unless CLASSES.include?(effect_class)
+        raise ArgumentError, "arity must be a Range of Integers" unless arity.is_a?(Range)
+
+        super
+      end
+    end
+
+    # A registered target: its methods and the adapter that executes them.
+    # adapter.call(method, args) returns a RAX value or raises.
+    Tool = Data.define(:target, :specs, :adapter) do
+      def initialize(target:, specs:, adapter:)
+        unless specs.is_a?(Hash) && specs.all? { |k, v| k.is_a?(String) && v.is_a?(MethodSpec) }
+          raise ArgumentError, "specs must map method names to MethodSpecs"
+        end
+        raise ArgumentError, "adapter must respond to call" unless adapter.respond_to?(:call)
+
+        super(target: target.dup.freeze, specs: specs.dup.freeze, adapter: adapter)
+      end
+    end
+
+    # The clock as an effect (design 5.8): clock.now is the UTC time as
+    # ISO 8601 text with milliseconds.
+    def self.clock_tool(clock = -> { Time.now })
+      Tool.new(
+        target: "clock",
+        specs: { "now" => MethodSpec.new(effect_class: :recorded, arity: 0..0) },
+        adapter: ->(_method, _args) { clock.call.utc.strftime("%Y-%m-%dT%H:%M:%S.%LZ") },
+      )
+    end
+
+    # Entropy as an effect (design 5.8): random.rand(n) is an Integer in
+    # 0...n; random.hex(n) is n random bytes as lower-case hex (a RAX String
+    # must be valid UTF-8, so raw bytes are not offered).
+    RANDOM_LIMIT = 2**64
+    HEX_LIMIT = 1024
+
+    def self.random_tool(source = Random.new)
+      adapter = lambda do |method, args|
+        n = args[0]
+        case method
+        when "rand"
+          raise AdapterError, "rand takes an Integer in 1..2**64" unless n.is_a?(Integer) && n.between?(1, RANDOM_LIMIT)
+
+          source.rand(n)
+        when "hex"
+          raise AdapterError, "hex takes an Integer in 1..#{HEX_LIMIT}" unless n.is_a?(Integer) && n.between?(1, HEX_LIMIT)
+
+          source.bytes(n).unpack1("H*")
+        end
+      end
+      Tool.new(
+        target: "random",
+        specs: { "rand" => MethodSpec.new(effect_class: :recorded, arity: 1..1),
+                 "hex" => MethodSpec.new(effect_class: :recorded, arity: 1..1) },
+        adapter: adapter,
+      )
+    end
+
+    # The default policy hook until core/S11: read and recorded effects are
+    # allowed, outward effects ask. Returns [verdict, rule].
+    DEFAULT_POLICY = lambda do |_effect, effect_class|
+      effect_class == :outward ? [:ask, "default_outward"] : [:allow, "default_#{effect_class}"]
+    end
+
+    # Without an approver every ask is denied (fail closed).
+    DENY_ALL = ->(_effect, _payload_mac) { :deny }
+  end
+end
+
+require "rax/effects/handler"
+require "rax/effects/recording"

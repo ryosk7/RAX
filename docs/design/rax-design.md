@@ -130,21 +130,23 @@ can break it is listed in section 9.
 
 ```ruby
 module Rax
-  Effect       = Data.define(:kind, :target, :method, :args)
-  #   kind: :tool | :llm | :clock | :random | :approval
-  #   target: "tool:notes" | "llm" | ...; args: RAX values, deep-frozen copies
+  Effect       = Data.define(:target, :method, :args)
+  #   target: "tool:notes" | "clock" | "random" | ...; args: an Array of RAX values (keywords as a trailing Hash)
   EffectResult = Data.define(:status, :value, :error, :source)
-  #   status: :ok | :denied | :error | :unknown;  source: :live | :journal (replay) | :dedup
+  #   status: :ok | :denied | :error;  source: :live | :journal (replay)
 end
 ```
 
-The canonical form of a tool effect is `Rax::EffectRequest` (built in S1); `payload_mac` and `idem_key` come from
-`Rax::Keyed` (section 7.4).
+The canonical form of an effect is `Rax::EffectRequest` (built in S1) with `cap_kind` and `resource_id` set to the
+target and `args` set to `{"args" => <value encoding of the arguments>}` (5.7); `payload_mac` and `idem_key` come from
+`Rax::Keyed` (section 7.4). The model call (`llm.invoke`) is an effect of its own class with its own records
+(`model_request`, `model_response`); it is built with the loop in S8.
 
 ### 4.2 `perform`
 
-`Rax.perform(effect)` is `Fiber.yield(effect)` from the task Fiber; the handler, outside it, resumes the Fiber with
-the result. Code above `perform` (the loop, the interpreter) sees an ordinary method call that returns a value or
+`Rax.perform(effect)` is `Fiber.yield` from the task Fiber; the handler, outside it, resumes the Fiber with the
+result. The task Fiber is marked in a fiber-local variable, which child Fibers do not inherit, so `perform` from any
+other Fiber raises `Rax::NotInTask` (4.5). Code above `perform` (the loop, the interpreter) sees an ordinary method call that returns a value or
 raises. A `:denied` result raises `Rax::Denied` inside the snippet, which the snippet can rescue; `:error` raises
 `Rax::EffectError`. The handler is the only code that writes the journal and the only code that calls adapters.
 
@@ -163,8 +165,14 @@ For each effect, in this order:
    `payload_mac`, or the session fail-stops (divergence, section 7.6). The recorded result is returned
    (`source: :journal`).
 4. **Policy** (section 8): `:deny` -> `:denied`; `:ask` -> the approval prompt; `:allow` -> continue.
-5. **Journal** `effect_intent`, **run the adapter** with a timeout, **journal** `effect_result`, resume. Which of
-   these records are durable is fixed by the effect class (4.4) and nowhere else.
+5. **Journal** `effect_intent`, **run the adapter**, **journal** `effect_result`, resume. Which of these records are
+   durable is fixed by the effect class (4.4) and nowhere else. The adapter receives a frozen deep copy of the
+   arguments; its result must be a RAX value and the task receives a fresh copy of it. An adapter raises
+   `Rax::AdapterError` when the effect certainly did not happen (`:error`, its message shown); any other exception
+   is shown by class only (its message may carry secrets) and, for an outward effect, makes the outcome unknown: the
+   result is journaled as `unknown`, `needs_attention` is made durable and the handler raises `Rax::NeedsAttention`
+   outside the task. Adapters bound their own time (the HTTP transport has open and read timeouts); the handler
+   imposes none, because cutting a thread at a timing-dependent point is not reliable [measured: E23].
 
 ### 4.4 Effect classes
 
@@ -321,7 +329,8 @@ its state on disk.
 ### 5.8 Determinism
 
 The interpreter has no access to time, entropy, the environment, object ids or hash seeds: `clock.now`,
-`random.rand(n)` and `random.bytes(n)` are effects of class `recorded`. Hash iteration order is insertion order. Given
+`random.rand(n)` and `random.hex(n)` (n random bytes as hex text: a RAX String must be valid UTF-8) are effects of
+class `recorded`. Hash iteration order is insertion order. Given
 the same snippet, environment and effect results, a turn produces the same effect requests, output, outcome and
 environment [inference; property-tested in S7]. This is what lets replay check divergence by comparing requests,
 without the residual of the old design's world-view digests.
@@ -430,9 +439,9 @@ The record format built in S2 stays: `{"v","n","sid","t","at",...,"sum"}`, one C
 | `model_request` | `attempt`, `request_ref`, `adapter` | yes |
 | `model_response` | `response_ref`, `finish_reason`, `usage`, `latency_ms` | yes |
 | `turn_begin` | `turn`, `attempt`, `code_ref`, `code_digest` | yes |
-| `effect_intent` | `seq`, `path`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class` | by class (4.4) |
-| `decision` / `approval_request` / `approval_decision` | `seq`, `verdict`, `rule` / `payload_mac` / `verdict`, `comment_ref` | no / yes / yes |
-| `effect_result` | `seq`, `status`, `value_ref`, `error_ref`, `source` | by class (4.4) |
+| `effect_intent` | `turn`, `attempt`, `seq`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class` (and `path`, the child's position, from S6) | by class (4.4) |
+| `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` with `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
+| `effect_result` | `turn`, `attempt`, `seq`, `status` (`ok`, `denied`, `error`, `unknown`), `payload_mac`, `value_ref`, `error_ref` | by class (4.4) |
 | `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `value_ref`, `error_ref` | no |
 | `turn_commit` | `turn`, `attempt`, `snapshot_ref`, `snapshot_digest` | yes |
 | `abort` | `turn`, `attempt`, `reason` | yes |

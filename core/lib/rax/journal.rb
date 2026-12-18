@@ -7,32 +7,31 @@ require "rax/canonical_json"
 require "rax/blob_store"
 
 module Rax
-  # The session's journal of record, minimal form of core/S2 (design §4.10,
-  # §7.2): one CanonicalJSON record per line with gapless sequence numbers
-  # and a per-record checksum. Durable appends fsync the file. Locking, the
-  # anchor, verify! with the last-line rule and fsync-failure handling are
-  # core/S9; this writer assumes it is the only one.
+  # The session's journal of record (design 7.2): one CanonicalJSON record
+  # per line with gapless sequence numbers and a per-record checksum.
+  # Durable appends fsync the file. Locking, the anchor, verify! with the
+  # torn-line rule and fsync-failure handling are core/S10; this writer
+  # assumes it is the only one.
   class Journal
     VERSION = 1
-    RESERVED = %w[v n sid epoch t at sum].freeze
+    RESERVED = %w[v n sid t at sum].freeze
     FILE = "journal.jsonl"
 
-    attr_reader :blobs, :sid, :epoch
+    attr_reader :blobs, :sid
 
     # Opens the journal in dir (the session directory), creating it when it
     # does not exist. clock returns the core's wall clock as a Time; it is
     # recorded in `at` only, never compared by replay.
-    def self.open(dir, sid:, epoch:, keys:, clock: -> { Time.now })
-      new(dir, sid: sid, epoch: epoch, keys: keys, clock: clock)
+    def self.open(dir, sid:, keys:, clock: -> { Time.now })
+      new(dir, sid: sid, keys: keys, clock: clock)
     end
 
-    def initialize(dir, sid:, epoch:, keys:, clock:)
+    def initialize(dir, sid:, keys:, clock:)
       unless File.directory?(dir)
         FileUtils.mkdir_p(dir, mode: 0o700)
         File.open(File.dirname(dir), File::RDONLY) { |d| d.fsync }
       end
       @sid = sid
-      @epoch = epoch
       @clock = clock
       @path = File.join(dir, FILE)
       @blobs = BlobStore.new(File.join(dir, "blobs"), keys)
@@ -54,8 +53,7 @@ module Rax
       record
     end
 
-    # Appends a record and fsyncs the journal before returning (design §7.3
-    # norm 3).
+    # Appends a record and fsyncs the journal before returning (design 7.3).
     def append_durable(type, **fields)
       record = append(type, **fields)
       @file.fsync
@@ -64,7 +62,7 @@ module Rax
 
     # Every record in order, each checked: it parses, re-serializes to the
     # same bytes, its sum matches and n follows the previous one. Any defect
-    # is JournalCorrupt (the torn-last-line rule is core/S9).
+    # is JournalCorrupt (the torn-line rule is core/S10).
     def records
       return [] unless File.exist?(@path)
 
@@ -88,7 +86,7 @@ module Rax
         record[name] = value
       end
       record.merge!(
-        "v" => VERSION, "n" => @next_n, "sid" => @sid, "epoch" => @epoch, "t" => type.to_s,
+        "v" => VERSION, "n" => @next_n, "sid" => @sid, "t" => type.to_s,
         "at" => @clock.call.utc.strftime("%Y-%m-%dT%H:%M:%S.%LZ"),
       )
       record["sum"] = self.class.sum(record)
