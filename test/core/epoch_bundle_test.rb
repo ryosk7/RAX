@@ -27,7 +27,7 @@ module Rax
     # The versions the pinned Ruby's standard library loads with
     # --disable-gems (the skew the bundle removes, criterion 2): a future
     # change of the pinned Ruby shifts them and this assertion fails loudly.
-    STDLIB_VERSIONS = { "json" => "2.18.0", "prism" => "1.8.1" }.freeze
+    STDLIB_VERSIONS = { "json" => "2.18.3", "prism" => "1.8.2" }.freeze
 
     def self.bundle
       @bundle ||= build_shared
