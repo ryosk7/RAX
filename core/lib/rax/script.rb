@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "rax/effects"
+
 module Rax
   # RAX Script: the subset of Ruby the LLM writes, parsed by Prism and
   # interpreted, never eval'd (design 5). core/S4 builds the nodes, values,
@@ -18,11 +20,11 @@ module Rax
     #   max_wall_ms: a wall-clock backstop (nil: none); not deterministic
     Limits = Data.define(:max_steps, :max_source_bytes, :max_ast_depth, :max_int_bits, :max_string_bytes,
                          :max_collection_length, :max_value_depth, :max_value_nodes, :max_alloc_bytes,
-                         :regexp_timeout, :max_wall_ms) do
+                         :regexp_timeout, :max_wall_ms, :max_output_bytes, :max_effects) do
       def initialize(max_steps: 1_000_000, max_source_bytes: 32 * 1024, max_ast_depth: 100, max_int_bits: 8192,
                      max_string_bytes: 1024 * 1024, max_collection_length: 100_000, max_value_depth: 100,
                      max_value_nodes: 1_000_000, max_alloc_bytes: 64 * 1024 * 1024, regexp_timeout: 0.1,
-                     max_wall_ms: nil)
+                     max_wall_ms: nil, max_output_bytes: 64 * 1024, max_effects: 1000)
         super
       end
     end
@@ -31,7 +33,11 @@ module Rax
     #   status: :ok | :error (an uncaught RAX error) | :syntax | :unsupported | :budget | :internal
     #   value: the last statement's value when :ok
     #   error: the text the LLM sees (design 5.5), or nil
-    Outcome = Data.define(:status, :value, :error, :steps)
+    #   output: what puts, print and p wrote (cut at max_output_bytes)
+    #   output_truncated: whether it was cut
+    #   finished: whether the snippet called finish! (value is the answer)
+    #   effects: how many effects it performed
+    Outcome = Data.define(:status, :value, :error, :steps, :output, :output_truncated, :finished, :effects)
 
     # A Hash key of RAX Script: a scalar (design 5.2).
     def self.hash_key?(key)
@@ -41,12 +47,15 @@ module Rax
 
     # Interprets source against locals (a Hash of name => RAX value, changed
     # in place). On anything but :ok the locals may be partly changed; the
-    # session restores its last snapshot (design 5.7).
-    def self.run(source, locals: {}, limits: Limits.new)
+    # session restores its last snapshot (design 5.7). tools are the granted
+    # Rax::Effects::Tool objects (only their targets and specs are used);
+    # calling one performs an effect, so a snippet that uses them must run in
+    # a task of Rax::Effects::Handler.
+    def self.run(source, locals: {}, limits: Limits.new, tools: [])
       parsed = Parser.parse(source, locals: locals.keys, limits: limits)
-      interpreter = Interpreter.new(source: source, locals: locals, limits: limits)
+      interpreter = Interpreter.new(source: source, locals: locals, limits: limits, tools: tools)
       value = interpreter.run(parsed)
-      Outcome.new(status: :ok, value: value, error: nil, steps: interpreter.steps)
+      outcome(interpreter, status: :ok, value: value, error: nil)
     rescue RaxError, Fatal => e
       status =
         case e
@@ -56,8 +65,15 @@ module Rax
         when BudgetExceeded then :budget
         else :internal
         end
-      Outcome.new(status: status, value: nil, error: Render.error(source.to_s, e), steps: interpreter&.steps || 0)
+      outcome(interpreter, status: status, value: nil, error: Render.error(source.to_s, e))
     end
+
+    def self.outcome(interpreter, status:, value:, error:)
+      Outcome.new(status: status, value: value, error: error, steps: interpreter&.steps || 0,
+                  output: interpreter&.output || +"", output_truncated: interpreter&.output_truncated || false,
+                  finished: interpreter&.finished || false, effects: interpreter&.effects || 0)
+    end
+    private_class_method :outcome
   end
 end
 

@@ -157,8 +157,12 @@ scheduler brought a VM abort on `Thread#join` [measured: E26] (section 9.3).
 
 For each effect, in this order:
 
-1. **Validate**: the target exists and is granted; the method is in the manifest; arguments match its schema; the
-   arguments are RAX values (section 5.2). Failure: `:error` without journaling an intent.
+1. **Validate**: the target exists and is granted; the method is in the manifest; the arguments are RAX values
+   (section 5.2) and match its schema. Failure: `:error` without journaling an intent. A manifest entry
+   (`Effects::MethodSpec`) gives the effect class, the parameters (`Effects::Param`: name, type from a fixed set
+   `string integer float number boolean symbol array hash any`, required or not, positional or keyword) or only an
+   arity, and one line of documentation; `help` prints it as `notes.write(text (String), tag: String?) -> outward`.
+   The schema message names the parameter, never the value.
 2. **Canonicalize**: `EffectRequest`, `payload_mac`, `idem_key` (from the logical turn and the effect's sequence
    number in the turn).
 3. **Replay check**: in replay mode the journal holds a request at this position; it must have the same
@@ -167,7 +171,8 @@ For each effect, in this order:
 4. **Policy** (section 8): `:deny` -> `:denied`; `:ask` -> the approval prompt; `:allow` -> continue.
 5. **Journal** `effect_intent`, **run the adapter**, **journal** `effect_result`, resume. Which of these records are
    durable is fixed by the effect class (4.4) and nowhere else. The adapter receives a frozen deep copy of the
-   arguments; its result must be a RAX value and the task receives a fresh copy of it. An adapter raises
+   arguments; its result must be a RAX value and the task receives a fresh copy of it (an outward adapter that
+   returns anything else did act, so its outcome is `unknown` as below). An adapter raises
    `Rax::AdapterError` when the effect certainly did not happen (`:error`, its message shown); any other exception
    is shown by class only (its message may carry secrets) and, for an outward effect, makes the outcome unknown: the
    result is journaled as `unknown`, `needs_attention` is made durable and the handler raises `Rax::NeedsAttention`
@@ -200,6 +205,12 @@ journal records therefore never depends on timing. This rule exists because a `F
 reaches whoever resumed that Fiber, which let an effect bypass journaling in the old design [measured: E11]; S6 tests
 an effect inside a nested child.
 
+A batch goes through the pipeline of 4.3 in two halves: every effect is validated, decided (approvals are asked one
+at a time, in order) and its intent journaled before any adapter runs; then the adapters run on threads, and the
+results are journaled in position order once all have returned. If an outward effect of the batch has an unknown
+outcome, the other results are journaled first and `Rax::NeedsAttention` is raised after them. A test runs the same
+batch under random adapter latencies and compares the journals.
+
 ## 5. RAX Script: the LLM's language
 
 ### 5.1 Principle
@@ -225,7 +236,7 @@ A RAX value is one of:
 | Symbol | `Symbol` | from literals and hash-key syntax only; no `to_sym` (unbounded symbol creation) |
 | Array, Hash | `Array`, `Hash` (keys: RAX values) | element count capped; mutation allowed; aliasing kept |
 | Range | `Range` of Integer | |
-| Capability | `Rax::Script::Cap` (frozen, holds a handle) | method calls perform effects |
+| Capability | `Rax::Script::Cap` (frozen; its name and effect target, both Strings) | method calls perform effects; not a Hash key, not an effect argument |
 | Function | `Rax::Script::Func` (name, params, body source) | defined by `def` |
 | Error | `Rax::Script::ErrorValue` (class name, message), frozen | bound by `rescue => e`; `message`, `inspect`, `to_s` |
 | Regexp | `Regexp`, frozen, compiled once per literal | from literals only (5.4) |
@@ -250,9 +261,11 @@ Rules that keep live and restored state identical (5.7) and keep Ruby callbacks 
 - **Hash lookups with a key that cannot be a key** (an Array, a Hash) miss at once: `h[a]` is nil, `key?` false,
   `fetch` raises `KeyError` with a bounded inspect of the key. Ruby would hash the key and print all of it into the
   error message.
-- **Capabilities and functions are opaque**: `Cap` holds an integer handle into the handle table and the capability's
-  name, never an object; `Func` holds its name, parameters and source. Both define `to_s`/`inspect` (`#<Cap notes>`,
-  `#<Func helper/2>`), `==`, `eql?` and `hash` by id, and no `<=>`; no address or adapter object can be printed.
+- **Capabilities and functions are opaque**: `Cap` holds the capability's name and its effect target, never an
+  object, so there is nothing behind it to reach; the snippet gets one by writing a granted name (`notes`), and the
+  tools of the turn decide what its methods do. `Func` holds its name, parameters and source. Both define
+  `to_s`/`inspect` (`#<Cap notes>`, `#<Func helper/2>`) and `==` by content, and no `<=>`; no address or adapter
+  object can be printed. A `Cap` is not a RAX value for effects (an adapter never receives one).
 - The interpreter checks after every native call that the result is a RAX value obeying these rules; anything else
   is an internal error that aborts the turn (fail closed). Values given to adapters are deep-copied and frozen
   (`Ractor.make_shareable` on the copy), so a tool sees exactly what was authorized [inference].
@@ -306,10 +319,17 @@ outside the subset.
   A `Regexp.new(source, options, timeout:)` timeout stays as a backstop; hitting it ends the turn and cannot be
   rescued by the snippet, so no committed turn depends on the clock [docs: Ruby Regexp documentation;
   measured: E27].
-- **Kernel-like functions**: `puts`, `p`, `print` (to the turn's captured output), `format`, `finish!(answer)`,
-  `caps` (the granted capability names), `help(cap)` (the method signatures of a capability), `concurrently`.
-- **Capabilities**: `cap.method(args)` performs a `:tool` effect if the method is in the tool's manifest; anything
-  else is `NoMethodError` with the manifest's methods as suggestions.
+- **Kernel-like functions**: `puts`, `p`, `print` (to the turn's captured output, with Ruby's rules: `puts` writes
+  an Array one element per line and `p` returns its argument), `format`, `finish!(answer)` (ends the snippet at
+  once; the outcome carries `finished` and the answer), `caps` (the granted capability names, sorted), `help(cap)`
+  (the manifest lines of a capability), `concurrently`.
+- **Capabilities**: `cap.method(args)` performs an effect on the tool's target if the method is in the tool's
+  manifest; anything else is `NoMethodError` with the manifest's methods as suggestions. Capability methods take no
+  block. Effect errors arrive as `Rax::EffectError` and denials as `Rax::Denied`, which the snippet can rescue.
+- **`concurrently { stmts; [e1, e2, ...] }`**: takes no parameters and must end in an Array literal; statements
+  before it run first, and variables they assign stay inside the block. Each element runs in its own child Fiber
+  (4.5); a child's effect waits until every child waits or is done, then all waiting effects go to the handler as
+  one `Effects::Batch` with the children's positions. Not nested; an error in a child ends the whole call.
 
 ### 5.5 Errors the LLM sees
 
@@ -347,8 +367,9 @@ Golden tests fix the exact texts (S4).
 - **Nesting**: snippet bytes and AST depth are capped before evaluation; `Prism.parse` of deeply nested input raised
   `SystemStackError`, which is not a `StandardError` [measured: E15], so parsing is guarded and the interpreter's own
   recursion is bounded by the depth cap.
-- **Output**: captured `puts` bytes per turn.
-- **Effects**: a count per turn.
+- **Output**: `puts`/`print`/`p` bytes per turn (`max_output_bytes`, 64 KiB); past it the output is cut, the
+  outcome says so, and the snippet goes on (writing costs steps by size).
+- **Effects**: a count per turn (`max_effects`, 1,000).
 - **Wall time**: a backstop (`max_wall_ms`, off by default) checked every 1,024 steps; native methods are bounded by
   the size caps and weighing, and regexps by their timeout. With the default budgets the slowest worst case measured
   took up to 1.2 s (step-bound loops, two runs) and none grew memory by more than about 62 MB
@@ -482,9 +503,9 @@ The record format built in S2 stays: `{"v","n","sid","t","at",...,"sum"}`, one C
 | `model_request` | `attempt`, `request_ref`, `adapter` | yes |
 | `model_response` | `response_ref`, `finish_reason`, `usage`, `latency_ms` | yes |
 | `turn_begin` | `turn`, `attempt`, `code_ref`, `code_digest` | yes |
-| `effect_intent` | `turn`, `attempt`, `seq`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class` (and `path`, the child's position, from S6) | by class (4.4) |
-| `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` with `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
-| `effect_result` | `turn`, `attempt`, `seq`, `status` (`ok`, `denied`, `error`, `unknown`), `payload_mac`, `value_ref`, `error_ref` | by class (4.4) |
+| `effect_intent` | `turn`, `attempt`, `seq`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class`, and in a batch `path` (`[position]` of the child) | by class (4.4) |
+| `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` (and `path` in a batch) with `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
+| `effect_result` | `turn`, `attempt`, `seq` (and `path`), `status` (`ok`, `denied`, `error`, `unknown`), `payload_mac`, `value_ref`, `error_ref` | by class (4.4) |
 | `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `value_ref`, `error_ref` | no |
 | `turn_commit` | `turn`, `attempt`, `snapshot_ref`, `snapshot_digest` | yes |
 | `abort` | `turn`, `attempt`, `reason` | yes |

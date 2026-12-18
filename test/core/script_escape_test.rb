@@ -17,7 +17,7 @@ module Rax
       '1.public_send(:+, 2)', '1.method(:+)', '1.instance_variable_get(:@a)', '1.instance_eval { 2 }',
       '"x".instance_exec { 1 }', 'binding', 'binding.local_variable_get(:x)', 'system("id")', 'exec("id")',
       'spawn("id")', '`id`', '%x(id)', 'open("|id")', 'require "socket"', 'load "x.rb"', 'exit', 'abort',
-      'exit!', 'fork', 'sleep 1', 'srand 1', 'rand', 'gets', 'puts 1', 'p 1', 'trap("INT") { }',
+      'exit!', 'fork', 'sleep 1', 'srand 1', 'rand', 'gets', 'trap("INT") { }',
       'catch(:x) { }', 'throw :x', 'loop { }', 'lambda { }', 'proc { }', '->(x) { x }', 'def f; end',
       'class A; end', 'module M; end', 'class << self; end', 'self', 'self.class', '__method__', '__FILE__',
       '__dir__', '$stdout.puts 1', '$0', '@x', '@@x', 'defined?(x)', 'x = :"a#{1}"', '"eval".to_sym', 'Integer("1", 2, 3)', 'Float([])',

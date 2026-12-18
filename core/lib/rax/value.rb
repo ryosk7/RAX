@@ -94,7 +94,7 @@ module Rax
       when Float
         { "$f" => value.to_s }
       when String
-        raise Error, "#{path}: #{value.class} is not a RAX value" unless value.instance_of?(String)
+        raise Error, "#{path}: #{short_class(value)} is not a RAX value" unless value.instance_of?(String)
         unless value.encoding == Encoding::UTF_8 && value.valid_encoding?
           raise Error, "#{path}: String must be valid UTF-8"
         end
@@ -103,7 +103,7 @@ module Rax
       when Symbol
         { "$s" => value.name.dup }
       when Range
-        raise Error, "#{path}: #{value.class} is not a RAX value" unless value.instance_of?(Range)
+        raise Error, "#{path}: #{short_class(value)} is not a RAX value" unless value.instance_of?(Range)
 
         [value.begin, value.end].each do |bound|
           raise Error, "#{path}: Range bounds must be Integers or nil" unless bound.nil? || bound.is_a?(Integer)
@@ -113,8 +113,13 @@ module Rax
       when Array, Hash
         container(value, path, depth, caps, ancestors)
       else
-        raise Error, "#{path}: #{value.class} is not a RAX value"
+        raise Error, "#{path}: #{short_class(value)} is not a RAX value"
       end
+    end
+
+    # The class name without RAX's own namespaces (Rax::Script::Cap -> Cap).
+    def self.short_class(value)
+      value.class.name.to_s.delete_prefix("Rax::Script::").delete_prefix("Rax::")
     end
 
     def self.container(value, path, depth, caps, ancestors)
@@ -122,7 +127,7 @@ module Rax
       raise Error, "#{path}: nested deeper than #{max_depth}" if depth >= max_depth
       raise Error, "#{path}: cyclic value" if ancestors.key?(value)
       unless value.instance_of?(Array) || value.instance_of?(Hash)
-        raise Error, "#{path}: #{value.class} is not a RAX value"
+        raise Error, "#{path}: #{short_class(value)} is not a RAX value"
       end
 
       ancestors[value] = true
@@ -203,6 +208,6 @@ module Rax
       float
     end
 
-    private_class_method :encode_at, :container, :decode_tag, :decode_float
+    private_class_method :encode_at, :container, :decode_tag, :decode_float, :short_class
   end
 end

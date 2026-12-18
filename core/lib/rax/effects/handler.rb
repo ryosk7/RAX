@@ -52,7 +52,7 @@ module Rax
             @replay&.finish!(turn: turn, attempt: attempt, performed: @seq)
             return value
           in Request => request if request.task.equal?(token)
-            message = fiber.resume(handle(request.effect))
+            message = fiber.resume(handle_request(request.effect))
           else
             raise ArgumentError, "the task yielded something other than an effect"
           end
@@ -61,7 +61,40 @@ module Rax
 
       private
 
-      def handle(effect)
+      # One effect, or a Batch from concurrently (design 4.5).
+      # A batch is prepared in order (validation, policy, approvals,
+      # intents), its adapters run on threads, and its results are journaled
+      # in order, so the journal never depends on timing.
+      def handle_request(effects)
+        return finish(prepare(effects, nil)) unless effects.is_a?(Batch)
+
+        prepared = effects.effects.zip(effects.positions).map { |effect, position| prepare(effect, [position]) }
+        threads = prepared.map do |item|
+          next unless item.is_a?(Pending)
+
+          Thread.new(item) { |pending| run_adapter(pending) }.tap { |t| t.report_on_exception = false }
+        end
+        outcomes = threads.map { |thread| thread&.value }
+        unknown = nil
+        results = prepared.each_with_index.map do |item, i|
+          next item unless item.is_a?(Pending)
+
+          finish(item, outcomes[i])
+        rescue NeedsAttention => e
+          unknown ||= e
+          EffectResult.new(status: :error, value: nil, error: e.message, source: :live)
+        end
+        raise unknown if unknown
+
+        results
+      end
+
+      # An effect past validation, policy and its intent, waiting for its
+      # adapter.
+      Pending = Data.define(:effect, :tool, :effect_class, :at, :mac, :payload)
+
+      # Returns an EffectResult (invalid, replayed or denied) or a Pending.
+      def prepare(effect, path)
         tool = @tools[effect.target]
         return failure("undefined target '#{effect.target}'") unless tool
 
@@ -77,6 +110,8 @@ module Rax
         rescue Value::Error => e
           return failure("#{effect.target}.#{effect.method}: argument #{e.message}")
         end
+        problem = spec.check(effect.args)
+        return failure("#{effect.target}.#{effect.method}: #{problem}") if problem
 
         @seq += 1
         request = EffectRequest.new(cap_kind: effect.target, resource_id: effect.target, scope_digest: nil,
@@ -84,15 +119,16 @@ module Rax
         mac = Keyed.payload_mac(@keys, request)
         return @replay.result(turn: @turn, attempt: @attempt, seq: @seq, effect: effect, payload_mac: mac) if @replay
 
-        live(effect, tool, spec.effect_class, request, payload, mac)
+        at = { turn: @turn, attempt: @attempt, seq: @seq }
+        at[:path] = path if path
+        authorize(effect, tool, spec.effect_class, request, payload, mac, at)
       end
 
-      def live(effect, tool, effect_class, request, payload, mac)
-        at = { turn: @turn, attempt: @attempt, seq: @seq }
+      def authorize(effect, tool, effect_class, request, payload, mac, at)
         verdict, rule = @policy.call(effect, effect_class)
         @journal.append(:decision, **at, verdict: verdict.to_s, rule: rule)
         if verdict == :ask
-          idem = Keyed.idem_key(@keys, turn: @turn, seq: @seq, request: request)
+          idem = Keyed.idem_key(@keys, turn: @turn, seq: at[:seq], request: request)
           @journal.append_durable(:approval_request, **at, payload_mac: mac, idem_key: idem)
           verdict = @approver.call(effect, mac) == :allow ? :allow : :deny
           @journal.append_durable(:approval_decision, **at, verdict: verdict.to_s)
@@ -106,37 +142,59 @@ module Rax
         unless INTENT.fetch(effect_class) == :none
           write(INTENT.fetch(effect_class), :effect_intent,
                 **at, target: effect.target, method: effect.method, payload_ref: blob(payload), payload_mac: mac,
-                idem_key: Keyed.idem_key(@keys, turn: @turn, seq: @seq, request: request), class: effect_class.to_s)
+                idem_key: Keyed.idem_key(@keys, turn: @turn, seq: at[:seq], request: request), class: effect_class.to_s)
         end
-        run_adapter(effect, tool, effect_class, at, mac, payload)
+        Pending.new(effect: effect, tool: tool, effect_class: effect_class, at: at, mac: mac, payload: payload)
       end
 
-      def run_adapter(effect, tool, effect_class, at, mac, payload)
-        args = Ractor.make_shareable(Value.decode(payload))
-        value = tool.adapter.call(effect.method, args)
-        encoded = begin
-          Value.encode(value)
-        rescue Value::Error => e
-          message = "#{effect.target}.#{effect.method} returned #{e.message}"
-          record_result(effect_class, at, mac, :error, error: message)
-          return EffectResult.new(status: :error, value: nil, error: message, source: :live)
-        end
-        record_result(effect_class, at, mac, :ok, value: encoded)
-        EffectResult.new(status: :ok, value: Value.decode(encoded), error: nil, source: :live)
+      # Runs the adapter; never raises. Returns [:value, v], [:refused, message]
+      # or [:failed, exception class name]. Safe on a helper thread: it
+      # touches no journal.
+      def run_adapter(pending)
+        args = Ractor.make_shareable(Value.decode(pending.payload))
+        [:value, pending.tool.adapter.call(pending.effect.method, args)]
       rescue AdapterError => e
-        message = "#{effect.target}.#{effect.method}: #{e.message}"
-        record_result(effect_class, at, mac, :error, error: message)
-        EffectResult.new(status: :error, value: nil, error: message, source: :live)
+        [:refused, e.message]
       rescue StandardError => e
-        # Only the class is kept: an adapter's message may carry secrets.
-        message = "#{effect.target}.#{effect.method} failed (#{e.class})"
-        if effect_class == :outward
-          record_result(effect_class, at, mac, :unknown, error: message)
-          @journal.append_durable(:needs_attention, **at, payload_mac: mac)
-          raise NeedsAttention, "turn #{@turn} seq #{@seq}: #{message}; its outcome is unknown"
+        [:failed, e.class.name]
+      end
+
+      # Journals the result of a Pending and returns the EffectResult.
+      def finish(item, outcome = nil)
+        return item unless item.is_a?(Pending)
+
+        outcome ||= run_adapter(item)
+        effect = item.effect
+        name = "#{effect.target}.#{effect.method}"
+        kind, detail = outcome
+        if kind == :value
+          begin
+            encoded = Value.encode(detail)
+          rescue Value::Error => e
+            # The effect happened; its result cannot be kept.
+            return unknown!(item, "#{name} returned #{e.message}") if item.effect_class == :outward
+
+            return error!(item, "#{name} returned #{e.message}")
+          end
+          record_result(item.effect_class, item.at, item.mac, :ok, value: encoded)
+          return EffectResult.new(status: :ok, value: Value.decode(encoded), error: nil, source: :live)
         end
-        record_result(effect_class, at, mac, :error, error: message)
+        return error!(item, "#{name}: #{detail}") if kind == :refused
+
+        # Only the class is kept: an adapter's message may carry secrets.
+        message = "#{name} failed (#{detail})"
+        item.effect_class == :outward ? unknown!(item, message) : error!(item, message)
+      end
+
+      def error!(item, message)
+        record_result(item.effect_class, item.at, item.mac, :error, error: message)
         EffectResult.new(status: :error, value: nil, error: message, source: :live)
+      end
+
+      def unknown!(item, message)
+        record_result(item.effect_class, item.at, item.mac, :unknown, error: message)
+        @journal.append_durable(:needs_attention, **item.at, payload_mac: item.mac)
+        raise NeedsAttention, "turn #{@turn} seq #{item.at[:seq]}: #{message}; its outcome is unknown"
       end
 
       def record_result(effect_class, at, mac, status, value: nil, error: nil)

@@ -10,10 +10,18 @@ module Rax
     # Methods::TABLES; nothing from the snippet reaches eval or reflective
     # dispatch.
     class Interpreter
-      attr_reader :steps
+      attr_reader :steps, :output, :output_truncated, :finished, :effects
 
-      def initialize(source:, locals:, limits:)
+      # Marks the child Fibers of concurrently (fiber-local, not inherited).
+      CHILD_KEY = :__rax_script_child
+
+      def initialize(source:, locals:, limits:, tools: [])
         @source = source
+        @tools = tools.to_h { |tool| [tool.target.delete_prefix("tool:"), tool] }.freeze
+        @output = +""
+        @output_truncated = false
+        @finished = false
+        @effects = 0
         @locals = locals
         @limits = limits
         @steps = 0
@@ -28,6 +36,9 @@ module Rax
         @regexps = parsed.regexps
         evaluate(parsed.program)
       rescue ReturnSignal => e
+        e.value
+      rescue FinishSignal => e
+        @finished = true
         e.value
       rescue BreakSignal, NextSignal
         raise InternalError, "break or next escaped its loop"
@@ -298,6 +309,7 @@ module Rax
 
       def call(node)
         if node.receiver.nil?
+          return concurrently(node) if node.name == :concurrently && node.block.is_a?(Prism::BlockNode)
           raise Unsupported.new("`#{node.name}` does not take a block", line: node.location.start_line) if node.block
           return raise_call(node) if node.name == :raise
 
@@ -326,6 +338,12 @@ module Rax
 
       def function_call(node)
         name = node.name.name
+        if @tools.key?(name) && node.arguments.nil?
+          tool = @tools[name]
+          return Cap.new(name: name.dup.freeze, target: tool.target)
+        end
+        return kernel_function(name, arguments(node.arguments)) if KERNEL_FUNCTIONS.include?(name)
+
         if Methods::FUNCTIONS.include?(name) && !node.variable_call?
           args = arguments(node.arguments)
           case name
@@ -339,7 +357,7 @@ module Rax
             return conversion(Kernel.instance_method(:Float), args, 1..1)
           end
         end
-        suggestions = suggest(name, @locals.keys + Methods::FUNCTIONS)
+        suggestions = suggest(name, @locals.keys + Methods::FUNCTIONS + KERNEL_FUNCTIONS + @tools.keys)
         if node.variable_call?
           raise RaxError.new("NameError", "undefined local variable or method '#{name}' for main", suggestions: suggestions)
         end
@@ -396,6 +414,8 @@ module Rax
       end
 
       def invoke(receiver, name, args, node, block = nil)
+        return capability_call(receiver, name, args, block) if receiver.is_a?(Cap) && !Methods::GENERIC.include?(name)
+
         if block.nil?
           case name
           when "==" then return native_equal?(receiver, args.fetch(0)) if args.length == 1
@@ -570,6 +590,166 @@ module Rax
             i += 1
           end
         end
+      end
+
+      # -- capabilities, output, finish! and concurrently (design 5.4, 4.5) ---
+
+      KERNEL_FUNCTIONS = %w[puts print p caps help finish!].freeze
+
+      def kernel_function(name, args)
+        case name
+        when "puts"
+          args.empty? ? emit("\n") : args.each { |arg| puts_value(arg, 0) }
+          nil
+        when "print"
+          args.each { |arg| emit(text_of(arg)) }
+          nil
+        when "p"
+          args.each { |arg| emit("#{Display.inspect(arg, max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth)}\n") }
+          args.length <= 1 ? args[0] : admit(args)
+        when "caps"
+          function_arity!(name, args, 0..0)
+          admit(@tools.keys.sort.map(&:dup))
+        when "help"
+          function_arity!(name, args, 1..1)
+          admit(help(args[0]))
+        when "finish!"
+          function_arity!(name, args, 0..1)
+          raise FinishSignal, args[0]
+        end
+      end
+
+      def function_arity!(name, args, arity)
+        return if arity.cover?(args.length)
+
+        raise RaxError.new("ArgumentError", "wrong number of arguments to #{name} (given #{args.length}, expected #{arity_text(arity)})")
+      end
+
+      # puts as Ruby does it: Arrays one element per line, nil as an empty line.
+      def puts_value(value, depth)
+        raise BudgetExceeded, "a value nested deeper than #{@limits.max_value_depth}" if depth > @limits.max_value_depth
+
+        if value.is_a?(Array)
+          return emit("\n") if value.empty? && depth.zero?
+
+          value.each { |item| puts_value(item, depth + 1) }
+        else
+          text = text_of(value)
+          emit(text.end_with?("\n") ? text : "#{text}\n")
+        end
+      end
+
+      def text_of(value)
+        Display.to_s(value, max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth)
+      end
+
+      # Output is kept up to max_output_bytes and then cut (the observation
+      # says so); writing it costs steps by size.
+      def emit(text)
+        charge(1 + (text.bytesize / 64))
+        room = @limits.max_output_bytes - @output.bytesize
+        if text.bytesize > room
+          @output << text.byteslice(0, [room, 0].max).scrub("")
+          @output_truncated = true
+        else
+          @output << text
+        end
+      end
+
+      def help(subject)
+        name = subject.is_a?(Cap) ? subject.name : subject
+        tool = name.is_a?(String) && @tools[name]
+        unless tool
+          raise RaxError.new("ArgumentError", "help takes a capability or its name (granted: #{@tools.keys.sort.join(", ")})")
+        end
+
+        lines = tool.specs.sort.map { |method, spec| "#{name}.#{spec.signature(method)}" }
+        lines.join("\n")
+      end
+
+      def capability_call(cap, name, args, block)
+        raise RaxError.new("ArgumentError", "capability methods do not take a block") if block
+
+        tool = @tools[cap.name]
+        unless tool&.specs&.key?(name)
+          suggestions = suggest(name, tool ? tool.specs.keys : [])
+          raise RaxError.new("NoMethodError", "undefined method '#{name}' for capability #{cap.name}", suggestions: suggestions)
+        end
+
+        perform_effect(Effect.new(target: cap.target, method: name, args: args))
+      end
+
+      def perform_effect(effect)
+        @effects += 1
+        Methods.over!("effects per turn", @effects, @limits.max_effects)
+        if Thread.current[CHILD_KEY]
+          return result_value(Fiber.yield([:child_effect, effect]))
+        end
+
+        admit(Rax.perform(effect))
+      rescue Rax::Denied => e
+        raise RaxError.new("Rax::Denied", e.message)
+      rescue Rax::EffectError => e
+        raise RaxError.new("Rax::EffectError", e.message)
+      rescue Rax::NotInTask
+        raise InternalError, "a capability was called outside a task of the effect handler"
+      end
+
+      def result_value(result)
+        case result.status
+        when :ok then admit(result.value)
+        when :denied then raise RaxError.new("Rax::Denied", result.error)
+        else raise RaxError.new("Rax::EffectError", result.error)
+        end
+      end
+
+      # concurrently { ...; [a.get(1), b.get(2)] }: each element of the final
+      # Array literal runs in its own child Fiber. A child that reaches an
+      # effect yields here; when every child waits or is done, the effects
+      # go to the handler as one batch from the task Fiber, and the children
+      # resume in their order. Nothing depends on timing.
+      def concurrently(node)
+        raise RaxError.new("ArgumentError", "concurrently cannot be nested") if Thread.current[CHILD_KEY]
+
+        block = node.block
+        body = block.body&.body || []
+        last = body.last
+        unless last.is_a?(Prism::ArrayNode) && block.parameters.nil? && node.arguments.nil?
+          raise RaxError.new("ArgumentError", "concurrently takes a block without parameters that ends in an Array literal")
+        end
+
+        with_block_scope(block) do
+          body[0...-1].each { |statement| evaluate(statement) }
+          admit(run_children(last.elements))
+        end
+      end
+
+      def run_children(elements)
+        children = elements.map do |element|
+          Fiber.new do
+            Thread.current[CHILD_KEY] = true
+            [:done, evaluate(element)]
+          end
+        end
+        states = children.map(&:resume)
+        loop do
+          waiting = states.each_index.select { |i| states[i][0] == :child_effect }
+          break if waiting.empty?
+
+          results = Rax.perform_batch(waiting.map { |i| states[i][1] }, waiting)
+          waiting.each_with_index { |i, j| states[i] = children[i].resume(results[j]) }
+        end
+        states.map { |state| state[1] }
+      rescue Rax::NotInTask
+        raise InternalError, "concurrently was called outside a task of the effect handler"
+      end
+
+      def with_block_scope(block_node)
+        names = block_node.locals.map(&:name)
+        saved = names.to_h { |name| [name, @locals.key?(name) ? [@locals[name]] : nil] }
+        yield
+      ensure
+        saved&.each { |name, old| old ? @locals[name] = old[0] : @locals.delete(name) }
       end
 
       # -- methods written here -------------------------------------------------
@@ -831,7 +1011,7 @@ module Rax
       def admit(value, fresh: true)
         size =
           case value
-          when nil, true, false, Float, Symbol, ErrorValue, Regexp
+          when nil, true, false, Float, Symbol, ErrorValue, Regexp, Cap
             raise InternalError, "a #{value.class} as a Regexp" if value.is_a?(Regexp) && !value.instance_of?(Regexp)
 
             8

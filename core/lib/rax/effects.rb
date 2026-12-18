@@ -67,6 +67,24 @@ module Rax
     end
   end
 
+  # Performs several effects as one batch (design 4.5) and returns their
+  # EffectResults in order; nothing is raised for a denied or failed one.
+  # positions (default 0, 1, ...) are journaled as each record's path: the
+  # place of the child that asked for the effect.
+  def self.perform_batch(effects, positions = (0...effects.length).to_a)
+    unless effects.is_a?(Array) && !effects.empty? && effects.all?(Effect)
+      raise ArgumentError, "perform_batch takes a non-empty Array of Rax::Effect"
+    end
+    unless positions.is_a?(Array) && positions.length == effects.length && positions.all?(Integer)
+      raise ArgumentError, "perform_batch takes one Integer position per effect"
+    end
+
+    task = Thread.current[Effects::TASK_KEY]
+    raise NotInTask, "Rax.perform_batch outside a task Fiber" unless task
+
+    Fiber.yield(Effects::Request.new(task, Effects::Batch.new(effects: effects.dup.freeze, positions: positions.dup.freeze)))
+  end
+
   module Effects
     TASK_KEY = :__rax_task
     Request = Data.define(:task, :effect)
@@ -74,14 +92,94 @@ module Rax
     # The effect classes of design 4.4 and the durability of their records.
     CLASSES = %i[recorded read outward].freeze
 
-    # One method of a tool: its effect class and how many arguments it
-    # takes (argument schemas are core/S6).
-    MethodSpec = Data.define(:effect_class, :arity) do
-      def initialize(effect_class:, arity:)
-        raise ArgumentError, "unknown effect class #{effect_class.inspect}" unless CLASSES.include?(effect_class)
-        raise ArgumentError, "arity must be a Range of Integers" unless arity.is_a?(Range)
+    # The effects of one concurrently step and the child position of each.
+    Batch = Data.define(:effects, :positions)
 
-        super
+    # A parameter of a tool method. type is one of TYPES; a keyword
+    # parameter arrives in a trailing Hash with Symbol keys.
+    Param = Data.define(:name, :type, :required, :keyword) do
+      def initialize(name:, type:, required: true, keyword: false)
+        raise ArgumentError, "unknown parameter type #{type.inspect}" unless TYPES.key?(type)
+
+        super(name: name.to_s.dup.freeze, type: type, required: required, keyword: keyword)
+      end
+
+      def accepts?(value)
+        TYPES.fetch(type).call(value)
+      end
+    end
+
+    TYPES = {
+      string: ->(v) { v.is_a?(String) }, integer: ->(v) { v.is_a?(Integer) }, float: ->(v) { v.is_a?(Float) },
+      number: ->(v) { v.is_a?(Integer) || v.is_a?(Float) }, boolean: ->(v) { v == true || v == false },
+      symbol: ->(v) { v.is_a?(Symbol) }, array: ->(v) { v.is_a?(Array) }, hash: ->(v) { v.is_a?(Hash) },
+      any: ->(_v) { true },
+    }.freeze
+
+    # One method of a tool (its manifest entry, design 5.4): its effect
+    # class, its parameters (or only an arity), and a line of documentation
+    # for help.
+    MethodSpec = Data.define(:effect_class, :arity, :params, :doc) do
+      def initialize(effect_class:, arity: nil, params: nil, doc: nil)
+        raise ArgumentError, "unknown effect class #{effect_class.inspect}" unless CLASSES.include?(effect_class)
+        raise ArgumentError, "give params or arity" if params.nil? == arity.nil?
+        raise ArgumentError, "arity must be a Range of Integers" unless arity.nil? || arity.is_a?(Range)
+
+        if params
+          positional = params.reject(&:keyword)
+          required = positional.count(&:required)
+          arity = required..(positional.length + (params.any?(&:keyword) ? 1 : 0))
+        end
+        super(effect_class: effect_class, arity: arity, params: params&.dup&.freeze, doc: doc&.dup&.freeze)
+      end
+
+      # nil when args match the parameters, else what is wrong (a message
+      # without the values).
+      def check(args)
+        return nil unless params
+
+        positional = params.reject(&:keyword)
+        keywords = params.select(&:keyword)
+        given = args.dup
+        options = keywords.any? && given.length > positional.count(&:required) && given.last.is_a?(Hash) ? given.pop : {}
+        return "wrong number of arguments" if given.length > positional.length
+
+        positional.each_with_index do |param, i|
+          next if i >= given.length && !param.required
+          return "missing argument #{param.name}" if i >= given.length
+          return "#{param.name} must be #{article(param.type)}" unless param.accepts?(given[i])
+        end
+        unknown = options.keys.reject { |key| key.is_a?(Symbol) && keywords.any? { |k| k.name == key.name } }
+        return "unknown keyword #{unknown.first.inspect[0, 40]}" unless unknown.empty?
+
+        keywords.each do |param|
+          key = param.name.to_sym
+          return "missing keyword #{param.name}:" if param.required && !options.key?(key)
+          return "#{param.name}: must be #{article(param.type)}" if options.key?(key) && !param.accepts?(options[key])
+        end
+        nil
+      end
+
+      # The signature help shows: "write(text: String) -> outward".
+      def signature(name)
+        parts =
+          if params
+            params.map do |param|
+              type = param.type.to_s.capitalize
+              text = param.keyword ? "#{param.name}: #{type}" : "#{param.name} (#{type})"
+              param.required ? text : "#{text}?"
+            end
+          else
+            ["#{arity.min}..#{arity.max} arguments"]
+          end
+        line = "#{name}(#{parts.join(", ")}) -> #{effect_class}"
+        doc ? "#{line}  # #{doc}" : line
+      end
+
+      private
+
+      def article(type)
+        type == :any ? "a value" : "#{%i[integer array].include?(type) ? "an" : "a"} #{type.to_s.capitalize}"
       end
     end
 

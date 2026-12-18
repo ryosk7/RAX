@@ -67,6 +67,19 @@ module Rax
     class BreakSignal < ControlFlow; end
     class NextSignal < ControlFlow; end
     class ReturnSignal < ControlFlow; end
+    # finish!(answer): the task is done (design 6.2).
+    class FinishSignal < ControlFlow; end
+
+    # A granted capability as a RAX value (design 5.2, 5.4): its name and
+    # the effect target it performs on. It holds no adapter or credential;
+    # printing it shows only its name.
+    Cap = Data.define(:name, :target) do
+      def inspect
+        "#<Cap #{name}>"
+      end
+
+      alias_method :to_s, :inspect
+    end
 
     # An error as a RAX value, bound by `rescue => e` (design 5.2).
     ErrorValue = Data.define(:class_name, :message) do

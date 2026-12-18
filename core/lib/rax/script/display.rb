@@ -27,6 +27,7 @@ module Rax
         when Range then "#{value.begin}#{value.exclude_end? ? "..." : ".."}#{value.end}"
         when ErrorValue then value.message.dup
         when Regexp then value.to_s
+        when Cap then value.inspect
         else inspect(value, max_bytes: max_bytes, max_depth: max_depth)
         end
       end
@@ -75,7 +76,7 @@ module Rax
           write(value.end) unless value.end.nil? && !value.begin.nil?
         when Array then container(value, "[", "]", "[...]") { |e| write(e) }
         when Hash then container(value.to_a, "{", "}", "{...}", identity: value) { |pair| write_pair(*pair) }
-        when ErrorValue, Regexp then emit(value.inspect)
+        when ErrorValue, Regexp, Cap then emit(value.inspect)
         else raise InternalError, "inspect of a #{value.class}"
         end
       end

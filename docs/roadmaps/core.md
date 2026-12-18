@@ -1,6 +1,6 @@
 ---
 name: core
-goal: RAX v1, an LLM agent harness that runs inside Ruby: a Ruby program owns the loop and calls the LLM as an effect; the LLM writes Ruby that RAX parses with Prism and interprets as an allowlisted subset, never eval'd; every effect goes through one Fiber-based handler that authorizes, journals and replays it. Built to docs/design/rax-design.md (D-0007, D-0008, D-0009).
+goal: "RAX v1, an LLM agent harness that runs inside Ruby: a Ruby program owns the loop and calls the LLM as an effect; the LLM writes Ruby that RAX parses with Prism and interprets as an allowlisted subset, never eval'd; every effect goes through one Fiber-based handler that authorizes, journals and replays it. Built to docs/design/rax-design.md (D-0007, D-0008, D-0009)."
 ---
 ## Steps
 
@@ -25,7 +25,7 @@ status: done
 purpose: The core method tables as bind_call entries with output-size bounds, the iterators, linear-time regexp literals, format, the size, depth and allocated-bytes budgets, and the escape corpus over methods. Acceptance criteria: design, Plan, S5.
 
 ### S6: Capabilities, output and concurrency
-status: todo
+status: done
 purpose: Tool manifests, capability values and calls as effects, caps and help, puts and finish!, concurrently with a deterministic batch order. Acceptance criteria: design, Plan, S6.
 
 ### S7: Session state
