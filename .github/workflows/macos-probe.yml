@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-14]
+        os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -30,16 +30,29 @@ jobs:
           uname -m
           ruby -v
           ruby -e 'puts RbConfig.ruby'
+      - name: Print the generated profile
+        run: RAX_PROBE_PRINT_PROFILE=1 RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee profile.txt
       - name: Probe (sandboxed, run 1)
         run: RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee run1.txt
       - name: Probe (sandboxed, run 2)
         run: RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee run2.txt
       - name: Probe (self-test without the sandbox)
         run: RAX_PROBE_NO_SANDBOX=1 RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee selftest.txt
+      - name: Sandbox denials logged during the runs
+        if: always()
+        run: |
+          log show --last 10m --style compact --predicate 'sender == "Sandbox" OR eventMessage CONTAINS "Sandbox:"' 2>/dev/null \
+            | grep -i "deny" | sed -E 's/[0-9]{4}-[0-9-]+ [0-9:.]+ //' | sort | uniq -c | sort -rn | head -200 | tee denials.txt
+      - name: Guest crash reports
+        if: always()
+        run: |
+          ls -t ~/Library/Logs/DiagnosticReports 2>/dev/null | head -5
+          f=$(ls -t ~/Library/Logs/DiagnosticReports/ruby* 2>/dev/null | head -1)
+          [ -n "$f" ] && head -80 "$f" | tee crash.txt || echo "no ruby crash report"
       - name: Summary
         if: always()
         run: |
-          for f in run1.txt run2.txt selftest.txt; do
+          for f in run1.txt run2.txt selftest.txt denials.txt crash.txt; do
             echo "### $f" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             cat "$f" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "(missing)" >> "$GITHUB_STEP_SUMMARY"
