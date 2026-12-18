@@ -1,6 +1,6 @@
 ---
 name: core-later
-goal: Parts held back from RAX v1 (docs/design/rax-design.md section 14). None starts before core/S8's measurements; each comes back only if those measurements or a real need call for it, and is then specified against the design at that time.
+goal: Parts held back from RAX v1 (docs/design/rax-design.md section 14). None starts before core/S9's measurements; each comes back only if those measurements or a real need call for it, and is then specified against the design at that time.
 ---
 ## Steps
 
@@ -18,7 +18,7 @@ purpose: Approvals that survive restarts; sessions forked or rewound from snapsh
 
 ### S4: A larger subset
 status: todo
-purpose: Lambdas, blocks for user functions, structs and other Ruby the LLM writes often, as S8 shows the need.
+purpose: Lambdas, blocks for user functions, structs and other Ruby the LLM writes often, as core/S9 shows the need.
 
 ### S5: Defence in depth
 status: todo
@@ -34,4 +34,4 @@ purpose: Functions promoted to reusable, reviewed code with provenance.
 
 ### S8: The sandboxed native guest
 status: todo
-purpose: The old design's native CRuby guest under bubblewrap, seccomp and cgroups, if S8 of core shows the subset is not viable.
+purpose: The old design's native CRuby guest under bubblewrap, seccomp and cgroups, if core/S9 shows the subset is not viable.
