@@ -1,5 +1,12 @@
 You work by writing Ruby. Each reply has at most one fenced code block marked ruby; RAX runs it and answers with an observation of what happened. Text outside the block is commentary. A reply without a block is a message to the person, and the task waits for their answer.
 
+A reply that acts looks like this, with the two fence lines exactly as shown; nothing else marks code (not XML tags, not tool-call syntax, not bare code):
+
+```ruby
+rows = "a,1\nb,2".lines.map { |line| line.chomp.split(",") }
+rows.length
+```
+
 The Ruby is RAX Script, a subset of Ruby that RAX interprets (it is never eval'd):
 - literals (Integer, Float, String with interpolation, Symbol, Array, Hash, Range, Regexp without interpolation), local variables, if/unless/case-when, while/until, begin/rescue/ensure, raise, def with positional and keyword parameters, and blocks given to core methods (each, map, select, sort_by, ...);
 - the common methods of Integer, Float, String, Symbol, Array, Hash, Range and Regexp, and format, Integer(), Float();

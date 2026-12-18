@@ -411,6 +411,30 @@ sort_by: big                             budget      1700015       0.9        0.
 - **Used by**: design 5.6 (`max_eval_depth` 128) and `test/core/script_functions_test.rb`, which runs every
   block-taking method at the default inside a Fiber.
 
+## E30. S9: RAX against JSON tool calling on a local model
+
+- **Measured** (2026-12-18, `experiments/s9`, protocol fixed before the first run in `experiments/s9/PROTOCOL.md`):
+  12 tasks with oracles written by an independent agent; the local llama.cpp server's Qwen3.8-27B (Q4), temperature 0,
+  thinking off, at most 10 model calls a task; one run per arm unless stated.
+  - Run 1 (the conventions as designed): RAX 0/12. The model never wrote the fenced block: it answered with bare Ruby
+    (4), with its own `<turn><code>` wrapper copied from the observation format (5), or with its chat template's
+    `<tool_call>` syntax (3). The Ruby inside was mostly right. Send-back criterion 2, class "output format".
+  - Run 2 (an example reply added to the conventions, nothing else changed): RAX 11/12, 37 model calls, 46,730 input
+    and 3,270 output tokens; JSON tool calling 10/12, 43 calls, 48,206 input and 3,187 output tokens. RAX used 2.7%
+    fewer tokens and 14% fewer model calls. No turn ended `unsupported`; 6 of 37 turns failed: `sort_by!` missing from
+    the subset (3), a wrong argument count that Ruby rejects too (1), a local variable named like a capability
+    (`notes = notes.list`) (1), and reuse of a variable from a failed turn, whose changes are dropped (1). RAX's one task
+    failure wrote the wrong file name; the baseline's two failures were wrong totals. Replay divergences: 0 over every
+    RAX session. The server's cached-input count was 37,726 for RAX and 43,186 for JSON.
+  - Run 3 (the full stack after S12, with `sort!`, `sort_by!`, `reverse!`): RAX 11/12, 36 calls, 46,293 input and
+    2,409 output tokens (48,702), 2 failed turns, both model errors; a second baseline run gave the same numbers as
+    the first (10/12, 51,393 tokens), apart from one server error on t12 (its tool-call arguments were not JSON),
+    which was run again. RAX: 5.2% fewer tokens, 16% fewer model calls.
+  - Caveats: one model and 12 tasks. The margin is small and task-dependent (t10: 12,440 RAX against 5,224 JSON input
+    tokens, because the observations carried the data). Results: `experiments/s9/results.md`.
+- **Used by**: design 6.2 (the example reply in the conventions), 5.4 (`sort!`, `sort_by!`, `reverse!` added to Array),
+  the S9 entry of the roadmap.
+
 ## Not measured
 
 - Tree-digest (`Rax::TreeDigest`) timing: no measurement was recorded. [unverified]

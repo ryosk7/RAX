@@ -368,6 +368,10 @@ module Rax
         "select!" => entry(Array, :select!, 0..0, block: :required),
         "reject!" => entry(Array, :reject!, 0..0, block: :required),
         "map!" => entry(Array, :map!, 0..0, block: :required),
+        # Added after S9 (E30): the model reached for the in-place sorts.
+        "sort!" => entry(Array, :sort!, 0..0, block: :optional, deep: true, cost: :nlogn),
+        "sort_by!" => entry(Array, :sort_by!, 0..0, block: :required, weigh_block: true, cost: :nlogn),
+        "reverse!" => entry(Array, :reverse!, 0..0),
         "clear" => entry(Array, :clear, 0..0, cost: :const),
         "first" => entry(Array, :first, 0..1, bound: COUNT_ARG, existing: true, cost: :const),
         "last" => entry(Array, :last, 0..1, bound: COUNT_ARG, existing: true, cost: :const),

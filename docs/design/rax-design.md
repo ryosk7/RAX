@@ -462,7 +462,9 @@ The model answers in text. A fenced block marked `ruby` (a line that is exactly 
 that is exactly ```` ``` ````) is the snippet; text outside it is commentary kept in the conversation. No fenced
 block: a message to the person, and the loop waits for their reply. More than one block: only the first runs, and
 the observation says so. `finish!(answer)` in a committed turn ends the task. This format does not depend on a server's tool-call
-syntax, which differs between local servers [inference]; S9 measures it against native tool calling on the same model.
+syntax, which differs between local servers [inference]. The conventions show one example reply with the fence lines
+and say that nothing else marks code: without it a local model wrote bare Ruby, its own XML wrapper or its chat
+template's tool-call syntax, and RAX solved none of S9's tasks; with it, 11 of 12 [measured: E30].
 
 ### 6.3 Context layout
 

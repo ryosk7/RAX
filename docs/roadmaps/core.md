@@ -37,7 +37,7 @@ status: done
 purpose: The model interface, scripted and replay models, Rax::Loop, the context layout, and the OpenAI-compatible adapter for a local server. Acceptance criteria: design, Plan, S8.
 
 ### S9: Walking skeleton with a local model
-status: todo
+status: done
 purpose: Measure the central claim (G6) with a local model: tasks and oracles fixed before any run, a JSON tool-calling baseline on the same model and tools, tokens, turns, success and subset violations. Its results decide the subset's growth and the output format, or the fallback of design section 12. Acceptance criteria: design, Plan, S9.
 
 ### S10: Journal durability and recovery
@@ -49,5 +49,5 @@ status: done
 purpose: deny > ask > allow rules with defaults, the terminal approval prompt with the sanitizer. Acceptance criteria: design, Plan, S11.
 
 ### S12: Budgets and the re-run
-status: todo
+status: done
 purpose: Session budgets for tokens, turns and time; S9's tasks re-run on the full stack. Acceptance criteria: design, Plan, S12.

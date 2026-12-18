@@ -73,7 +73,16 @@ module S9
     MAX_MODEL_CALLS.times do
       body = OPTIONS.merge("model" => MODEL, "messages" => messages, "tools" => world.json_tools,
                            "max_tokens" => MAX_OUTPUT_TOKENS)
-      reply = post(body)
+      begin
+        reply = post(body)
+      rescue ServerError => e
+        # The server could not turn the model's output into a reply (for
+        # example tool-call arguments that are not JSON): a failure of the arm.
+        totals[:model_calls] += 1
+        answer = e.message
+        stop = "model_error"
+        break
+      end
       totals[:model_calls] += 1
       usage = reply.fetch("usage", {})
       totals[:input] += usage["prompt_tokens"].to_i
@@ -116,12 +125,14 @@ module S9
     [world, answer, totals.merge(statuses: [], unsupported: 0, stop: stop, divergences: 0, sid: nil)]
   end
 
+  class ServerError < StandardError; end
+
   def self.post(body)
     uri = URI("#{BASE_URL}/chat/completions")
     response = Net::HTTP.start(uri.host, uri.port, read_timeout: 3600) do |http|
       http.post(uri.path, JSON.generate(body), "content-type" => "application/json")
     end
-    raise "the server answered #{response.code}: #{response.body[0, 300]}" unless response.code == "200"
+    raise ServerError, "the server answered #{response.code}: #{response.body[0, 300]}" unless response.code == "200"
 
     JSON.parse(response.body)
   end
