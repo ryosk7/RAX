@@ -227,6 +227,7 @@ A RAX value is one of:
 | Range | `Range` of Integer | |
 | Capability | `Rax::Script::Cap` (frozen, holds a handle) | method calls perform effects |
 | Function | `Rax::Script::Func` (name, params, body source) | defined by `def` |
+| Error | `Rax::Script::ErrorValue` (class name, message), frozen | bound by `rescue => e`; `message`, `inspect`, `to_s` |
 
 Rules that keep live and restored state identical (5.7) and keep Ruby callbacks out:
 
@@ -234,8 +235,13 @@ Rules that keep live and restored state identical (5.7) and keep Ruby callbacks 
   `Unsupported` (a mutated key changes lookups live but not after a snapshot round trip).
 - **No frozen values in the environment**: every native result is converted to a fresh RAX value; a frozen String
   (`nil.to_s` returns one) becomes an unfrozen copy. Frozen-ness is therefore never state.
-- **Depth**: an Array or Hash may not hold values nested deeper than `max_value_depth`; the check runs when a value is
-  inserted and on every native result, so no recursive operation (inspect, `==`, encoding) meets an unbounded depth.
+- **Depth**: nesting is not counted per insertion (an exact count would need every container's parents, and an
+  approximate one costs a walk of the value on every insertion). Instead no recursive operation meets an unbounded
+  depth: RAX's own recursive code (inspect, `to_s`, the value encoding) stops at a fixed depth with
+  `BudgetExceeded`, and a core method that overflows the stack on a deep value (`==`, `hash`, `<=>`) raises
+  `SystemStackError`, which the interpreter turns into `BudgetExceeded`. Measured on 4.0.10: on a 200,000-deep
+  Array inside a Fiber, `==`, `inspect`, `hash`, `eql?` and `<=>` raised `SystemStackError` and the process went
+  on [inference from a local check in S4, kept as a test].
 - **Capabilities and functions are opaque**: `Cap` holds an integer handle into the handle table and the capability's
   name, never an object; `Func` holds its name, parameters and source. Both define `to_s`/`inspect` (`#<Cap notes>`,
   `#<Func helper/2>`), `==`, `eql?` and `hash` by id, and no `<=>`; no address or adapter object can be printed.
@@ -291,7 +297,16 @@ Errors are rendered in Ruby's wording, so the LLM's training on Ruby applies:
   methods.
 - `Rax::Script::Unsupported`: what was used, and what to use instead.
 - Every error names the snippet line and the source excerpt, from Prism locations (no `error_highlight` needed: it
-  shows nothing for eval'd code [measured: E25]).
+  shows nothing for eval'd code [measured: E25]), in the form Ruby uses for an uncaught error:
+
+  ```
+  snippet:2: undefined local variable or method 'lst' for main (NameError)
+    2 | lst.size
+  Did you mean?  list
+  ```
+- A snippet can rescue the RAX errors (`StandardError` and below, with Ruby's hierarchy, plus `Rax::Denied` and
+  `Rax::EffectError`); it can never rescue `SyntaxError`, `Unsupported`, `BudgetExceeded` or an internal error, and
+  `ensure` does not run for them. A snippet outside the subset is rejected whole before anything runs.
 
 Golden tests fix the exact texts (S4).
 
@@ -299,7 +314,7 @@ Golden tests fix the exact texts (S4).
 
 - **Steps**: every node evaluation and every block iteration costs 1; native methods cost by input size. The step
   budget is deterministic, so a replayed turn ends at the same point.
-- **Sizes**: integer bits, string bytes, collection lengths and value depth per value; **allocated bytes** per turn,
+- **Sizes**: integer bits, string bytes and collection lengths per value; **allocated bytes** per turn,
   charged with the logical size (string bytes, 8 per element or key) of every literal and native result, so holding
   many cap-sized copies stops early; total environment bytes after the turn. All are logical sizes, never
   `ObjectSpace` measurements, so they are deterministic.
@@ -551,9 +566,13 @@ interprets; it can do only what the interpreter's tables allow.
   CanonicalJSON (S1).
 - **Escape corpus**: snippets that try to reach Ruby outside the tables; each must end in `Unsupported`,
   `NoMethodError` or a budget error, never in a real call. **The spy**: in tests only, a `TracePoint` on `:call` and
-  `:c_call` enabled while the interpreter evaluates a corpus snippet records every Ruby method entered; each must be
-  an interpreter method, an entry of the method tables (5.4), or a method those entries are documented to call. (A
-  TracePoint is fine here: the snippet is not Ruby code and cannot reach it.)
+  `:c_call` enabled while the interpreter runs a corpus snippet records every Ruby method entered; none may belong to
+  `IO`, `File`, `Dir`, `Process`, `ObjectSpace`, `Binding`, `Method`, `Signal`, `GC`, `RubyVM`, `Marshal` or
+  `Ractor`, nor be one of the evaluating, reflective, process or loading methods (`eval`, `instance_eval`, `send`,
+  `public_send`, `method`, `define_method`, `const_get`, `instance_variable_get`, `system`, `spawn`, `exec`, `open`,
+  `require`, `exit`, ...). A second test checks that every method-table entry comes from its value class (or
+  `Numeric`, `Comparable`, `Enumerable`) and is none of those. (A TracePoint is fine here: the snippet is not Ruby
+  code and cannot reach it.)
 - **Crash tests**: fault injection at the journal's write layer around every durable record; recovery must repeat no
   effect.
 - **Model contract tests**: the OpenAI-compatible adapter against streams recorded from a local server on this

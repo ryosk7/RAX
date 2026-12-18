@@ -17,7 +17,7 @@ status: done
 purpose: Rax::Effect, Rax.perform over Fiber, the handler pipeline (validate, canonicalize, replay check, policy hook, journal, adapter), effect classes, replay mode, clock and random effects. Acceptance criteria: design, Plan, S3.
 
 ### S4: RAX Script core
-status: todo
+status: done
 purpose: The Prism-based interpreter over nodes: guarded parsing, the allowlisted node table, RAX values and their rules, control flow, the step budget, Ruby-worded errors with golden tests, the first escape corpus. Acceptance criteria: design, Plan, S4.
 
 ### S5: Core methods, iterators and budgets

@@ -1,0 +1,476 @@
+# frozen_string_literal: true
+
+require "did_you_mean"
+
+module Rax
+  module Script
+    # The tree-walking interpreter (design 5.1-5.6). It evaluates a checked
+    # Prism tree over RAX values. Every node evaluation costs one step; the
+    # step budget is deterministic. Core methods are reached only through
+    # Methods::TABLES; nothing from the snippet reaches eval or reflective
+    # dispatch.
+    class Interpreter
+      attr_reader :steps
+
+      def initialize(source:, locals:, limits:)
+        @source = source
+        @locals = locals
+        @limits = limits
+        @steps = 0
+      end
+
+      # Evaluates the program and returns the value of its last statement
+      # (or of a top-level return).
+      def run(program)
+        evaluate(program)
+      rescue ReturnSignal => e
+        e.value
+      rescue BreakSignal, NextSignal
+        raise InternalError, "break or next escaped its loop"
+      end
+
+      private
+
+      def evaluate(node)
+        @steps += 1
+        if @steps > @limits.max_steps
+          raise BudgetExceeded.new("step budget of #{@limits.max_steps} exceeded", line: node.location.start_line)
+        end
+
+        dispatch(node)
+      rescue RaxError, Fatal => e
+        raise e.with_line(node.location.start_line)
+      end
+
+      def evaluate_opt(node)
+        node ? evaluate(node) : nil
+      end
+
+      def dispatch(node)
+        case node
+        when Prism::ProgramNode then evaluate(node.statements)
+        when Prism::StatementsNode then statements(node)
+        when Prism::ParenthesesNode then evaluate_opt(node.body)
+        when Prism::IntegerNode then admit(node.value)
+        when Prism::FloatNode then node.value
+        when Prism::StringNode then string_literal(node)
+        when Prism::InterpolatedStringNode then interpolated(node)
+        when Prism::SymbolNode then symbol_literal(node)
+        when Prism::ArrayNode then array_literal(node)
+        when Prism::HashNode, Prism::KeywordHashNode then hash_literal(node)
+        when Prism::ImplicitNode then evaluate(node.value)
+        when Prism::RangeNode then range_literal(node)
+        when Prism::NilNode then nil
+        when Prism::TrueNode then true
+        when Prism::FalseNode then false
+        when Prism::LocalVariableReadNode then @locals[node.name.name]
+        when Prism::LocalVariableWriteNode then @locals[node.name.name] = evaluate(node.value)
+        when Prism::LocalVariableOperatorWriteNode then operator_write(node)
+        when Prism::LocalVariableOrWriteNode then or_write(node)
+        when Prism::LocalVariableAndWriteNode then and_write(node)
+        when Prism::MultiWriteNode then multi_write(node)
+        when Prism::IfNode then conditional(node.predicate, node.statements, node.subsequent, true)
+        when Prism::UnlessNode then conditional(node.predicate, node.statements, node.else_clause, false)
+        when Prism::ElseNode then evaluate_opt(node.statements)
+        when Prism::CaseNode then case_when(node)
+        when Prism::WhileNode then loop_while(node, true)
+        when Prism::UntilNode then loop_while(node, false)
+        when Prism::AndNode then (left = evaluate(node.left)) ? evaluate(node.right) : left
+        when Prism::OrNode then (left = evaluate(node.left)) ? left : evaluate(node.right)
+        when Prism::ReturnNode then raise ReturnSignal, jump_value(node.arguments)
+        when Prism::BreakNode then raise BreakSignal, jump_value(node.arguments)
+        when Prism::NextNode then raise NextSignal, jump_value(node.arguments)
+        when Prism::BeginNode then begin_block(node)
+        when Prism::RescueModifierNode then rescue_modifier(node)
+        when Prism::CallNode then call(node)
+        when Prism::IndexOperatorWriteNode then index_operator_write(node)
+        when Prism::IndexOrWriteNode then index_logical_write(node, :or)
+        when Prism::IndexAndWriteNode then index_logical_write(node, :and)
+        else raise InternalError, "no evaluation for #{node.type}"
+        end
+      end
+
+      def statements(node)
+        value = nil
+        node.body.each { |statement| value = evaluate(statement) }
+        value
+      end
+
+      # -- literals ---------------------------------------------------------
+
+      def string_literal(node)
+        text = node.unescaped.dup.force_encoding(Encoding::UTF_8)
+        raise RaxError.new("EncodingError", "invalid byte sequence in UTF-8 in a String literal") unless text.valid_encoding?
+
+        admit(text)
+      end
+
+      def interpolated(node)
+        out = +""
+        node.parts.each do |part|
+          piece =
+            case part
+            when Prism::StringNode then string_literal(part)
+            when Prism::EmbeddedStatementsNode then Display.to_s(evaluate_opt(part.statements), max_bytes: @limits.max_string_bytes)
+            else raise InternalError, "interpolation part #{part.type}"
+            end
+          Methods.over!("a String of bytes", out.bytesize + piece.bytesize, @limits.max_string_bytes)
+          out << piece
+        end
+        admit(out)
+      end
+
+      def symbol_literal(node)
+        text = node.unescaped.dup.force_encoding(Encoding::UTF_8)
+        raise RaxError.new("EncodingError", "invalid byte sequence in UTF-8 in a Symbol literal") unless text.valid_encoding?
+
+        text.to_sym
+      end
+
+      def array_literal(node)
+        array = node.elements.map { |element| evaluate(element) }
+        admit(array)
+      end
+
+      def hash_literal(node)
+        hash = {}
+        node.elements.each do |assoc|
+          key = evaluate(assoc.key)
+          value = evaluate(assoc.value)
+          check_hash_key!(key)
+          hash[key] = value
+        end
+        admit(hash)
+      end
+
+      def range_literal(node)
+        first = evaluate_opt(node.left)
+        last = evaluate_opt(node.right)
+        unless [first, last].all? { |bound| bound.nil? || bound.is_a?(Integer) }
+          raise RaxError.new("ArgumentError", "bad value for range (RAX Script ranges are of Integers)")
+        end
+
+        Range.new(first, last, node.exclude_end?)
+      end
+
+      # -- variables ----------------------------------------------------------
+
+      def operator_write(node)
+        name = node.name.name
+        @locals[name] = invoke(@locals[name], node.binary_operator.name, [evaluate(node.value)], node)
+      end
+
+      def or_write(node)
+        name = node.name.name
+        @locals[name] || (@locals[name] = evaluate(node.value))
+      end
+
+      def and_write(node)
+        name = node.name.name
+        @locals[name] && (@locals[name] = evaluate(node.value))
+      end
+
+      def multi_write(node)
+        raise InternalError, "multiple assignment with a splat" if node.rest || !node.rights.empty?
+
+        value = evaluate(node.value)
+        items = value.is_a?(Array) ? value : [value]
+        node.lefts.each_with_index do |target, i|
+          raise InternalError, "multiple assignment target #{target.type}" unless target.is_a?(Prism::LocalVariableTargetNode)
+
+          @locals[target.name.name] = items[i]
+        end
+        value
+      end
+
+      # -- control flow -------------------------------------------------------
+
+      def conditional(predicate, statements, otherwise, when_truthy)
+        if (evaluate(predicate) ? true : false) == when_truthy
+          evaluate_opt(statements)
+        else
+          evaluate_opt(otherwise)
+        end
+      end
+
+      def case_when(node)
+        subject_given = !node.predicate.nil?
+        subject = evaluate_opt(node.predicate)
+        node.conditions.each do |clause|
+          clause.conditions.each do |condition|
+            pattern = evaluate(condition)
+            matched = subject_given ? case_equal?(pattern, subject) : pattern
+            return evaluate_opt(clause.statements) if matched
+          end
+        end
+        evaluate_opt(node.else_clause)
+      end
+
+      def case_equal?(pattern, subject)
+        if pattern.is_a?(Range)
+          subject.is_a?(Numeric) && pattern.cover?(subject)
+        else
+          native_equal?(pattern, subject)
+        end
+      end
+
+      def loop_while(node, while_truthy)
+        first = node.begin_modifier?
+        while first || (evaluate(node.predicate) ? true : false) == while_truthy
+          first = false
+          begin
+            evaluate_opt(node.statements)
+          rescue NextSignal
+            next
+          end
+        end
+        nil
+      rescue BreakSignal => e
+        e.value
+      end
+
+      def jump_value(arguments)
+        return nil unless arguments
+
+        values = arguments.arguments.map { |argument| evaluate(argument) }
+        values.length == 1 ? values[0] : admit(values)
+      end
+
+      def begin_block(node)
+        result =
+          begin
+            value =
+              begin
+                evaluate_opt(node.statements)
+              rescue RaxError => e
+                clause = node.rescue_clause && matching_clause(node.rescue_clause, e)
+                raise unless clause
+
+                rescued = true
+                bind_error(clause.reference, e)
+                evaluate_opt(clause.statements)
+              end
+            node.else_clause && !rescued ? evaluate(node.else_clause) : value
+          rescue RaxError, ControlFlow
+            evaluate_opt(node.ensure_clause&.statements)
+            raise
+          end
+        evaluate_opt(node.ensure_clause&.statements)
+        result
+      end
+
+      def matching_clause(clause, error)
+        while clause
+          patterns = clause.exceptions.empty? ? ["StandardError"] : clause.exceptions.map { |e| Parser.constant_name(e) }
+          return clause if patterns.any? { |pattern| Script.error_class_match?(error.rax_class, pattern) }
+
+          clause = clause.subsequent
+        end
+        nil
+      end
+
+      def bind_error(reference, error)
+        return unless reference
+        raise InternalError, "rescue target #{reference.type}" unless reference.is_a?(Prism::LocalVariableTargetNode)
+
+        @locals[reference.name.name] = ErrorValue.new(class_name: error.rax_class, message: error.message.dup.freeze)
+      end
+
+      def rescue_modifier(node)
+        evaluate(node.expression)
+      rescue RaxError => e
+        raise unless Script.error_class_match?(e.rax_class, "StandardError")
+
+        evaluate(node.rescue_expression)
+      end
+
+      # -- calls --------------------------------------------------------------
+
+      def call(node)
+        raise Unsupported, "a block is not supported here" if node.block
+
+        if node.receiver.nil?
+          return raise_call(node) if node.name == :raise
+
+          return function_call(node)
+        end
+
+        receiver = evaluate(node.receiver)
+        return nil if node.safe_navigation? && receiver.nil?
+
+        invoke(receiver, node.name.name, arguments(node.arguments), node)
+      end
+
+      def arguments(node)
+        return [] unless node
+
+        node.arguments.map { |argument| evaluate(argument) }
+      end
+
+      KERNEL_FUNCTIONS = %w[raise].freeze
+
+      # An error class named in raise; never a RAX value.
+      ClassRef = Data.define(:name)
+
+      def function_call(node)
+        name = node.name.name
+        candidates = @locals.keys + KERNEL_FUNCTIONS
+        suggestions = DidYouMean::SpellChecker.new(dictionary: candidates).correct(name).map(&:to_s)
+        if node.variable_call?
+          raise RaxError.new("NameError", "undefined local variable or method '#{name}' for main", suggestions: suggestions)
+        end
+
+        raise RaxError.new("NoMethodError", "undefined method '#{name}' for main", suggestions: suggestions)
+      end
+
+      def raise_call(node)
+        args = arguments_for_raise(node.arguments)
+        case args
+        in [] then raise RaxError.new("RuntimeError", "unhandled exception")
+        in [String => message] then raise RaxError.new("RuntimeError", message)
+        in [ErrorValue => error] then raise RaxError.new(error.class_name, error.message)
+        in [ClassRef => ref] then raise RaxError.new(ref.name, ref.name)
+        in [ClassRef => ref, String => message] then raise RaxError.new(ref.name, message)
+        else raise RaxError.new("TypeError", "exception class/object expected")
+        end
+      end
+
+      def arguments_for_raise(node)
+        return [] unless node
+
+        node.arguments.map do |argument|
+          case argument
+          when Prism::ConstantReadNode, Prism::ConstantPathNode then ClassRef.new(Parser.constant_name(argument))
+          else evaluate(argument)
+          end
+        end
+      end
+
+      def invoke(receiver, name, args, node)
+        case name
+        when "==" then return native_equal?(receiver, args.fetch(0)) if args.length == 1
+        when "!=" then return !native_equal?(receiver, args.fetch(0)) if args.length == 1
+        when "!" then return !receiver if args.empty?
+        when "nil?" then return receiver.nil? if args.empty?
+        when "inspect" then return admit(Display.inspect(receiver, max_bytes: @limits.max_string_bytes)) if args.empty?
+        when "to_s" then return admit(Display.to_s(receiver, max_bytes: @limits.max_string_bytes)) if args.empty?
+        when "message" then return receiver.message.dup if receiver.is_a?(ErrorValue) && args.empty?
+        end
+        generic_arity!(name, args) if Methods::GENERIC.include?(name)
+
+        entry = Methods.table_for(receiver)[name]
+        unless entry
+          suggestions = DidYouMean::SpellChecker.new(dictionary: Methods.names_for(receiver)).correct(name).map(&:to_s)
+          raise RaxError.new("NoMethodError", "undefined method '#{name}' for #{describe(receiver)}", suggestions: suggestions)
+        end
+        unless entry.arity.cover?(args.length)
+          raise RaxError.new("ArgumentError", "wrong number of arguments (given #{args.length}, expected #{arity_text(entry.arity)})")
+        end
+
+        entry.bound&.call(receiver, args, @limits)
+        result = native { entry.unbound.bind_call(receiver, *args) }
+        result = entry.post.call(result) if entry.post
+        admit(result)
+      end
+
+      def generic_arity!(name, args)
+        expected = %w[== !=].include?(name) ? 1 : 0
+        raise RaxError.new("ArgumentError", "wrong number of arguments (given #{args.length}, expected #{expected})")
+      end
+
+      def describe(value)
+        case value
+        when nil then "nil"
+        when true then "true"
+        when false then "false"
+        when ErrorValue then "an instance of #{value.class_name}"
+        else "an instance of #{value.class.name}"
+        end
+      end
+
+      def arity_text(range)
+        range.min == range.max ? range.min.to_s : "#{range.min}..#{range.max}"
+      end
+
+      def native_equal?(a, b)
+        native { a == b }
+      end
+
+      # Runs a core method. Its Ruby errors become RAX errors; a stack
+      # overflow on a deeply nested value ends the turn (design 5.6).
+      def native
+        yield
+      rescue SystemStackError
+        raise BudgetExceeded, "a value is nested too deeply for this operation"
+      rescue StandardError => e
+        raise Script.rax_error_for(e)
+      end
+
+      def index_operator_write(node)
+        receiver = evaluate(node.receiver)
+        index = arguments(node.arguments)
+        current = invoke(receiver, "[]", index, node)
+        updated = invoke(current, node.binary_operator.name, [evaluate(node.value)], node)
+        invoke(receiver, "[]=", index + [updated], node)
+        updated
+      end
+
+      def index_logical_write(node, kind)
+        receiver = evaluate(node.receiver)
+        index = arguments(node.arguments)
+        current = invoke(receiver, "[]", index, node)
+        return current if kind == :or ? current : !current
+
+        updated = evaluate(node.value)
+        invoke(receiver, "[]=", index + [updated], node)
+        updated
+      end
+
+      # -- values -------------------------------------------------------------
+
+      def check_hash_key!(key)
+        return if Script.hash_key?(key)
+
+        raise RaxError.new("TypeError", "a Hash key must be nil, true, false, an Integer, a Float, a String or a Symbol")
+      end
+
+      # Checks a value entering the environment against the value rules of
+      # design 5.2 and returns it; a frozen String becomes an unfrozen copy.
+      def admit(value)
+        case value
+        when nil, true, false, Float, Symbol, ErrorValue
+          value
+        when Integer
+          Methods.over!("an Integer of bits", value.bit_length, @limits.max_int_bits)
+          value
+        when String
+          raise InternalError, "a #{value.class} as a String" unless value.instance_of?(String)
+          unless value.encoding == Encoding::UTF_8 && value.valid_encoding?
+            raise RaxError.new("EncodingError", "a String must be valid UTF-8")
+          end
+
+          Methods.over!("a String of bytes", value.bytesize, @limits.max_string_bytes)
+          value.frozen? ? value.dup : value
+        when Array
+          raise InternalError, "a #{value.class} as an Array" unless value.instance_of?(Array)
+
+          Methods.over!("an Array of length", value.length, @limits.max_collection_length)
+          value
+        when Hash
+          raise InternalError, "a #{value.class} as a Hash" unless value.instance_of?(Hash)
+          raise InternalError, "a Hash with a default" unless value.default.nil? && value.default_proc.nil?
+
+          Methods.over!("a Hash of size", value.length, @limits.max_collection_length)
+          value.each_key { |key| check_hash_key!(key) }
+          value
+        when Range
+          raise InternalError, "a non-Integer Range" unless [value.begin, value.end].all? { |b| b.nil? || b.is_a?(Integer) }
+
+          value
+        else
+          raise InternalError, "a core method returned a #{value.class}"
+        end
+      end
+    end
+  end
+end
