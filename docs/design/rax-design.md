@@ -433,16 +433,24 @@ module Rax
   ModelResponse = Data.define(:text, :finish_reason, :usage, :raw_ref)
   #   usage: {"input", "cached_input", "output"} (integers, 0 when the server gives none)
 end
-# adapter: #complete(request) -> Rax::ModelResponse; #classify_error(e) -> :transient | :invalid | :overloaded
+# adapter: #complete(request) -> Rax::ModelResponse, raising Rax::ModelError with kind
+#          :transient | :overloaded | :invalid; #name, recorded in model_request
 ```
+
+`ModelRequest#canonical` is the request's CanonicalJSON text: the journal keeps it as the `model_request` blob, and
+the conversation rebuilt from the journal must produce the same bytes (S8).
 
 v1 adapters:
 
 - `Rax::Model::Scripted`: returns responses from a list; used by every test.
 - `Rax::Model::Replay`: returns the journaled responses of a session; used by recovery and audit.
 - `Rax::Model::OpenAICompatible`: Chat Completions over `Rax::HTTPTransport` and `Rax::SSE` (built in the old S2) to a
-  local server (llama.cpp, vLLM, Ollama). Plain http is allowed only to loopback; no API key header unless the
-  configuration names a local token.
+  local server (llama.cpp, vLLM, Ollama), streamed with `stream_options.include_usage`. Plain http is allowed only to
+  loopback; no API key header unless the configuration names a local token. Content deltas make the answer;
+  reasoning deltas (`reasoning_content`) are dropped. 400, 401, 403, 404, 413 and 422 are `:invalid`; 429, 503 and 529
+  `:overloaded`; other statuses, a broken connection, a stream that ends before a `finish_reason` and an error event
+  in the stream are `:transient`. Its contract tests replay streams recorded from a local llama.cpp server
+  (`test/fixtures/openai_compatible`) through a loopback server.
 
 The adapter is configuration; the loop does not know which one runs. Using CLI agents as a model backend is left out:
 Anthropic's documentation requires prior approval for third-party products that offer claude.ai login [docs: Claude
@@ -450,9 +458,10 @@ Agent SDK documentation, via the literature survey].
 
 ### 6.2 What the LLM writes
 
-The model answers in text. A fenced block marked `ruby` is the snippet; text outside it is commentary kept in the
-conversation. No fenced block: a message to the person. More than one block: only the first runs, and the observation
-says so. `finish!(answer)` in a committed turn ends the task. This format does not depend on a server's tool-call
+The model answers in text. A fenced block marked `ruby` (a line that is exactly ```` ```ruby ````, the code, a line
+that is exactly ```` ``` ````) is the snippet; text outside it is commentary kept in the conversation. No fenced
+block: a message to the person, and the loop waits for their reply. More than one block: only the first runs, and
+the observation says so. `finish!(answer)` in a committed turn ends the task. This format does not depend on a server's tool-call
 syntax, which differs between local servers [inference]; S9 measures it against native tool calling on the same model.
 
 ### 6.3 Context layout
@@ -463,8 +472,9 @@ syntax, which differs between local servers [inference]; S9 measures it against 
 | 2 | system: index | per session | for every capability, method signatures (RBS-like) and one example |
 | 3 | messages | append only | the person's task, assistant responses, observations |
 
-The prefix is fixed per session and the history is append-only, so a server with prefix caching can reuse it
-[inference]. `usage.cached_input` is recorded per call where the server reports it.
+The conventions are the text of `core/lib/rax/prompts/conventions.md`; the index lists every granted method as
+`help` prints it. The prefix is fixed per session and the history is append-only, so a server with prefix caching
+can reuse it [inference]. `usage.cached_input` is recorded per call where the server reports it.
 
 ### 6.4 Observations
 
@@ -500,10 +510,20 @@ lines.
 
 ```ruby
 class Rax::Loop
+  def start(task)            # session_open, user_message
+  def reply(text)            # after :waiting_user
   def step -> :continue | :finished | :waiting_user | :suspended
-  def run(max_steps:) -> Rax::SessionSummary
+  def run(max_steps:) -> Rax::Loop::SessionSummary   # status, answer, turns, model_calls
 end
 ```
+
+A step makes one model request (up to three attempts for `:transient` and `:overloaded` errors, waiting 1 s and
+2 s; each attempt is its own `model_request` record and each failure a `model_error`; `:invalid` or a third failure
+suspends the session). An answer with a block runs one turn: `turn_begin`; the snippet runs in the handler's task
+against the environment decoded from the last committed snapshot; `turn_end`; then `turn_commit` with the new
+snapshot when the outcome is `:ok`, or `abort` (reason: the outcome's status) when it is not, so a failed turn
+leaves the environment as it was; then the observation. `Rax::NeedsAttention` or a divergence aborts the turn and
+suspends the session. `finish!` in a committed turn ends the task with its answer.
 
 `Rax::Loop` is plain Ruby built on the public API (`perform`, `Rax::Script.run`, the session); a person can write
 another loop with the same parts. v1 supports only this loop for recovery (section 7.5).
@@ -531,11 +551,12 @@ The record format built in S2 stays: `{"v","n","sid","t","at",...,"sum"}`, one C
 | `user_message` | `text_ref` | yes |
 | `model_request` | `attempt`, `request_ref`, `adapter` | yes |
 | `model_response` | `response_ref`, `finish_reason`, `usage`, `latency_ms` | yes |
+| `model_error` | `attempt`, `kind`, `error_ref` | yes |
 | `turn_begin` | `turn`, `attempt`, `code_ref`, `code_digest` | yes |
 | `effect_intent` | `turn`, `attempt`, `seq`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class`, and in a batch `path` (`[position]` of the child) | by class (4.4) |
-| `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` (and `path` in a batch) with `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
+| `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` (and `path` in a batch) with `target`, `method`, `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
 | `effect_result` | `turn`, `attempt`, `seq` (and `path`), `status` (`ok`, `denied`, `error`, `unknown`), `payload_mac`, `value_ref`, `error_ref` | by class (4.4) |
-| `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `value_ref`, `error_ref` | no |
+| `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `value_ref` (the value's snapshot text) or `error_ref` | no |
 | `turn_commit` | `turn`, `attempt`, `snapshot_ref`, `snapshot_digest` | yes |
 | `abort` | `turn`, `attempt`, `reason` | yes |
 | `observation` | `turn`, `content_ref` | no (durable with the next model request) |

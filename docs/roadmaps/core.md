@@ -33,7 +33,7 @@ status: done
 purpose: def functions, the environment and its snapshot encoding (aliasing, cycles, tagged types), restore, the exact change list and the observation renderer. Acceptance criteria: design, Plan, S7.
 
 ### S8: Loop and models
-status: todo
+status: done
 purpose: The model interface, scripted and replay models, Rax::Loop, the context layout, and the OpenAI-compatible adapter for a local server. Acceptance criteria: design, Plan, S8.
 
 ### S9: Walking skeleton with a local model

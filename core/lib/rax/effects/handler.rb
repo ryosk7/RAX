@@ -126,7 +126,7 @@ module Rax
 
       def authorize(effect, tool, effect_class, request, payload, mac, at)
         verdict, rule = @policy.call(effect, effect_class)
-        @journal.append(:decision, **at, verdict: verdict.to_s, rule: rule)
+        @journal.append(:decision, **at, target: effect.target, method: effect.method, verdict: verdict.to_s, rule: rule)
         if verdict == :ask
           idem = Keyed.idem_key(@keys, turn: @turn, seq: at[:seq], request: request)
           @journal.append_durable(:approval_request, **at, payload_mac: mac, idem_key: idem)
