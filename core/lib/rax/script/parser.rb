@@ -27,11 +27,17 @@ module Rax
         return_node next_node break_node begin_node rescue_node ensure_node rescue_modifier_node
         call_node arguments_node index_operator_write_node index_or_write_node index_and_write_node
         block_node block_parameters_node parameters_node required_parameter_node regular_expression_node
+        def_node
       ].freeze
 
       # Allowed only where check marks them: multi_target_node inside block
-      # parameters, block_argument_node with a Symbol (`map(&:upcase)`).
-      CONTEXTUAL = %i[multi_target_node block_argument_node].freeze
+      # parameters, block_argument_node with a Symbol (`map(&:upcase)`),
+      # optional and keyword parameters of a def.
+      CONTEXTUAL = %i[multi_target_node block_argument_node optional_parameter_node
+                      required_keyword_parameter_node optional_keyword_parameter_node].freeze
+
+      # What a def may be called: a plain method name.
+      FUNCTION_NAME = /\A[a-z_][a-zA-Z0-9_]*[?!]?\z/
 
       # Constants appear only as error classes in rescue and raise.
       CONSTANT_NODES = %i[constant_read_node constant_path_node].freeze
@@ -48,7 +54,6 @@ module Rax
         class_node: "class definitions are not supported; use Hashes and Arrays",
         module_node: "module definitions are not supported; use Hashes and Arrays",
         singleton_class_node: "singleton classes are not supported",
-        def_node: "def is not supported yet",
         x_string_node: "shell commands are not supported; use a capability",
         interpolated_x_string_node: "shell commands are not supported; use a capability",
         lambda_node: "lambdas are not supported",
@@ -178,7 +183,11 @@ module Rax
         when Prism::BlockParametersNode
           unsupported_parameters!(node) unless node.locals.empty?
           mark_targets(node.parameters, allowed_contextual) if node.parameters
+        when Prism::DefNode
+          check_def(node, allowed_contextual)
         when Prism::ParametersNode
+          return if allowed_contextual.key?(node)
+
           plain = node.optionals.empty? && node.rest.nil? && node.posts.empty? && node.keywords.empty? &&
                   node.keyword_rest.nil? && node.block.nil?
           unsupported_parameters!(node) unless plain
@@ -186,6 +195,36 @@ module Rax
           unsupported_parameters!(node) unless node.rest.nil? && node.rights.empty?
         when Prism::RegularExpressionNode
           regexps[node] = compile_regexp(node, limits)
+        end
+      end
+
+      # def name(a, b = 1, c:, d: 2) without a receiver, rest, block
+      # parameters or a def inside it (design 5.3).
+      def self.check_def(node, allowed)
+        line = node.location.start_line
+        raise Unsupported.new("def with a receiver is not supported; define a plain function", line: line) if node.receiver
+        unless FUNCTION_NAME.match?(node.name.name)
+          raise Unsupported.new("`def #{node.name}` is not supported: a function name is a plain method name", line: line)
+        end
+
+        parameters = node.parameters
+        if parameters
+          plain = parameters.rest.nil? && parameters.posts.empty? && parameters.keyword_rest.nil? &&
+                  parameters.block.nil? && parameters.requireds.all?(Prism::RequiredParameterNode)
+          unless plain
+            raise Unsupported.new("def parameters are supported only as names, `name = default`, `key:` and " \
+                                  "`key: default`", line: line)
+          end
+
+          allowed[parameters] = true
+          (parameters.optionals + parameters.keywords).each { |parameter| allowed[parameter] = true }
+        end
+        stack = node.body ? [node.body] : []
+        until stack.empty?
+          inner = stack.pop
+          raise Unsupported.new("def inside def is not supported", line: inner.location.start_line) if inner.is_a?(Prism::DefNode)
+
+          stack.concat(inner.compact_child_nodes)
         end
       end
 
@@ -225,7 +264,7 @@ module Rax
                                 "similar); rewrite it without them", line: line)
         end
 
-        regexp
+        regexp.freeze
       end
 
       # The name of a constant node ("NameError", "Rax::Denied").
@@ -249,7 +288,7 @@ module Rax
         raise Unsupported.new("`#{what}` is not supported in RAX Script: #{hint}", line: node.location.start_line)
       end
 
-      private_class_method :syntax_error!, :check, :check_node, :mark_targets, :unsupported_parameters!, :compile_regexp,
+      private_class_method :syntax_error!, :check, :check_node, :check_def, :mark_targets, :unsupported_parameters!, :compile_regexp,
                            :unsupported!
     end
   end

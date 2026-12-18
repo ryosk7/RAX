@@ -399,6 +399,18 @@ sort_by: big                             budget      1700015       0.9        0.
   62 MB (the allocated-bytes cap). One machine, two runs; no variance statistics.
 - **Used by**: design 5.6.
 
+## E29. How deep RAX Script can recurse inside a Fiber (Ruby 4.0.10)
+
+- **Measured** (2026-12-18, one machine, scripts in the S7 session): a recursive RAX function through several block
+  methods, run inside `Fiber.new { ... }.resume` with `max_eval_depth` raised, searched for the deepest call that
+  completes. With the default Fiber stacks, the evaluation depth reached before `SystemStackError` was 259 (plain
+  recursion), 239 (`map`), 223 (`each_with_object`), 207 (`flat_map` with an inner `map`). With
+  `RUBY_FIBER_VM_STACK_SIZE=1048576` it rose to 587-961; with `RUBY_FIBER_MACHINE_STACK_SIZE=4194304` it did not
+  change, so the VM stack (128 KiB by default for a Fiber) is the binding limit. Over every block-taking method of
+  the S5 tables, the lowest depth at which a Fiber overflowed was 180 (`count` and `sum`, which RAX implements).
+- **Used by**: design 5.6 (`max_eval_depth` 128) and `test/core/script_functions_test.rb`, which runs every
+  block-taking method at the default inside a Fiber.
+
 ## Not measured
 
 - Tree-digest (`Rax::TreeDigest`) timing: no measurement was recorded. [unverified]

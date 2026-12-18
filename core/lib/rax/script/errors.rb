@@ -70,6 +70,18 @@ module Rax
     # finish!(answer): the task is done (design 6.2).
     class FinishSignal < ControlFlow; end
 
+    # A function defined by def (design 5.2, 5.3): its name, the signature
+    # shown in change lists and its source text, which is parsed and checked
+    # again when it is called, so a restored snapshot cannot define anything
+    # the parser would refuse.
+    Func = Data.define(:name, :signature, :source) do
+      def inspect
+        "#<Func #{signature}>"
+      end
+
+      alias_method :to_s, :inspect
+    end
+
     # A granted capability as a RAX value (design 5.2, 5.4): its name and
     # the effect target it performs on. It holds no adapter or credential;
     # printing it shows only its name.
@@ -83,6 +95,13 @@ module Rax
 
     # An error as a RAX value, bound by `rescue => e` (design 5.2).
     ErrorValue = Data.define(:class_name, :message) do
+      # Both are valid, frozen UTF-8 (constant names come as US-ASCII and
+      # Ruby messages in any encoding), so the value is a RAX value.
+      def initialize(class_name:, message:)
+        utf8 = ->(text) { text.to_s.dup.force_encoding(Encoding::UTF_8).scrub("?").freeze }
+        super(class_name: utf8.call(class_name), message: utf8.call(message))
+      end
+
       def inspect
         "#<#{class_name}: #{message}>"
       end

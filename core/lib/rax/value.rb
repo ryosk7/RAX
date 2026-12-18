@@ -8,8 +8,9 @@ module Rax
   # A RAX value is nil, true, false, an Integer, a Float, a valid UTF-8
   # String, a Symbol, an Array of RAX values, a Hash whose keys are scalars
   # (nil, true, false, Integer, Float, String, Symbol) and whose values are
-  # RAX values, or a Range of Integers (either end may be nil). Capabilities
-  # and functions join in later steps (core/S6, core/S7).
+  # RAX values, or a Range of Integers (either end may be nil). Capabilities,
+  # error values and Regexps are not payload values: an adapter never
+  # receives them (the snapshot encoding, Rax::Script::Snapshot, holds them).
   #
   # The encoding is a JSON-compatible tree that Rax::CanonicalJSON accepts and
   # that never loses a distinction Ruby makes:

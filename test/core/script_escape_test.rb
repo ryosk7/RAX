@@ -18,7 +18,7 @@ module Rax
       '"x".instance_exec { 1 }', 'binding', 'binding.local_variable_get(:x)', 'system("id")', 'exec("id")',
       'spawn("id")', '`id`', '%x(id)', 'open("|id")', 'require "socket"', 'load "x.rb"', 'exit', 'abort',
       'exit!', 'fork', 'sleep 1', 'srand 1', 'rand', 'gets', 'trap("INT") { }',
-      'catch(:x) { }', 'throw :x', 'loop { }', 'lambda { }', 'proc { }', '->(x) { x }', 'def f; end',
+      'catch(:x) { }', 'throw :x', 'loop { }', 'lambda { }', 'proc { }', '->(x) { x }',
       'class A; end', 'module M; end', 'class << self; end', 'self', 'self.class', '__method__', '__FILE__',
       '__dir__', '$stdout.puts 1', '$0', '@x', '@@x', 'defined?(x)', 'x = :"a#{1}"', '"eval".to_sym', 'Integer("1", 2, 3)', 'Float([])',
       '"abc".intern', '1.class', '1.object_id', '1.dup', '"a".freeze', '1.frozen?', '1.singleton_class',
@@ -34,6 +34,11 @@ module Rax
       'x = [2, 1]; x.sort { |a, b| a.send(:<=>, b) }', 'begin; 1; rescue x; end', 'format("%p", 1)', 'format("%1$s", 1)', 'format("%*d", 1, 2)', '"#{`id`}"', '"#@x"',
       'Comparable', 'BasicObject', 'Rax::Denied::Foo', 'begin; rescue Exception::Foo; end', 'raise Rax::Script::RaxError',
       'x = 1; x.instance_variable_set(:@a, 1)', 'nil.to_s.instance_eval { }', '__send__(:system, "id")',
+      'def self.f; end', 'def f(*a); end', 'def f(**k); end', 'def f(&b); end', 'def f(a, *); end',
+      'def f; def g; end; end', 'def puts(x); end', 'def raise; end', 'def a=(x); end', 'def +(x); end',
+      'def f; yield; end', 'def f = eval("1"); f', 'def f; @x; end', 'def f(x = binding); x; end; f',
+      'def f(k: `id`); end', 'def f; self; end', 'def f; f; end; f', 'def concurrently; end',
+      'def f(x); x.send(:y); end; f(1)', 'def f; __method__; end; f', 'def f(...); end',
     ].freeze
 
     ALLOWED_STATUSES = %i[unsupported error syntax budget].freeze

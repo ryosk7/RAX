@@ -29,7 +29,7 @@ status: done
 purpose: Tool manifests, capability values and calls as effects, caps and help, puts and finish!, concurrently with a deterministic batch order. Acceptance criteria: design, Plan, S6.
 
 ### S7: Session state
-status: todo
+status: done
 purpose: def functions, the environment and its snapshot encoding (aliasing, cycles, tagged types), restore, the exact change list and the observation renderer. Acceptance criteria: design, Plan, S7.
 
 ### S8: Loop and models

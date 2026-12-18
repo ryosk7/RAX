@@ -20,11 +20,13 @@ module Rax
     #   max_wall_ms: a wall-clock backstop (nil: none); not deterministic
     Limits = Data.define(:max_steps, :max_source_bytes, :max_ast_depth, :max_int_bits, :max_string_bytes,
                          :max_collection_length, :max_value_depth, :max_value_nodes, :max_alloc_bytes,
-                         :regexp_timeout, :max_wall_ms, :max_output_bytes, :max_effects) do
+                         :regexp_timeout, :max_wall_ms, :max_output_bytes, :max_effects, :max_eval_depth,
+                         :max_functions) do
       def initialize(max_steps: 1_000_000, max_source_bytes: 32 * 1024, max_ast_depth: 100, max_int_bits: 8192,
                      max_string_bytes: 1024 * 1024, max_collection_length: 100_000, max_value_depth: 100,
                      max_value_nodes: 1_000_000, max_alloc_bytes: 64 * 1024 * 1024, regexp_timeout: 0.1,
-                     max_wall_ms: nil, max_output_bytes: 64 * 1024, max_effects: 1000)
+                     max_wall_ms: nil, max_output_bytes: 64 * 1024, max_effects: 1000, max_eval_depth: 128,
+                     max_functions: 100)
         super
       end
     end
@@ -51,11 +53,20 @@ module Rax
     # Rax::Effects::Tool objects (only their targets and specs are used);
     # calling one performs an effect, so a snippet that uses them must run in
     # a task of Rax::Effects::Handler.
-    def self.run(source, locals: {}, limits: Limits.new, tools: [])
+    #
+    # functions (name => Func) is changed in place too, by def.
+    def self.run(source, locals: {}, functions: {}, limits: Limits.new, tools: [])
       parsed = Parser.parse(source, locals: locals.keys, limits: limits)
-      interpreter = Interpreter.new(source: source, locals: locals, limits: limits, tools: tools)
+      interpreter = Interpreter.new(source: source, locals: locals, functions: functions, limits: limits, tools: tools)
       value = interpreter.run(parsed)
       outcome(interpreter, status: :ok, value: value, error: nil)
+    rescue SystemStackError
+      # A backstop: max_eval_depth is set to stay inside a task Fiber's
+      # default stack (measured: E29), so this means the limits were raised
+      # without a larger RUBY_FIBER_VM_STACK_SIZE.
+      error = BudgetExceeded.new("the Ruby stack ran out (max_eval_depth #{limits.max_eval_depth} is too high for " \
+                                 "this stack)", line: 1)
+      outcome(interpreter, status: :budget, value: nil, error: Render.error(source.to_s, error))
     rescue RaxError, Fatal => e
       status =
         case e
@@ -83,3 +94,5 @@ require "rax/script/format"
 require "rax/script/methods"
 require "rax/script/parser"
 require "rax/script/interpreter"
+require "rax/script/snapshot"
+require "rax/script/changes"

@@ -237,7 +237,7 @@ A RAX value is one of:
 | Array, Hash | `Array`, `Hash` (keys: RAX values) | element count capped; mutation allowed; aliasing kept |
 | Range | `Range` of Integer | |
 | Capability | `Rax::Script::Cap` (frozen; its name and effect target, both Strings) | method calls perform effects; not a Hash key, not an effect argument |
-| Function | `Rax::Script::Func` (name, params, body source) | defined by `def` |
+| Function | `Rax::Script::Func` (name, signature, source of its `def`) | defined by `def`; held in the environment's functions, not a value a snippet can hold |
 | Error | `Rax::Script::ErrorValue` (class name, message), frozen | bound by `rescue => e`; `message`, `inspect`, `to_s` |
 | Regexp | `Regexp`, frozen, compiled once per literal | from literals only (5.4) |
 
@@ -246,9 +246,12 @@ Rules that keep live and restored state identical (5.7) and keep Ruby callbacks 
 - **Hash keys are scalars**: nil, true, false, Integer, Float, String, Symbol. An Array or Hash as a key is
   `Unsupported` (a mutated key changes lookups live but not after a snapshot round trip).
 - **Frozen Strings are state**: Ruby freezes String Hash keys (and `Hash#keys` returns those frozen Strings), so a
-  snippet can hold frozen Strings; `k << "x"` on one raises `FrozenError` as in Ruby. Snapshots record which Strings
-  are frozen (5.7), so a restored environment behaves as the live one. (Unfreezing every native result instead would
-  need a walk of every result that can carry a key.)
+  snippet can hold frozen Strings; `k << "x"` on one raises `FrozenError` as in Ruby. Snapshots keep them frozen
+  (5.7), so a restored environment behaves as the live one. (Unfreezing every native result instead would need a walk
+  of every result that can carry a key.) A frozen String's identity cannot be observed in RAX Script (there is no
+  `equal?` or `object_id`, and it cannot change), and Ruby interns String keys, so two Hashes' equal keys are often
+  one object; snapshots therefore store frozen Strings as values and restore them interned (`-text`), which keeps a
+  live session and a restored one byte-identical.
 - **Comparing and hashing are weighed**: before a method that compares, hashes or flattens elements (`==`, `<=>`,
   `include?`, `uniq`, `sort`, `tally`, `-`, `&`, `flatten`, block results of `sort_by`/`group_by`, ...) the
   interpreter counts the values involved as a tree, a shared value counting each time it is reached, and their
@@ -278,6 +281,13 @@ interpolation), local variable read and write, multiple assignment, operator ass
 `begin`/`rescue`/`ensure` (rescuing RAX error classes by name), `raise` with a message, method calls (5.4), blocks
 passed to the iterators of 5.4, `def` with positional and keyword parameters (no blocks, no `yield`), string
 formatting with `format`.
+
+A `def` (required and optional positional parameters, required and optional keywords; no receiver, rest, block
+parameter or `def` inside it) defines a function in the environment and returns its name as a Symbol, as in Ruby.
+A call runs in a fresh scope that sees only its parameters; `return` leaves it; keywords are taken only from
+`key: value` arguments, as in Ruby 3. Names of built-in functions and granted capabilities cannot be defined. The
+function keeps the source of its `def`, which is parsed and checked again (once per turn) when it is called, so a
+function restored from a snapshot can do nothing the parser would refuse.
 
 Denied in v1 (each with a message): constants other than the allowed names, class and module definitions, instance,
 class and global variables, `self` other than as an implicit receiver, backticks and `%x`, `eval` and every
@@ -365,8 +375,14 @@ Golden tests fix the exact texts (S4).
   holding many cap-sized copies stops early; total environment bytes after the turn. All are logical sizes, never
   `ObjectSpace` measurements, so they are deterministic.
 - **Nesting**: snippet bytes and AST depth are capped before evaluation; `Prism.parse` of deeply nested input raised
-  `SystemStackError`, which is not a `StandardError` [measured: E15], so parsing is guarded and the interpreter's own
-  recursion is bounded by the depth cap.
+  `SystemStackError`, which is not a `StandardError` [measured: E15], so parsing is guarded. Every nested evaluation
+  (through nesting, blocks and function calls) counts against `max_eval_depth` (128), so how deep a snippet may
+  recurse never depends on the Ruby stack it runs on. A task Fiber's stack is small (its VM stack is 128 KiB by
+  default, and that is the limit that binds): the most stack-hungry recursion through any block-taking method of the
+  tables overflowed at an evaluation depth of 180 inside a Fiber [measured: E29], and a test checks every such method
+  at the default. Raising `max_eval_depth` needs a larger `RUBY_FIBER_VM_STACK_SIZE`; if the stack still runs out, the
+  turn ends with `BudgetExceeded`.
+- **Functions**: at most `max_functions` (100) in the environment.
 - **Output**: `puts`/`print`/`p` bytes per turn (`max_output_bytes`, 64 KiB); past it the output is cut, the
   outcome says so, and the snippet goes on (writing costs steps by size).
 - **Effects**: a count per turn (`max_effects`, 1,000).
@@ -380,11 +396,18 @@ A budget hit raises `Rax::Script::BudgetExceeded`; the turn aborts.
 ### 5.7 Session state and snapshots
 
 The environment is `{locals: {name => value}, functions: {name => Func}}`. After a committed turn it is encoded as a
-snapshot: a canonical JSON document of the object graph, where every Array, Hash and String gets an id and repeated
-references and cycles are `{"$ref": id}`. JSON numbers are not used for RAX numbers, because CanonicalJSON prints
+snapshot (`Rax::Script::Snapshot`): a canonical JSON document `{"format": "rax-snapshot/1", "objects": [...],
+"locals": [[name, item], ...], "functions": [[name, signature, source], ...]}` where every Array, Hash and unfrozen
+String is an entry of `objects` (`{"a": [...]}`, `{"h": [[key, value], ...]}`, `{"s": text}`, with `"frozen": true`
+when frozen) and every place that holds one is `{"$ref": id}`, so aliasing and cycles survive. Objects are numbered
+breadth first from the locals in order, so the same graph always has the same text and neither encoding nor
+decoding recurses (a 100,000-deep value round-trips inside a Fiber). Decoding builds every object empty, fills
+them, freezes what was frozen, and then encodes the result and requires the same bytes: only canonical text is
+accepted. JSON numbers are not used for RAX numbers, because CanonicalJSON prints
 `1.0` as `1` and rejects integers beyond 2^53: every Float is tagged with its shortest round-trip text
 (`{"$f": "1.0"}`, `"-0.0"`, `"NaN"`), and every Integer outside ±2^53 with its decimal text (`{"$i": "..."}`).
-Symbols, Ranges, Capabilities and Functions are tagged too. This **value encoding** is the only canonical form of a
+Symbols (`$s`), frozen Strings (`$fs`, see 5.2), Ranges (`$r`), Regexps (`$re`: source and options, compiled
+again and checked to be linear-time), Capabilities (`$cap`) and error values (`$err`) are tagged too. This **value encoding** is the only canonical form of a
 RAX value: effect payloads (`payload_mac`, `idem_key`) use it as well, so `notes.write(1.0)` and `notes.write(1)` are
 different requests. Decoding a snapshot gives an environment that behaves identically to the encoded one, aliasing, cycles, `-0.0`,
 large integers and mutable values included (a property test, S7). Snapshots are blobs; `turn_commit` records the snapshot's name, so a committed turn always has
@@ -464,8 +487,14 @@ One user message per turn, rendered only from journaled values:
 
 `<` and `&` in every snippet-originated string become `&lt;` and `&amp;`; tags carry
 `k = Keyed.observation_tag(keys, turn:, attempt:)`, which the snippet cannot compute, so printed text cannot forge a
-frame. `changes` is exact: the interpreter knows its whole environment. Every field is size-limited and marked when
-truncated.
+frame. `changes` is exact: the interpreter knows its whole environment. A local is changed when the graph reachable from
+it changed (its canonical encoding differs from the one taken before the turn), so a change made through an alias
+is listed under every name that reaches it; `+ def`/`~ def` list functions; past a node budget a local is listed
+as `?` (not compared) rather than guessed. Every field is size-limited (value and error 2,000 bytes, output 8,000,
+50 lines of changes and of effects, 200 bytes a line) and marked when truncated. A failed turn shows `<error>` with
+the text of 5.5 instead of `<value>`, and no changes (the session restores its snapshot); `finished="true"` marks
+`finish!`. `Rax::Observation.render` builds this text from the outcome, the change list and the journal's effect
+lines.
 
 ### 6.5 The loop
 

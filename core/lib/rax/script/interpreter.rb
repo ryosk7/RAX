@@ -15,8 +15,11 @@ module Rax
       # Marks the child Fibers of concurrently (fiber-local, not inherited).
       CHILD_KEY = :__rax_script_child
 
-      def initialize(source:, locals:, limits:, tools: [])
+      def initialize(source:, locals:, limits:, functions: {}, tools: [])
         @source = source
+        @functions = functions
+        @parsed_functions = {}
+        @depth = 0
         @tools = tools.to_h { |tool| [tool.target.delete_prefix("tool:"), tool] }.freeze
         @output = +""
         @output_truncated = false
@@ -46,11 +49,19 @@ module Rax
 
       private
 
+      # Every nested evaluation counts against max_eval_depth, so how deep
+      # a snippet may recurse (through nesting, blocks or functions) does not
+      # depend on the Ruby stack it runs on (design 5.6).
       def evaluate(node)
         charge(1)
+        @depth += 1
+        raise BudgetExceeded, "evaluation nested deeper than #{@limits.max_eval_depth}" if @depth > @limits.max_eval_depth
+
         dispatch(node)
       rescue RaxError, Fatal => e
         raise e.with_line(node.location.start_line)
+      ensure
+        @depth -= 1
       end
 
       def evaluate_opt(node)
@@ -95,6 +106,7 @@ module Rax
         when Prism::BeginNode then begin_block(node)
         when Prism::RescueModifierNode then rescue_modifier(node)
         when Prism::CallNode then call(node)
+        when Prism::DefNode then define_function(node)
         when Prism::IndexOperatorWriteNode then index_operator_write(node)
         when Prism::IndexOrWriteNode then index_logical_write(node, :or)
         when Prism::IndexAndWriteNode then index_logical_write(node, :and)
@@ -344,6 +356,9 @@ module Rax
         end
         return kernel_function(name, arguments(node.arguments)) if KERNEL_FUNCTIONS.include?(name)
 
+        function = @functions[name]
+        return call_function(function, node) if function
+
         if Methods::FUNCTIONS.include?(name) && !node.variable_call?
           args = arguments(node.arguments)
           case name
@@ -357,7 +372,7 @@ module Rax
             return conversion(Kernel.instance_method(:Float), args, 1..1)
           end
         end
-        suggestions = suggest(name, @locals.keys + Methods::FUNCTIONS + KERNEL_FUNCTIONS + @tools.keys)
+        suggestions = suggest(name, @locals.keys + Methods::FUNCTIONS + KERNEL_FUNCTIONS + @tools.keys + @functions.keys)
         if node.variable_call?
           raise RaxError.new("NameError", "undefined local variable or method '#{name}' for main", suggestions: suggestions)
         end
@@ -589,6 +604,103 @@ module Rax
             yield i
             i += 1
           end
+        end
+      end
+
+      # -- functions (design 5.3) ---------------------------------------------
+
+      RESERVED_FUNCTIONS = %w[raise concurrently].freeze
+
+      def define_function(node)
+        name = node.name.name
+        if KERNEL_FUNCTIONS.include?(name) || Methods::FUNCTIONS.include?(name) || RESERVED_FUNCTIONS.include?(name) ||
+           @tools.key?(name)
+          raise RaxError.new("ArgumentError", "`#{name}` is a built-in name; choose another name for the function")
+        end
+        if !@functions.key?(name) && @functions.length >= @limits.max_functions
+          raise BudgetExceeded, "more than #{@limits.max_functions} functions"
+        end
+
+        source = admit(node.slice.dup)
+        signature = "#{name}(#{node.parameters&.slice})"
+        @functions[name] = Func.new(name: name.dup.freeze, signature: signature.freeze, source: source.freeze)
+        name.to_sym
+      end
+
+      # A call runs the function's own parse of its source in a fresh scope:
+      # it sees its parameters and nothing of the caller's variables.
+      def call_function(function, node)
+        definition, regexps = function_definition(function)
+        args = arguments(node.arguments)
+        keywords = node.arguments&.arguments&.last.is_a?(Prism::KeywordHashNode) ? args.pop : nil
+        saved = [@locals, @regexps]
+        @locals = {}
+        @regexps = regexps
+        begin
+          bind_function_parameters(function, definition.parameters, args, keywords)
+          evaluate_opt(definition.body)
+        rescue ReturnSignal => e
+          e.value
+        rescue BreakSignal, NextSignal
+          raise RaxError.new("LocalJumpError", "break or next outside a loop or block in #{function.name}")
+        ensure
+          @locals, @regexps = saved
+        end
+      end
+
+      def function_definition(function)
+        @parsed_functions[function.source] ||= begin
+          charge(1 + (function.source.bytesize / 64))
+          parsed = Parser.parse(function.source, locals: [], limits: @limits)
+          statements = parsed.program.statements.body
+          definition = statements.first
+          unless statements.length == 1 && definition.is_a?(Prism::DefNode) && definition.name.name == function.name
+            raise InternalError, "the source of function #{function.name} is not its def"
+          end
+
+          [definition, parsed.regexps]
+        end
+      end
+
+      def bind_function_parameters(function, parameters, args, keywords)
+        requireds = parameters&.requireds || []
+        optionals = parameters&.optionals || []
+        keyword_params = parameters&.keywords || []
+        if keywords && keyword_params.empty?
+          args << keywords
+          keywords = nil
+        end
+        unless args.length.between?(requireds.length, requireds.length + optionals.length)
+          expected = optionals.empty? ? requireds.length.to_s : "#{requireds.length}..#{requireds.length + optionals.length}"
+          raise RaxError.new("ArgumentError", "wrong number of arguments to #{function.name} (given #{args.length}, " \
+                                              "expected #{expected})")
+        end
+
+        requireds.each_with_index { |param, i| @locals[param.name.name] = args[i] }
+        optionals.each_with_index do |param, i|
+          position = requireds.length + i
+          @locals[param.name.name] = position < args.length ? args[position] : evaluate(param.value)
+        end
+        bind_keywords(function, keyword_params, keywords || {})
+      end
+
+      def bind_keywords(function, params, given)
+        names = params.map { |param| param.name.name }
+        unknown = given.keys.reject { |key| key.is_a?(Symbol) && names.include?(key.name) }
+        unless unknown.empty?
+          raise RaxError.new("ArgumentError", "unknown keyword#{"s" if unknown.length > 1}: " \
+                                              "#{unknown.map { |k| Display.inspect(k, max_bytes: 40, max_depth: 1, truncate: true) }.join(", ")} " \
+                                              "for #{function.name}")
+        end
+
+        missing = params.select { |param| param.is_a?(Prism::RequiredKeywordParameterNode) && !given.key?(param.name) }
+        unless missing.empty?
+          raise RaxError.new("ArgumentError", "missing keyword#{"s" if missing.length > 1}: " \
+                                              "#{missing.map { |p| ":#{p.name}" }.join(", ")} for #{function.name}")
+        end
+
+        params.each do |param|
+          @locals[param.name.name] = given.key?(param.name) ? given[param.name] : evaluate(param.value)
         end
       end
 
