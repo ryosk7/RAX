@@ -41,7 +41,7 @@ status: todo
 purpose: Measure the central claim (G6) with a local model: tasks and oracles fixed before any run, a JSON tool-calling baseline on the same model and tools, tokens, turns, success and subset violations. Its results decide the subset's growth and the output format, or the fallback of design section 12. Acceptance criteria: design, Plan, S9.
 
 ### S10: Journal durability and recovery
-status: todo
+status: done
 purpose: Locking, verify!, the anchor, the torn-line rule, recovery from the last snapshot plus the journal, needs_attention and rax resolve, rax replay, crash tests. Acceptance criteria: design, Plan, S10.
 
 ### S11: Policy and approvals

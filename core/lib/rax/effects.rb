@@ -160,6 +160,27 @@ module Rax
         nil
       end
 
+      # The manifest entry as JSON values (kept in the journal's session
+      # configuration, so replay can validate without the adapters).
+      def to_tree
+        { "effect_class" => effect_class.to_s, "arity" => [arity.min, arity.max], "doc" => doc,
+          "params" => params&.map { |p| { "name" => p.name, "type" => p.type.to_s, "required" => p.required, "keyword" => p.keyword } } }
+      end
+
+      def self.from_tree(tree)
+        params = tree["params"]&.map do |p|
+          Param.new(name: p.fetch("name"), type: TYPES.keys.find { |t| t.to_s == p.fetch("type") } || p.fetch("type"),
+                    required: p.fetch("required"), keyword: p.fetch("keyword"))
+        end
+        effect_class = CLASSES.find { |c| c.to_s == tree.fetch("effect_class") } || tree.fetch("effect_class")
+        if params
+          new(effect_class: effect_class, params: params, doc: tree["doc"])
+        else
+          first, last = tree.fetch("arity")
+          new(effect_class: effect_class, arity: first..last, doc: tree["doc"])
+        end
+      end
+
       # The signature help shows: "write(text: String) -> outward".
       def signature(name)
         parts =
@@ -193,6 +214,22 @@ module Rax
         raise ArgumentError, "adapter must respond to call" unless adapter.respond_to?(:call)
 
         super(target: target.dup.freeze, specs: specs.dup.freeze, adapter: adapter)
+      end
+    end
+
+    # The tools' manifests as JSON values, sorted by target.
+    def self.manifest(tools)
+      tools.sort_by(&:target).map do |tool|
+        [tool.target, tool.specs.sort.map { |method, spec| [method, spec.to_tree] }]
+      end
+    end
+
+    # Tools rebuilt from a manifest, with an adapter that refuses to run:
+    # for replay, which takes every result from the journal.
+    def self.replay_tools(manifest)
+      refuse = ->(_method, _args) { raise AdapterError, "a replayed effect never runs its adapter" }
+      manifest.map do |target, specs|
+        Tool.new(target: target, specs: specs.to_h { |method, tree| [method, MethodSpec.from_tree(tree)] }, adapter: refuse)
       end
     end
 

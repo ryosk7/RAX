@@ -24,25 +24,49 @@ module Rax
     MARKS = { added: "+", changed: "~", unknown: "?", removed: "-", function_added: "+ def",
               function_changed: "~ def" }.freeze
 
-    def self.render(keys:, turn:, attempt:, outcome:, changes: [], effects: [])
+    # What an observation shows of a turn, as the journal keeps it (design
+    # 6.4): status (a Symbol), steps, effects (a count), finished, shown
+    # (the value's text, for :ok) or error, output, output_truncated and the
+    # change lines.
+    Parts = Data.define(:status, :steps, :effects, :finished, :shown, :error, :output, :output_truncated, :changes)
+
+    def self.render(keys:, turn:, attempt:, outcome:, changes: [], effects: [], note: nil)
+      render_parts(keys: keys, turn: turn, attempt: attempt, parts: parts(outcome, changes), effects: effects, note: note)
+    end
+
+    def self.parts(outcome, changes)
+      shown = outcome.status == :ok ? shown(outcome.value) : nil
+      Parts.new(status: outcome.status, steps: outcome.steps, effects: outcome.effects, finished: outcome.finished,
+                shown: shown, error: outcome.status == :ok ? nil : outcome.error.to_s, output: outcome.output.to_s,
+                output_truncated: outcome.output_truncated, changes: changes.map { |change| change_line(change) })
+    end
+
+    # The value's text as an observation shows it (one byte over the cap
+    # when it is cut, so render can mark it).
+    def self.shown(value)
+      Script::Display.inspect(value, max_bytes: VALUE_BYTES + 1, truncate: true)
+    end
+
+    def self.render_parts(keys:, turn:, attempt:, parts:, effects: [], note: nil)
       k = Keyed.observation_tag(keys, turn: turn, attempt: attempt)
-      attributes = %(n="#{Integer(turn)}" status="#{outcome.status}" steps="#{Integer(outcome.steps)}" ) +
-                   %(effects="#{Integer(outcome.effects)}")
-      attributes += %( finished="true") if outcome.finished
+      attributes = %(n="#{Integer(turn)}" status="#{parts.status}" steps="#{Integer(parts.steps)}" ) +
+                   %(effects="#{Integer(parts.effects)}")
+      attributes += %( finished="true") if parts.finished
       out = +"<turn #{attributes} k=\"#{k}\">\n"
-      if outcome.status == :ok
-        value, cut = cut(Script::Display.inspect(outcome.value, max_bytes: VALUE_BYTES + 1, truncate: true), VALUE_BYTES)
+      if parts.status == :ok
+        value, cut = cut(parts.shown.to_s, VALUE_BYTES)
         out << "<value#{cut ? ' truncated="true"' : ""}>#{escape(value)}</value>\n"
       else
-        error, cut = cut(outcome.error.to_s, ERROR_BYTES)
+        error, cut = cut(parts.error.to_s, ERROR_BYTES)
         out << "<error#{cut ? ' truncated="true"' : ""}>\n#{escape(error.chomp)}\n</error>\n"
       end
-      output, cut = cut(outcome.output.to_s, OUTPUT_BYTES)
-      truncated = cut || outcome.output_truncated
+      output, cut = cut(parts.output, OUTPUT_BYTES)
+      truncated = cut || parts.output_truncated
       out << "<output truncated=\"#{truncated}\">#{escape(output)}</output>\n"
-      out << section("changes", changes.map { |change| change_line(change) })
+      out << section("changes", parts.changes)
       out << section("effects", effects.map { |e| [e.seq, e.name, e.status, e.note].compact.join(" ") })
       out << "</turn k=\"#{k}\">"
+      note ? "#{out}\n#{escape(note)}" : out
     end
 
     def self.change_line(change)
@@ -74,6 +98,6 @@ module Rax
       text.gsub("&", "&amp;").gsub("<", "&lt;")
     end
 
-    private_class_method :change_line, :section, :cut, :escape
+    private_class_method :section, :cut, :escape
   end
 end

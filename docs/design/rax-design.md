@@ -547,7 +547,7 @@ The record format built in S2 stays: `{"v","n","sid","t","at",...,"sum"}`, one C
 
 | `t` | Main fields | Durable |
 |---|---|---|
-| `session_open` | `config_digest` (tools, policy, budgets, model adapter) | yes |
+| `session_open` | `config_digest`, `config_ref` (the tools' manifests, the limits, `max_output_tokens`, the model options; recovery requires the same, replay builds its tools from it) | yes |
 | `user_message` | `text_ref` | yes |
 | `model_request` | `attempt`, `request_ref`, `adapter` | yes |
 | `model_response` | `response_ref`, `finish_reason`, `usage`, `latency_ms` | yes |
@@ -556,13 +556,13 @@ The record format built in S2 stays: `{"v","n","sid","t","at",...,"sum"}`, one C
 | `effect_intent` | `turn`, `attempt`, `seq`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class`, and in a batch `path` (`[position]` of the child) | by class (4.4) |
 | `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` (and `path` in a batch) with `target`, `method`, `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
 | `effect_result` | `turn`, `attempt`, `seq` (and `path`), `status` (`ok`, `denied`, `error`, `unknown`), `payload_mac`, `value_ref`, `error_ref` | by class (4.4) |
-| `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `value_ref` (the value's snapshot text) or `error_ref` | no |
-| `turn_commit` | `turn`, `attempt`, `snapshot_ref`, `snapshot_digest` | yes |
+| `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `output_truncated`, `finished`, `extra_blocks`, and `value_ref` (the value's snapshot text) with `shown_ref` (its text as the observation shows it), or `error_ref` | no |
+| `turn_commit` | `turn`, `attempt`, `snapshot_ref`, `snapshot_digest`, `changes_ref` (the change lines of 6.4) | yes |
 | `abort` | `turn`, `attempt`, `reason` | yes |
-| `observation` | `turn`, `content_ref` | no (durable with the next model request) |
-| `needs_attention` / `resolution` | `seq`, `idem_key` / `outcome: executed \| not_executed`, `by` | yes |
+| `observation` | `turn`, `content_ref` | yes |
+| `needs_attention` / `resolution` | `turn`, `attempt`, `seq`, `payload_mac` (and `idem_key` when recovery writes it) / `turn`, `seq`, `outcome: executed \| not_executed`, `by` | yes |
 | `suspended` / `resumed` / `recovered` / `fail_stop` | `reason` / `by` / `from_turn` / `kind`, `detail_ref` | yes |
-| `tail_truncated` | `n`, `bytes` | yes |
+| `tail_truncated` | `at_n` (the position of the cut record), `bytes` | yes |
 
 ### 7.3 Durability
 
@@ -570,6 +570,13 @@ The ordering rules of the old design stay: a blob is written (temp, fsync, renam
 names it; a durable record is fsynced and the anchor `(n, sum)` written before the handler's next step; a torn last
 line beyond the anchor is truncated and journaled; a journal shorter than its anchor is `JournalCorrupt`; an fsync or
 anchor failure suspends the session at once and is never retried as success.
+
+The anchor lives in the vault (`$RAX_VAULT/anchors/<sid>.json`, beside the session's keys), so rewriting a session
+directory cannot hide a rollback: opening a journal checks every line, then that the record the anchor names exists
+and has the anchor's sum (a rewritten tail with valid checksums fails here). An fsync or anchor failure raises
+`Rax::JournalFailure`; the journal refuses every later append and the loop stops as `:suspended` without writing.
+`Rax::Session` holds the lock (`flock`, `SessionLocked` for a second process) and checks every blob the journal
+names when it opens a session. `$RAX_HOME` defaults to `~/.local/share/rax` and `$RAX_VAULT` to `$RAX_HOME/vault`.
 
 ### 7.4 Keyed values
 
@@ -589,15 +596,24 @@ anchor failure suspends the session at once and is never retried as success.
    effect that completed in it, with its result (and every resolved `needs_attention` with its outcome), so the LLM
    does not repeat work that already happened; `idem_key` only deduplicates an identical retry. S10 tests this.
 
+`Rax::Loop.recover` does these steps; it refuses tools, limits or options other than the session's. A model response
+whose block never began a turn runs that block (nothing of it has happened); a crash before the task was recorded
+leaves a loop that takes the task again; a finished task stays finished. `rax resolve SID TURN SEQ
+executed|not_executed` (or `Rax::Loop.resolve`) records a resolution, and `resumed` when none is left. Observations
+are rendered from journal records alone (`Rax::Conversation.observation`: `turn_end`, the change lines of
+`turn_commit`, the effect records), by the live loop and by recovery alike, so a turn whose observation was not yet
+written gets the same one after a crash.
+
 Recovery repeats no turn and therefore no effect: committed turns are represented by their snapshots. This is the
 "snapshot plus journal" form of D-0009; in a 2026 crash-recovery study, correctness depended on when tool results were
 persisted [docs: arXiv 2612.00477, via the literature survey].
 
 ### 7.6 Audit and replay verification
 
-`rax replay <sid>` re-runs every committed turn from the previous snapshot with the journal's effect results
-(`Rax::Model::Replay` and replay mode in the handler) and checks, per turn, that the effect requests (by
-`payload_mac`), the outcome, the output digest and the resulting snapshot digest equal the journal's. A difference is
+`rax replay <sid>` (`Rax::Audit.replay`) re-runs every turn that has a `turn_end` from the previous committed
+snapshot, with the tools rebuilt from the session's manifests (their adapters never run) and the journal's effect
+results, and checks, per turn, that the effect requests (by `payload_mac`), the outcome's status, steps, value or
+error, the output and the resulting snapshot equal the journal's. A difference is
 a divergence: it means an interpreter or RAX bug, or a changed RAX version, and is reported with turn, seq and field
 path, never values. Audit is reading the journal and the snapshots; replay proves they agree.
 

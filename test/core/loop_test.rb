@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "tmpdir"
+require "rax/audit"
 require "rax/loop"
 require "rax/journal"
 
@@ -31,7 +32,14 @@ module Rax
       )
     end
 
+    # Every session a test makes replays without a divergence (S10
+    # acceptance 2).
     def teardown
+      records = @journal.records
+      if records.any? { |r| r["t"] == "session_open" }
+        report = Audit.replay(records, @journal.blobs, keys: KEYS)
+        assert_empty report.divergences, report.divergences.inspect
+      end
       @journal.close
       FileUtils.remove_entry(@dir)
     end

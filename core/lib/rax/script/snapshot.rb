@@ -76,6 +76,18 @@ module Rax
         [CanonicalJSON.generate([root, encoder.objects]), max_nodes - encoder.budget]
       end
 
+      # The value a value_text stands for (a turn's value in the journal).
+      def self.decode_value(text, limits:)
+        tree = JSON.parse(text, max_nesting: JSON_NESTING, allow_nan: false, create_additions: false)
+        raise Error, "a value text is [root, objects]" unless tree.is_a?(Array) && tree.length == 2
+
+        document = CanonicalJSON.generate({ "format" => FORMAT, "objects" => tree[1], "locals" => [["value", tree[0]]],
+                                            "functions" => [] })
+        decode(document, limits: limits).locals.fetch("value")
+      rescue JSON::ParserError, JSON::NestingError, CanonicalJSON::Error
+        raise Error, "not a value text"
+      end
+
       # The environment a snapshot stands for, as fresh objects. Raises
       # Error on anything that encode would not have produced.
       def self.decode(text, limits:, max_bytes: 16 * 1024 * 1024)

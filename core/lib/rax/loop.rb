@@ -8,6 +8,7 @@ require "rax/keyed"
 require "rax/model"
 require "rax/observation"
 require "rax/script"
+require "rax/recovery"
 
 module Rax
   # The agent loop (design 6.5): plain Ruby on the public parts. Each step
@@ -52,14 +53,48 @@ module Rax
       @state = :new
     end
 
-    # Opens the session with the person's task.
-    def start(task)
-      raise ArgumentError, "the loop has started" unless @state == :new
+    # A loop over an existing session's journal, after a crash or a stop
+    # (design 7.5): the state is the last committed snapshot and the
+    # conversation rebuilt from the journal. An interrupted turn is aborted;
+    # its outward effects without a result need the person (needs_attention,
+    # resolved with Rax::Loop.resolve); until then the loop is :suspended.
+    # The tools and limits must be the session's own.
+    def self.recover(**options)
+      loop = new(**options)
+      loop.restore_from_journal
+      loop
+    end
 
-      config = { "tools" => @tools.map { |t| [t.target, t.specs.keys.sort] }.sort, "limits" => limits_tree,
-                 "model" => @model.name, "max_output_tokens" => @max_output_tokens, "options" => @options }
-      @journal.append_durable(:session_open, config_digest: "sha256:#{Digest::SHA256.hexdigest(CanonicalJSON.generate(config))}")
+    # Records the person's resolution of an effect whose outcome was
+    # unknown (outcome "executed" or "not_executed"), and resumed once none
+    # is left.
+    def self.resolve(journal, turn:, seq:, outcome:, by:)
+      raise ArgumentError, "outcome is executed or not_executed" unless %w[executed not_executed].include?(outcome)
+
+      records = journal.records
+      pending = Recovery.unresolved(records)
+      unless pending.any? { |r| r["turn"] == turn && r["seq"] == seq }
+        raise ArgumentError, "turn #{turn} seq #{seq} has no unresolved needs_attention"
+      end
+
+      journal.append_durable(:resolution, turn: turn, seq: seq, outcome: outcome, by: by)
+      journal.append_durable(:resumed, by: by) if pending.length == 1
+    end
+
+    # Opens the session with the person's task.
+    # (After a crash before the task was recorded, a recovered loop is
+    # :opened and takes the task here too.)
+    def start(task)
+      raise ArgumentError, "the loop has started" unless %i[new opened].include?(@state)
+
+      if @state == :new
+        config = CanonicalJSON.generate(config_tree)
+        @journal.append_durable(:session_open, config_digest: "sha256:#{Digest::SHA256.hexdigest(config)}",
+                                               config_ref: @journal.blobs.put(config))
+      end
       user(task)
+    rescue JournalFailure
+      @state = :suspended
     end
 
     # The person's answer to a message (after :waiting_user).
@@ -67,29 +102,44 @@ module Rax
       raise ArgumentError, "the loop is not waiting for the person" unless @state == :waiting_user
 
       user(text)
+    rescue JournalFailure
+      @state = :suspended
     end
+
+    attr_reader :state
 
     # One model call and, when the answer has a ruby block, one turn.
     # Returns :continue, :finished, :waiting_user or :suspended.
+    # A journal failure suspends the loop at once without writing more
+    # (design 7.3): recovery continues from what is on disk.
     def step
       raise ArgumentError, "the loop is #{@state}" unless @state == :ready
 
-      response = ask
-      return @state = :suspended unless response
+      if @pending_code
+        code, extra = @pending_code
+        @pending_code = nil
+      else
+        response = ask
+        return @state = :suspended unless response
 
-      @messages << { "role" => "assistant", "content" => response.text }
-      blocks = response.text.scan(FENCE).map(&:first)
-      return @state = :waiting_user if blocks.empty?
+        @messages << { "role" => "assistant", "content" => response.text }
+        blocks = response.text.scan(FENCE).map(&:first)
+        return @state = :waiting_user if blocks.empty?
 
-      @state = run_turn(blocks.first, extra_blocks: blocks.length - 1)
+        code = blocks.first
+        extra = blocks.length - 1
+      end
+      @state = run_turn(code, extra_blocks: extra)
       @state == :ready ? :continue : @state
+    rescue JournalFailure
+      @state = :suspended
     end
 
     # Steps until the task finishes, waits for the person or is suspended,
     # or max_steps model calls were made.
     def run(max_steps:)
       max_steps.times do
-        break unless step == :continue
+        break unless @state == :ready && step == :continue
       end
       SessionSummary.new(status: @state, answer: @answer, turns: @turn, model_calls: @model_calls)
     end
@@ -149,7 +199,7 @@ module Rax
         @handler.run(turn: @turn, attempt: attempt) do
           Script.run(code, locals: state.locals, functions: state.functions, limits: @limits, tools: @tools)
         end
-      rescue NeedsAttention, Effects::Divergence => e
+      rescue NeedsAttention, Divergence => e
         @journal.append_durable(:abort, turn: @turn, attempt: attempt, reason: e.class.name)
         @journal.append_durable(:suspended, reason: e.message[0, 500])
         return :suspended
@@ -163,16 +213,18 @@ module Rax
           nil
         end
       end
-      end_turn(outcome, attempt)
+      end_turn(outcome, attempt, extra_blocks)
       if outcome.status == :ok
         changes = Script::Changes.between(before, state.locals, state.functions, max_nodes: @limits.max_value_nodes)
+        lines = CanonicalJSON.generate(changes.map { |change| Observation.change_line(change) })
         @snapshot = snapshot
         @journal.append_durable(:turn_commit, turn: @turn, attempt: attempt, snapshot_ref: @journal.blobs.put(snapshot),
-                                              snapshot_digest: "sha256:#{Digest::SHA256.hexdigest(snapshot)}")
+                                              snapshot_digest: "sha256:#{Digest::SHA256.hexdigest(snapshot)}",
+                                              changes_ref: @journal.blobs.put(lines))
       else
         @journal.append_durable(:abort, turn: @turn, attempt: attempt, reason: outcome.status.to_s)
       end
-      observe(outcome, attempt, changes, extra_blocks)
+      observe(attempt)
       return :ready unless outcome.status == :ok && outcome.finished
 
       @answer = outcome.value
@@ -185,10 +237,12 @@ module Rax
                    finished: false)
     end
 
-    def end_turn(outcome, attempt)
+    def end_turn(outcome, attempt, extra_blocks)
       fields = { turn: @turn, attempt: attempt, status: outcome.status.to_s, steps: outcome.steps,
-                 effects: outcome.effects, output_ref: @journal.blobs.put(outcome.output) }
+                 effects: outcome.effects, output_ref: @journal.blobs.put(outcome.output),
+                 output_truncated: outcome.output_truncated, finished: outcome.finished, extra_blocks: extra_blocks }
       if outcome.status == :ok
+        fields[:shown_ref] = @journal.blobs.put(Observation.shown(outcome.value))
         text = begin
           Script::Snapshot.value_text(outcome.value, max_nodes: @limits.max_value_nodes).first
         rescue Script::Snapshot::Error
@@ -201,19 +255,68 @@ module Rax
       @journal.append(:turn_end, **fields)
     end
 
-    def observe(outcome, attempt, changes, extra_blocks)
-      text = Observation.render(keys: @keys, turn: @turn, attempt: attempt, outcome: outcome, changes: changes,
-                                effects: Conversation.effect_lines(@journal.records, turn: @turn, attempt: attempt))
-      if extra_blocks.positive?
-        text += "\n(only the first ruby block ran; #{extra_blocks} more #{extra_blocks == 1 ? "was" : "were"} ignored)"
-      end
-      @journal.append(:observation, turn: @turn, content_ref: @journal.blobs.put(text))
+    # The observation is rendered from the journal alone, as recovery
+    # renders it (design 6.4).
+    def observe(attempt)
+      text = Conversation.observation(@journal.records, @journal.blobs, keys: @keys, turn: @turn, attempt: attempt)
+      @journal.append_durable(:observation, turn: @turn, content_ref: @journal.blobs.put(text))
       @messages << { "role" => "user", "content" => text }
     end
 
-    def limits_tree
-      @limits.to_h.transform_keys(&:to_s).transform_values { |v| v.is_a?(Float) ? v.to_s : v }
+    # What a session is configured with; recovery and replay take the tools'
+    # manifests and the limits from it.
+    def config_tree
+      { "tools" => Effects.manifest(@tools), "limits" => @limits.to_h.transform_keys(&:to_s),
+        "max_output_tokens" => @max_output_tokens, "options" => @options }
     end
+
+    # Used by Loop.recover.
+    def restore_from_journal
+      records = @journal.records
+      open = records.find { |r| r["t"] == "session_open" }
+      return @state = :new unless open # the crash came before the session was opened
+
+      config = Conversation.text(@journal.blobs, open.fetch("config_ref"))
+      raise ArgumentError, "the tools, limits or options differ from the session's" unless config == CanonicalJSON.generate(config_tree)
+
+      return @state = :opened unless records.any? { |r| r["t"] == "user_message" }
+
+      Recovery.interrupt_open_turn!(@journal, records)
+      records = @journal.records
+      @turn = records.select { |r| r["t"] == "turn_begin" }.map { |r| r["turn"] }.max || 0
+      @model_calls = records.count { |r| r["t"] == "model_request" }
+      commit = records.reverse.find { |r| r["t"] == "turn_commit" }
+      @snapshot = Conversation.text(@journal.blobs, commit["snapshot_ref"]) if commit
+      unless Recovery.unresolved(records).empty?
+        @journal.append_durable(:suspended, reason: "needs_attention") unless records.last["t"] == "suspended"
+        @messages = Conversation.current(records, @journal.blobs)
+        return @state = :suspended
+      end
+
+      Recovery.observe_missing!(@journal, records, @keys)
+      @journal.append_durable(:recovered, from_turn: @turn)
+      records = @journal.records
+      @messages = Conversation.current(records, @journal.blobs)
+      @state = :ready
+      last_end = records.reverse.find { |r| r["t"] == "turn_end" }
+      if last_end && last_end["finished"] && last_end["turn"] == @turn &&
+         records.any? { |r| r["t"] == "turn_commit" && r["turn"] == @turn }
+        @answer = Script::Snapshot.decode_value(Conversation.text(@journal.blobs, last_end["value_ref"]), limits: @limits)
+        return @state = :finished
+      end
+      last = @messages.last
+      return unless last && last["role"] == "assistant"
+
+      blocks = last["content"].scan(FENCE).map(&:first)
+      response_at = records.rindex { |r| r["t"] == "model_response" }
+      ran = records[response_at..].any? { |r| r["t"] == "turn_begin" }
+      if blocks.empty? || ran
+        @state = :waiting_user
+      else
+        @pending_code = [blocks.first, blocks.length - 1]
+      end
+    end
+    public :restore_from_journal
   end
 
   # The conversation as the journal records it (design 6.3, S8 acceptance
@@ -232,19 +335,9 @@ module Rax
     # The messages before each model request, in order: user messages,
     # model responses and observations, as the loop appended them.
     def self.messages(records, blobs)
-      messages = []
-      requests = []
-      records.each do |record|
-        case record["t"]
-        when "user_message" then messages << { "role" => "user", "content" => text(blobs, record["text_ref"]) }
-        when "model_request" then requests << messages.map(&:dup) if record["attempt"] == 1
-        when "model_response"
-          response = JSON.parse(text(blobs, record["response_ref"]))
-          messages << { "role" => "assistant", "content" => response.fetch("text") }
-        when "observation" then messages << { "role" => "user", "content" => text(blobs, record["content_ref"]) }
-        end
+      records.each_index.select { |i| records[i]["t"] == "model_request" && records[i]["attempt"] == 1 }.map do |i|
+        current(records[0...i], blobs)
       end
-      requests
     end
 
     # The effect lines of a turn for its observation: sequence number,
@@ -260,9 +353,54 @@ module Rax
       end
     end
 
+    # The observation of a finished, failed or interrupted turn, rendered
+    # from its records alone (design 6.4); the live loop and recovery both
+    # use it, so they cannot differ.
+    def self.observation(records, blobs, keys:, turn:, attempt:)
+      mine = records.select { |r| r["turn"] == turn && r["attempt"] == attempt }
+      ended = mine.find { |r| r["t"] == "turn_end" }
+      commit = mine.find { |r| r["t"] == "turn_commit" }
+      effects = Recovery.effect_lines(records, turn, attempt)
+      note = nil
+      parts =
+        if ended
+          extra = ended["extra_blocks"].to_i
+          note = "(only the first ruby block ran; #{extra} more #{extra == 1 ? "was" : "were"} ignored)" if extra.positive?
+          status = ended["status"].to_sym
+          Observation::Parts.new(
+            status: status, steps: ended["steps"], effects: ended["effects"], finished: ended["finished"] && !commit.nil?,
+            shown: ended["shown_ref"] && text(blobs, ended["shown_ref"]),
+            error: ended["error_ref"] && text(blobs, ended["error_ref"]), output: text(blobs, ended["output_ref"]),
+            output_truncated: ended["output_truncated"], changes: commit ? JSON.parse(text(blobs, commit["changes_ref"])) : []
+          )
+        else
+          reason = mine.find { |r| r["t"] == "abort" }&.fetch("reason") || "unknown"
+          Observation::Parts.new(
+            status: :aborted, steps: 0, effects: effects.length, finished: false, shown: nil,
+            error: "turn #{turn} was interrupted (#{reason}); its changes to variables and functions were dropped, and " \
+                   "the effects listed below had already happened as shown",
+            output: "", output_truncated: false, changes: []
+          )
+        end
+      Observation.render_parts(keys: keys, turn: turn, attempt: attempt, parts: parts, effects: effects, note: note)
+    end
+
+    # Every message so far, in order.
+    def self.current(records, blobs)
+      messages = []
+      records.each do |record|
+        case record["t"]
+        when "user_message" then messages << { "role" => "user", "content" => text(blobs, record["text_ref"]) }
+        when "model_response"
+          messages << { "role" => "assistant", "content" => JSON.parse(text(blobs, record["response_ref"])).fetch("text") }
+        when "observation" then messages << { "role" => "user", "content" => text(blobs, record["content_ref"]) }
+        end
+      end
+      messages
+    end
+
     def self.text(blobs, name)
       blobs.get(name).dup.force_encoding(Encoding::UTF_8)
     end
-    private_class_method :text
   end
 end
