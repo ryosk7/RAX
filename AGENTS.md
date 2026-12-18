@@ -1,21 +1,21 @@
 # RAX: brief for every agent (orchestrator, implementers and reviewers)
 
-RAX (Ruby Agent Execution) is an LLM agent harness whose harness functions are Ruby language features: Fiber
-suspends the agent at effects and approvals, capabilities are Ruby objects, Binding and objects hold session state
-(Prism intake and refinement dialects are core-later). The LLM acts by writing Ruby that runs in a persistent guest
-session.
+RAX (Ruby Agent Execution) is an LLM agent harness that runs inside Ruby. A Ruby program owns the agent loop and
+calls the LLM as an effect; the LLM acts by writing Ruby, which RAX parses with Prism and interprets as an allowlisted
+subset (RAX Script), never `eval`ed. Every effect goes through one Fiber-based handler that authorizes, journals and
+replays it.
 
-Design: docs/design/rax-design.md (the v1 design, D-0005, D-0006). Its measured evidence is docs/design/evidence.md.
+Design: docs/design/rax-design.md (D-0007, D-0008, D-0009). Its measured evidence is docs/design/evidence.md.
 Read the sections your task names before writing code.
 Decisions: docs/decisions (one file each). They are fixed constraints: never contradict one; a change of scope or
 of a decision needs the person's OK first. Roadmap: docs/roadmaps/core.md; a spec names its step (`core/S3`),
-whose content and acceptance criteria are in design §13 (Plan) under the same step number.
+whose content and acceptance criteria are in design section 13 (Plan) under the same step number.
 
-Architecture in one paragraph: a minimal trusted core (Ruby, `rax-core`) holds everything that enforces — policy
-decisions, secrets, the journal of record, the LLM loop. The agent's code runs in a native CRuby 4.0.x guest
-(`rax-guest`) under bubblewrap + seccomp + cgroup v2. Nothing inside the guest is trusted, including the guest
-driver: same-VM code can rewrite anything (measured). The core never loads Prism. Recovery replays the journal;
-divergence fail-stops, and what replay cannot see is listed in design §8.5.
+Architecture in one paragraph: one harness process (Ruby, one user, one session) holds the loop, the interpreter, the
+effect handler, the adapters, the journal and the vault. The trust boundary is the interpreter: the LLM's code is
+data the interpreter walks, and it reaches only RAX values and granted capabilities. Same-VM isolation of real Ruby
+does not exist (measured: Ruby::Box, Ractor), so nothing from a snippet ever reaches `eval`, `send` or any reflective
+method. Recovery restores the last committed snapshot plus the journal and repeats no external effect.
 
 What good work looks like here:
 - Ruby 4.0.x as pinned in `.ruby-version`; standard library and bundled gems only unless the spec adds a
@@ -23,18 +23,19 @@ What good work looks like here:
 - Small and direct. Prefer `Data` value objects and explicit interfaces; no speculative abstractions, no defensive
   code for inputs the spec declares out of scope.
 - Tests are minitest under `test/`, run by `make verify`. They never call a real LLM, the network, or real
-  user state; use temp dirs and fakes. Tests that need bubblewrap/cgroups skip with a clear reason when the host
-  lacks them, and say so in the output.
-- Never trust guest output in the core: every frame, path and value from the guest is attacker input.
-- Determinism matters: no wall-clock, random or object_id leaks into anything the journal or replay compares; in the
-  guest, time and entropy go through the pins of design §8.5.
+  user state; use temp dirs, scripted models and loopback fakes.
+- Never trust the LLM's output: snippets, model text and every value a snippet computes are attacker input. The
+  interpreter is deny-by-default; adding a node type or method is a security change and needs an escape-corpus test.
+- Determinism matters: no wall-clock, random or object_id leaks into anything the journal or replay compares; in
+  RAX Script, time and entropy are effects (design 5.8).
 - State files are written atomically (temp file + rename, fsync where the design says so).
 - Everything in the repository is English: code, identifiers, interface text, logs, docs and commit messages.
-- Never weaken or skip tests, lint, the verify entrypoint, the escape-probe suite or the determinism checks.
+- Never weaken or skip tests, lint, the verify entrypoint, the escape corpus or the determinism checks.
 
 For reviewers:
 - A blocking finding needs a concrete failing scenario inside the spec's input domain, and how to reproduce it.
-- Security findings about the guest boundary are blocking when they give guest code a path to the core's
-  secrets, policy, journal or the host; cite the design section the change breaks.
+- Security findings about the interpreter boundary are blocking when they give a snippet a path to a real Ruby
+  method or object outside the tables, the vault, the policy, the journal or the host; cite the design section the
+  change breaks.
 - Inputs the spec lists as out of scope, unlikely pathological values, style and taste are minor, never blocking.
 - Prefer one precise finding with evidence over many speculative ones.

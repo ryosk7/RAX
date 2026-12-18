@@ -1,6 +1,7 @@
 # RAX design evidence
 
-The measured results `docs/design/rax-design.md` relies on, and the external sources it cites. Each entry says what was
+The measured results `docs/design/rax-design.md` relies on (E1-E7, E9, E10, E12 and E16-E23 measured the old
+guest design of D-0005/D-0006 and are kept as its record), and the external sources it cites. Each entry says what was
 measured, on what, the result, and the design sections that use it. The original working notes were not carried into
 the repository (D-0005); this file is the record the design cites. The steps of the design's Plan rebuild the relevant checks as tests.
 
@@ -11,6 +12,7 @@ Unless an entry says otherwise:
 - Host: one Linux 6.14 x86_64 machine, cgroup v2, unprivileged user namespaces enabled, bubblewrap 0.9.0, a user
   systemd instance (`systemd-run --user` available), about 950 mounts in the host's mount table.
 - Ruby: CRuby 4.0.7 (`x86_64-linux`, Prism built in) for both host and guest, standard library only, no extra gems.
+  RAX is pinned to 4.0.10 since D-0008 (security fixes only over 4.0.7); entries measured on 4.0.10 say so.
 - Timings: single machine, single or a few runs, medians where stated; no variance statistics.
 - "Spike" means a throw-away prototype written to answer one question; "review" means a script run by a design
   reviewer to check a claim.
@@ -322,6 +324,47 @@ Unless an entry says otherwise:
   The wrapper's own overhead was within noise (x0.99). Whether other C functions check for interrupts was not tested.
   An in-guest cutoff therefore lands at a timing-dependent point.
 - **Used by**: design 10.2.
+
+## E24. Ractor is not a security boundary (Ruby 4.0.7)
+
+- **Measured** (Ruby 4 API survey, 2026-12-18; scripts s2_ractor_isolation.rb, s2b_ractor_escape.rb, s2c_procmem.rb,
+  s2d_ractor_tp_box.rb in the session scratchpad, not kept): the main Ractor held an unshared secret built at run time,
+  a policy class `Policy.allow? => false`, an enabled TracePoint and an environment variable; code in a new Ractor
+  tried to reach them.
+- **Result**: blocked: constants referring to main's unshareable objects (`Ractor::IsolationError`), `Ractor.main[:k]`,
+  `ObjectSpace._id2ref`, `ObjectSpace.each_object` (it saw none of main's objects), `Fiddle.dlopen`
+  (`Ractor::UnsafeError`). Not blocked: `eval("def Policy.allow?(_) = true")` changed main's decision;
+  `Kernel.prepend` applied to every Ractor; `ENV` writes were visible to main; `File` reads and writes, backticks and
+  `spawn`, `Process.kill` and, with `RUBY_BOX=1`, `Ruby::Box.main.eval` worked; reading `/proc/self/mem` recovered the
+  secret only main held. Ruby 4.1's class-ownership rule (#22226) is expected to stop the method rewrite only.
+- **Used by**: design 9.1, 12.
+
+## E25. `error_highlight` and eval'd code
+
+- **Measured** (the same survey, script s4/s4b): failing calls in code run by `binding.eval`, `Kernel#eval` and
+  `RubyVM::InstructionSequence.compile_prism(...).eval`, with and without `RubyVM.keep_script_lines = true`.
+- **Result**: no caret or code excerpt in any form; code loaded from a file showed them. The failing call node could
+  still be found with `RubyVM::AbstractSyntaxTree.node_id_for_backtrace_location` and Prism's `node_id`.
+- **Used by**: design 5.5.
+
+## E26. A hand-written Fiber scheduler aborted the VM
+
+- **Measured** (the same survey, script s3d): `Thread.new {}.join` inside a Fiber under a minimal hand-written
+  `Fiber::Scheduler`.
+- **Result**: the VM aborted with `[BUG] pthread_mutex_lock: Invalid argument` in 3 runs of 3. The cause was not
+  found. Separately, a `blocking_operation_wait` hook that called the work inside a non-blocking Fiber recursed into
+  `SystemStackError`; wrapping it in `Fiber.blocking` fixed that.
+- **Used by**: design 4.2, 9.3.
+
+## E27. Prism diagnostics and an allowlist check
+
+- **Measured** (the same survey, script s4; rechecked on Ruby 4.0.10 on 2026-12-18): `Prism.parse` errors on broken
+  snippets, and a deny-by-default check of node types and receiver/method pairs.
+- **Result**: errors come as structured records with messages such as "expected an expression after `=`" and
+  locations. The check rejected `ConstantReadNode`, `XStringNode`, `DefNode` (in that experiment) and calls to `eval`;
+  200 lines took 0.78 ms. `DidYouMean::SpellChecker.new(dictionary: %w[list read write]).correct("lst")` gave
+  `["list"]`. `Regexp.timeout=` and `Regexp.linear_time?` exist on 4.0.10.
+- **Used by**: design 5.1, 5.4, 5.5.
 
 ## Not measured
 
