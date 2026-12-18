@@ -169,7 +169,9 @@ The driver shares heap and fds with the snippet; a snippet forged a frame with `
 
 Types are `Data.define`. Only JSON crosses between core and guest; the core never `Marshal.load`s untrusted data.
 Built in S1: `Rax::CanonicalJSON`, `Rax::SessionKeys`, `Rax::Keyed`, `Rax::EffectRequest`, `Rax::TreeDigest`,
-`Rax::Epoch`, `Rax::EpochBundle`.
+`Rax::Epoch`, `Rax::EpochBundle`. Built in S2: `Rax::LLMRequest`, `Rax::LLMResponse`, `Rax::Provider` with
+`Rax::Provider::Anthropic`, `Rax::HTTPTransport`, `Rax::SSE`, `Rax::Conversation`, and minimal `Rax::Journal` and
+`Rax::BlobStore`.
 
 ### 4.1 Common types
 
@@ -208,15 +210,17 @@ JSON (content blocks, `stop_reason`, `usage`, model, id) is stored unchanged; te
 `tool_use` ids and inputs are never rebuilt. The next request's `messages` = the previous request's messages + the
 assistant message made of the stored blocks + one user message with the new `tool_result` blocks (or the person's
 text). History is never rewritten: prompt caching matches prefix bytes and thinking blocks must be returned unmodified
-[docs: Claude docs, prompt caching and extended thinking]. `llm_request` stores a blob and canonical digest of the
-full request; a test fixes that one journal always rebuilds the same request bytes. **Cache breakpoints (4.4) are
+[docs: Claude docs, prompt caching and extended thinking]. `llm_request` stores the full request bytes as a blob, whose
+name is their keyed digest (7.4); a test fixes that one journal always rebuilds the same request bytes. **Cache breakpoints (4.4) are
 applied only at serialization** and are not part of the conversation of record: the record holds the messages without
 `cache_control`, and the adapter places the markers by position, so the request bytes are a pure function of the record
 and the breakpoint placement [inference].
 
 ```ruby
 module Rax::Provider
-  def complete(request: Rax::LLMRequest, on_event: nil) -> Rax::LLMResponse   # complete response only
+  def serialize(request) -> String        # the exact request bytes, markers included (CanonicalJSON)
+  def complete(request: Rax::LLMRequest, on_event: nil) -> Rax::Provider::Completion(native:, ttft_ms:)
+  def response(native, raw_ref:) -> Rax::LLMResponse   # after the native JSON is stored as a blob
   def classify_error(e) -> :rate_limited | :overloaded | :transient | :invalid | :auth | :refusal
 end
 # LLMRequest  = Data.define(:model, :system_blocks, :tools, :messages, :cache_breakpoints, :max_output_tokens, :options)
@@ -908,8 +912,8 @@ therefore give another `payload_mac` and `idem_key`.
 | observation tag `k` | `HMAC-SHA256(K_digest, "obs:#{turn}:#{attempt}")`, first 8 base64url characters (4.4) | unforgeable tags |
 
 Every use of `K_digest` starts its input with its own label, so a value of one kind never equals one of another (a
-snippet stored as a blob has a blob name unlike its `code_digest`) [inference]. S1's `Rax::Keyed.code_digest` and
-`blob_name` predate the labels and gain them in S2.
+snippet stored as a blob has a blob name unlike its `code_digest`) [inference]. The labels were added in S2;
+values computed by S1's unlabelled functions were never persisted.
 
 Keys are per session, so low-entropy requests (`chat.post(text: "yes")`) cannot be brute-forced from the journal
 without them. `idem_key` contains the logical turn, so the same request at the same position after an abort gets the
@@ -930,7 +934,7 @@ arrive with attenuation (core-later S15).
 | `session_open` | `tenant` (single user, field kept: U12), `epoch` | yes |
 | `cap_grant` | 7.5 | yes |
 | `user_message` | `text_ref` (the person's task or reply) | yes |
-| `llm_request` | `attempt`, `request_digest`, `request_ref`, `model` (before sending) | yes |
+| `llm_request` | `attempt`, `request_ref` (its blob name is the keyed digest of the request bytes), `model` (before sending) | yes |
 | `llm_response` | `response_ref` (native JSON), `stop_reason`, `usage`, `model`, `ttft_ms` | yes |
 | `turn_begin` | `turn`, `attempt`, `tool_use_id`, `code_ref`, `code_digest` (before `turn_start`) | yes |
 | `effect_req` | `seq`, `path`, `target`, `method`, `resource`, `payload_ref` (none if denied), `payload_mac`, `idem_key`, `effect_class`, `egress` | no |

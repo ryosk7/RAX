@@ -40,22 +40,45 @@ module Rax
       ("ik_" + base64url(OpenSSL::HMAC.digest("SHA256", keys.idem, data))).freeze
     end
 
-    # HMAC(K_digest, bytes) over the raw bytes of a code snippet, any
-    # encoding, hashed as binary: tamper detection (design §7.4).
+    # Every use of K_digest starts its input with its own label (design
+    # §7.4), so a value of one kind never equals a value of another: a
+    # snippet stored as a blob has a blob name unlike its code_digest.
+    CODE_LABEL = "code:".b.freeze
+    BLOB_LABEL = "blob:".b.freeze
+    OUTPUT_LABEL = "out:".b.freeze
+
+    # HMAC(K_digest, "code:" + bytes) over the raw bytes of a code snippet,
+    # any encoding, hashed as binary: tamper detection (design §7.4).
     def self.code_digest(keys, bytes)
       check_keys(keys)
       check_bytes(bytes)
-      hex_hmac(keys.digest, bytes.b)
+      hex_hmac(keys.digest, CODE_LABEL + bytes.b)
     end
 
-    # HMAC(K_digest, plaintext) over the raw bytes of a blob's plaintext:
-    # the blob's content-addressed file name (design §7.4). Shares the
-    # digest key with code_digest as the design specifies; the two live in
-    # different namespaces (a journal field versus a file name).
+    # HMAC(K_digest, "blob:" + plaintext) over the raw bytes of a blob's
+    # plaintext: the blob's content-addressed file name (design §7.4).
     def self.blob_name(keys, plaintext)
       check_keys(keys)
       check_bytes(plaintext)
-      hex_hmac(keys.digest, plaintext.b)
+      hex_hmac(keys.digest, BLOB_LABEL + plaintext.b)
+    end
+
+    # HMAC(K_digest, "out:" + bytes) over the stdout or stderr bytes the
+    # core captured: output comparison in replay (design §6.1, §7.4).
+    def self.output_digest(keys, bytes)
+      check_keys(keys)
+      check_bytes(bytes)
+      hex_hmac(keys.digest, OUTPUT_LABEL + bytes.b)
+    end
+
+    # The observation tag k: the first 8 base64url characters of
+    # HMAC(K_digest, "obs:#{turn}:#{attempt}") (design §4.4, §7.4). The guest
+    # cannot compute it, so it cannot forge an observation frame.
+    def self.observation_tag(keys, turn:, attempt:)
+      check_keys(keys)
+      check_position(turn)
+      check_position(attempt)
+      base64url(OpenSSL::HMAC.digest("SHA256", keys.digest, "obs:#{turn}:#{attempt}"))[0, 8].freeze
     end
 
     def self.hex_hmac(key, data)
@@ -85,7 +108,7 @@ module Rax
     def self.check_position(number)
       return if number.is_a?(Integer) && number >= 0
 
-      raise ArgumentError, "turn and seq must be non-negative Integers"
+      raise ArgumentError, "turn, seq and attempt must be non-negative Integers"
     end
 
     def self.check_bytes(string)

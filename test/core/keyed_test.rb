@@ -144,13 +144,33 @@ module Rax
       assert_equal for_turn_seq.call(3, 5), Keyed.idem_key(KEYS, turn: 3, seq: 5, request: REQUEST)
     end
 
+    # Each use of K_digest carries its own label (design §7.4).
     def test_known_answer_code_digest_and_blob_name
       snippet = "def tool\n  1\nend".b
-      assert_equal OpenSSL::HMAC.hexdigest("SHA256", DIGEST_KEY, snippet),
+      assert_equal OpenSSL::HMAC.hexdigest("SHA256", DIGEST_KEY, "code:".b + snippet),
                    Keyed.code_digest(KEYS, snippet)
       plaintext = "the plaintext bytes".b
-      assert_equal OpenSSL::HMAC.hexdigest("SHA256", DIGEST_KEY, plaintext),
+      assert_equal OpenSSL::HMAC.hexdigest("SHA256", DIGEST_KEY, "blob:".b + plaintext),
                    Keyed.blob_name(KEYS, plaintext)
+    end
+
+    def test_known_answer_output_digest_and_observation_tag
+      bytes = "got: buy milk\n".b
+      assert_equal OpenSSL::HMAC.hexdigest("SHA256", DIGEST_KEY, "out:".b + bytes),
+                   Keyed.output_digest(KEYS, bytes)
+      mac = OpenSSL::HMAC.digest("SHA256", DIGEST_KEY, "obs:5:2")
+      assert_equal [mac].pack("m0").tr("+/", "-_").delete("=")[0, 8],
+                   Keyed.observation_tag(KEYS, turn: 5, attempt: 2)
+      assert Keyed.observation_tag(KEYS, turn: 5, attempt: 2).frozen?
+      refute_equal Keyed.observation_tag(KEYS, turn: 5, attempt: 1),
+                   Keyed.observation_tag(KEYS, turn: 5, attempt: 2)
+    end
+
+    # The same bytes under different labels never give the same value.
+    def test_digest_labels_separate_the_kinds
+      bytes = "puts 1".b
+      values = [Keyed.code_digest(KEYS, bytes), Keyed.blob_name(KEYS, bytes), Keyed.output_digest(KEYS, bytes)]
+      assert_equal 3, values.uniq.length
     end
 
     # Criterion 6: shape of the idem key, for a position with digits in it.
@@ -331,6 +351,9 @@ module Rax
       assert_raises(ArgumentError) { Keyed.idem_key(KEYS, turn: "0", seq: 0, request: REQUEST) }
       assert_raises(ArgumentError) { Keyed.code_digest(KEYS, nil) }
       assert_raises(ArgumentError) { Keyed.blob_name(KEYS, 42) }
+      assert_raises(ArgumentError) { Keyed.output_digest(KEYS, nil) }
+      assert_raises(ArgumentError) { Keyed.observation_tag(KEYS, turn: -1, attempt: 1) }
+      assert_raises(ArgumentError) { Keyed.observation_tag(KEYS, turn: 1, attempt: "1") }
     end
   end
 end

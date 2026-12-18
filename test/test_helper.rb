@@ -2,3 +2,19 @@
 
 require "minitest/autorun"
 require "rax/canonical_json"
+require "net/http"
+
+# Tests never reach the network (AGENTS.md): any Net::HTTP connection to a
+# host other than loopback fails the test run loudly.
+module RaxNoNetwork
+  LOOPBACK = %w[127.0.0.1 ::1 localhost].freeze
+
+  def connect
+    [address, conn_address].each do |host|
+      raise "test tried to reach #{host}: tests must not use the network" unless LOOPBACK.include?(host)
+    end
+
+    super
+  end
+end
+Net::HTTP.prepend(RaxNoNetwork)
