@@ -17,18 +17,21 @@ module Rax
       '1.public_send(:+, 2)', '1.method(:+)', '1.instance_variable_get(:@a)', '1.instance_eval { 2 }',
       '"x".instance_exec { 1 }', 'binding', 'binding.local_variable_get(:x)', 'system("id")', 'exec("id")',
       'spawn("id")', '`id`', '%x(id)', 'open("|id")', 'require "socket"', 'load "x.rb"', 'exit', 'abort',
-      'exit!', 'fork', 'sleep 1', 'srand 1', 'rand', 'gets', 'puts 1', 'p 1', 'format("%p", 1)', 'trap("INT") { }',
+      'exit!', 'fork', 'sleep 1', 'srand 1', 'rand', 'gets', 'puts 1', 'p 1', 'trap("INT") { }',
       'catch(:x) { }', 'throw :x', 'loop { }', 'lambda { }', 'proc { }', '->(x) { x }', 'def f; end',
       'class A; end', 'module M; end', 'class << self; end', 'self', 'self.class', '__method__', '__FILE__',
-      '__dir__', '$stdout.puts 1', '$0', '@x', '@@x', 'defined?(x)', 'x = :"a#{1}"', '"eval".to_sym',
+      '__dir__', '$stdout.puts 1', '$0', '@x', '@@x', 'defined?(x)', 'x = :"a#{1}"', '"eval".to_sym', 'Integer("1", 2, 3)', 'Float([])',
       '"abc".intern', '1.class', '1.object_id', '1.dup', '"a".freeze', '1.frozen?', '1.singleton_class',
       '1.extend(Comparable)', '1.then { }', 'nil.instance_variables', '[1].pack("w")', '"a".unpack("C*")',
       '"a".encode("UTF-16")', '"a".force_encoding("BINARY")', '1.respond_to?(:x)', '1.is_a?(Integer)',
-      '[1].each { |x| x }', '[1].map(&:to_s)', 'h = {}; h.default = 1', 'h = {}; h.compare_by_identity',
-      'Hash.new { |h, k| h[k] = 1 }', 'a = [1]; a.cycle', '1.0.to_r', '1i', '1r', 'BEGIN { }', 'END { }',
+      '[1].each(&:instance_eval)', '[1].map(&:send)', '[1, 2].inject(:send)', '[1].inject(0, :instance_eval)', 'h = {}; h.default = 1', 'h = {}; h.compare_by_identity',
+      'Hash.new { |h, k| h[k] = 1 }', 'a = [1]; a.cycle', '1.0.to_r', '1i', '1r', '[1].each_with_index.class', '(1..).each_slice(2)', '(1..).to_a', '(..1).to_a', '(1..).find_index(5)', 'BEGIN { }', 'END { }',
       'alias foo bar', 'undef foo', 'x = 1; x => y', 'case 1; in Integer; end', 'retry', 'redo',
       'a, *b = 1, 2', 'f(*[1])', 'f(**{})', 'f(&nil)', '[1].first(&:x)', 'x.y = 1', 'x = {}; x.y += 1',
-      '/(a+)+$/.match?("a")', '"a" =~ /a/', '$~', '$1', '"#{`id`}"', '"#@x"', 'Integer("1")', 'Float("1")',
+      '/(a)\\1/.match?("a")', '/a/o', '/#{1}/', '$~', '$1', '"a".gsub(/a/) { |m| eval(m) }',
+      '[1].each_with_object([]) { |x, m| m.send(:push, x) }', '[1].each { |x; y| y }', '[1].each { |*x| x }', '[1].each { |x = 1| x }',
+      '[1].each { |a, (b, *c)| a }', '[1].map(&method(:p))', '[[1]].each { |(a, b)| a.instance_eval }', '{a: 1}.each { |k, v| k.to_proc }',
+      'x = [2, 1]; x.sort { |a, b| a.send(:<=>, b) }', 'begin; 1; rescue x; end', 'format("%p", 1)', 'format("%1$s", 1)', 'format("%*d", 1, 2)', '"#{`id`}"', '"#@x"',
       'Comparable', 'BasicObject', 'Rax::Denied::Foo', 'begin; rescue Exception::Foo; end', 'raise Rax::Script::RaxError',
       'x = 1; x.instance_variable_set(:@a, 1)', 'nil.to_s.instance_eval { }', '__send__(:system, "id")',
     ].freeze
@@ -72,7 +75,7 @@ module Rax
         calls = spy { outcome = Script.run(snippet) }
         assert_includes ALLOWED_STATUSES, outcome.status, "#{snippet}: #{outcome.status} #{outcome.value.inspect}"
         if outcome.status == :error
-          assert_match(/\((NameError|NoMethodError|TypeError|ArgumentError)\)/, outcome.error, snippet)
+          assert_match(/\((NameError|NoMethodError|TypeError|ArgumentError|RangeError)\)/, outcome.error, snippet)
         end
         assert_empty forbidden(calls), "#{snippet} reached forbidden methods"
       end
@@ -87,7 +90,15 @@ module Rax
     def test_the_core_method_tables_hold_no_forbidden_method
       Script::Methods::TABLES.each do |klass, table|
         table.each do |name, entry|
+          next if entry.custom
+
+          # Array#prepend is Array's own (unshift), not Module#prepend.
+          next if klass == Array && name == "prepend" && entry.unbound.owner == Array
+
           refute_includes FORBIDDEN_NAMES + %i[to_sym intern], entry.unbound.name, "#{klass}##{name}"
+          # dup is Kernel#dup (initialize_copy of the value's own class).
+          next if name == "dup" && entry.unbound.owner == Kernel
+
           assert_includes [klass, Numeric, Comparable, Enumerable], entry.unbound.owner,
                           "#{klass}##{name} comes from #{entry.unbound.owner}"
         end

@@ -9,26 +9,31 @@ module Rax
       SIMPLE_SYMBOL_KEY = /\A[\p{Alpha}_][\p{Alnum}_]*[?!]?\z/
       MAX_NESTING = 200
 
-      def self.inspect(value, max_bytes:)
-        new(max_bytes).inspect_value(value)
+      # With truncate: true the text is cut at max_bytes instead of raising
+      # (for error messages).
+      def self.inspect(value, max_bytes:, max_depth: MAX_NESTING, truncate: false)
+        new(max_bytes, max_depth).inspect_value(value)
+      rescue BudgetExceeded
+        raise unless truncate
+
+        "#{new(max_bytes * 2, max_depth).partial(value, max_bytes)}..."
       end
 
-      def self.to_s(value, max_bytes:)
+      def self.to_s(value, max_bytes:, max_depth: MAX_NESTING)
         case value
         when String then value.dup
         when Symbol then value.name.dup
         when nil then +""
-        when Range
-          display = new(max_bytes)
-          "#{to_s(value.begin, max_bytes: max_bytes)}#{value.exclude_end? ? "..." : ".."}#{to_s(value.end, max_bytes: max_bytes)}"
-            .tap { |s| display.check(s.bytesize) }
+        when Range then "#{value.begin}#{value.exclude_end? ? "..." : ".."}#{value.end}"
         when ErrorValue then value.message.dup
-        else inspect(value, max_bytes: max_bytes)
+        when Regexp then value.to_s
+        else inspect(value, max_bytes: max_bytes, max_depth: max_depth)
         end
       end
 
-      def initialize(max_bytes)
+      def initialize(max_bytes, max_depth = MAX_NESTING)
         @max_bytes = max_bytes
+        @max_depth = max_depth
         @out = +""
         @open = {}.compare_by_identity
         @depth = 0
@@ -37,6 +42,13 @@ module Rax
       def inspect_value(value)
         write(value)
         @out
+      end
+
+      def partial(value, limit)
+        write(value)
+        @out
+      rescue BudgetExceeded
+        @out.byteslice(0, limit).scrub("")
       end
 
       def check(extra)
@@ -63,7 +75,7 @@ module Rax
           write(value.end) unless value.end.nil? && !value.begin.nil?
         when Array then container(value, "[", "]", "[...]") { |e| write(e) }
         when Hash then container(value.to_a, "{", "}", "{...}", identity: value) { |pair| write_pair(*pair) }
-        when ErrorValue then emit(value.inspect)
+        when ErrorValue, Regexp then emit(value.inspect)
         else raise InternalError, "inspect of a #{value.class}"
         end
       end
@@ -87,7 +99,7 @@ module Rax
 
       def container(items, open, close, recursive, identity: items)
         return emit(recursive) if @open.key?(identity)
-        raise BudgetExceeded, "value nested deeper than #{MAX_NESTING}" if @depth >= MAX_NESTING
+        raise BudgetExceeded, "value nested deeper than #{@max_depth}" if @depth >= @max_depth
 
         @open[identity] = true
         @depth += 1

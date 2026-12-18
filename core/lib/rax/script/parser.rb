@@ -26,7 +26,12 @@ module Rax
         if_node unless_node else_node case_node when_node while_node until_node and_node or_node
         return_node next_node break_node begin_node rescue_node ensure_node rescue_modifier_node
         call_node arguments_node index_operator_write_node index_or_write_node index_and_write_node
+        block_node block_parameters_node parameters_node required_parameter_node regular_expression_node
       ].freeze
+
+      # Allowed only where check marks them: multi_target_node inside block
+      # parameters, block_argument_node with a Symbol (`map(&:upcase)`).
+      CONTEXTUAL = %i[multi_target_node block_argument_node].freeze
 
       # Constants appear only as error classes in rescue and raise.
       CONSTANT_NODES = %i[constant_read_node constant_path_node].freeze
@@ -47,12 +52,11 @@ module Rax
         x_string_node: "shell commands are not supported; use a capability",
         interpolated_x_string_node: "shell commands are not supported; use a capability",
         lambda_node: "lambdas are not supported",
-        block_node: "blocks are not supported yet",
-        block_argument_node: "passing a block with & is not supported",
+        block_argument_node: "passing a block with & is supported only as &:method_name",
+        multi_target_node: "nested assignment targets are supported only in block parameters",
         yield_node: "yield is not supported",
         self_node: "self is not available",
         interpolated_symbol_node: "dynamic symbols are not supported; use a String",
-        regular_expression_node: "regular expressions are not supported yet",
         interpolated_regular_expression_node: "interpolated regular expressions are not supported",
         defined_node: "defined? is not supported",
         splat_node: "splat (*) is not supported; pass an Array",
@@ -79,8 +83,12 @@ module Rax
         it_local_variable_read_node: "`it` is not supported",
       }.freeze
 
-      # Returns the ProgramNode of source. locals are the names already
-      # bound in the session, so Prism reads them as variables.
+      # A parsed snippet: the tree and the Regexp compiled for each regular
+      # expression literal (by node identity).
+      Parsed = Data.define(:program, :regexps)
+
+      # Returns the Parsed snippet. locals are the names already bound in the
+      # session, so Prism reads them as variables.
       def self.parse(source, locals:, limits:)
         unless source.is_a?(String) && source.encoding == Encoding::UTF_8 && source.valid_encoding?
           raise SyntaxError.new("the snippet must be valid UTF-8", line: 1)
@@ -95,8 +103,8 @@ module Rax
           raise BudgetExceeded.new("the snippet is nested too deeply to parse", line: 1)
         end
         syntax_error!(source, result.errors) unless result.errors.empty?
-        check(result.value, limits)
-        result.value
+        regexps = check(result.value, limits)
+        Parsed.new(program: result.value, regexps: regexps)
       end
 
       def self.syntax_error!(source, errors)
@@ -113,6 +121,8 @@ module Rax
       # node against the allowlist.
       def self.check(program, limits)
         allowed_constants = {}.compare_by_identity
+        allowed_contextual = {}.compare_by_identity
+        regexps = {}.compare_by_identity
         stack = [[program, 1]]
         until stack.empty?
           node, depth = stack.pop
@@ -130,22 +140,92 @@ module Rax
             end
             next
           end
-          unsupported!(node) unless ALLOWED.include?(type)
-          mark_error_class_positions(node, allowed_constants)
+          if CONTEXTUAL.include?(type)
+            unsupported!(node) unless allowed_contextual.key?(node)
+          else
+            unsupported!(node) unless ALLOWED.include?(type)
+          end
+          check_node(node, allowed_constants, allowed_contextual, regexps, limits)
           node.compact_child_nodes.each { |child| stack << [child, depth + 1] }
         end
+        regexps
       end
 
-      def self.mark_error_class_positions(node, allowed)
+      def self.check_node(node, allowed_constants, allowed_contextual, regexps, limits)
         case node
         when Prism::RescueNode
-          node.exceptions.each { |e| allowed[e] = true if CONSTANT_NODES.include?(e.type) }
+          node.exceptions.each do |exception|
+            unless CONSTANT_NODES.include?(exception.type)
+              raise Unsupported.new("`rescue` takes error class names, such as `rescue KeyError, TypeError => e`",
+                                    line: exception.location.start_line)
+            end
+
+            allowed_constants[exception] = true
+          end
         when Prism::CallNode
           if node.receiver.nil? && node.name == :raise && node.arguments
             first = node.arguments.arguments.first
-            allowed[first] = true if first && CONSTANT_NODES.include?(first.type)
+            allowed_constants[first] = true if first && CONSTANT_NODES.include?(first.type)
           end
+          if node.block.is_a?(Prism::BlockArgumentNode)
+            unless node.block.expression.is_a?(Prism::SymbolNode)
+              raise Unsupported.new("passing a block with & is supported only as &:method_name",
+                                    line: node.location.start_line)
+            end
+
+            allowed_contextual[node.block] = true
+          end
+        when Prism::BlockParametersNode
+          unsupported_parameters!(node) unless node.locals.empty?
+          mark_targets(node.parameters, allowed_contextual) if node.parameters
+        when Prism::ParametersNode
+          plain = node.optionals.empty? && node.rest.nil? && node.posts.empty? && node.keywords.empty? &&
+                  node.keyword_rest.nil? && node.block.nil?
+          unsupported_parameters!(node) unless plain
+        when Prism::MultiTargetNode
+          unsupported_parameters!(node) unless node.rest.nil? && node.rights.empty?
+        when Prism::RegularExpressionNode
+          regexps[node] = compile_regexp(node, limits)
         end
+      end
+
+      def self.mark_targets(parameters, allowed)
+        stack = parameters.requireds.dup
+        until stack.empty?
+          target = stack.pop
+          next unless target.is_a?(Prism::MultiTargetNode)
+
+          allowed[target] = true
+          stack.concat(target.lefts)
+        end
+      end
+
+      def self.unsupported_parameters!(node)
+        raise Unsupported.new("block parameters are supported only as plain names and (a, b) groups",
+                              line: node.location.start_line)
+      end
+
+      def self.compile_regexp(node, limits)
+        line = node.location.start_line
+        if node.once? || node.ascii_8bit? || node.euc_jp? || node.windows_31j?
+          raise Unsupported.new("regular expression flags other than i, m, x are not supported", line: line)
+        end
+
+        options = 0
+        options |= Regexp::IGNORECASE if node.ignore_case?
+        options |= Regexp::EXTENDED if node.extended?
+        options |= Regexp::MULTILINE if node.multi_line?
+        regexp = begin
+          Regexp.new(node.content, options, timeout: limits.regexp_timeout)
+        rescue RegexpError => e
+          raise SyntaxError.new("invalid regular expression: #{Render.truncate(e.message)}", line: line)
+        end
+        unless Regexp.linear_time?(regexp)
+          raise Unsupported.new("this regular expression could take more than linear time (back-references or " \
+                                "similar); rewrite it without them", line: line)
+        end
+
+        regexp
       end
 
       # The name of a constant node ("NameError", "Rax::Denied").
@@ -169,7 +249,8 @@ module Rax
         raise Unsupported.new("`#{what}` is not supported in RAX Script: #{hint}", line: node.location.start_line)
       end
 
-      private_class_method :syntax_error!, :check, :mark_error_class_positions, :unsupported!
+      private_class_method :syntax_error!, :check, :check_node, :mark_targets, :unsupported_parameters!, :compile_regexp,
+                           :unsupported!
     end
   end
 end

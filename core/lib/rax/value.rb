@@ -32,6 +32,10 @@ module Rax
 
     SAFE_INTEGER = 2**53
     DEFAULT_MAX_DEPTH = 64
+    # A value shared many times is encoded once per reference: an Array
+    # holding the same Array twice at each of 60 levels would expand to
+    # 2**60 nodes. The encoding stops at this many nodes.
+    DEFAULT_MAX_NODES = 1_000_000
 
     SCALAR_KEY = ->(key) { key.nil? || key == true || key == false || key.is_a?(Integer) || key.is_a?(Float) || key.instance_of?(String) || key.is_a?(Symbol) }
     private_constant :SCALAR_KEY
@@ -39,13 +43,14 @@ module Rax
     # The encoding of value. Raises Value::Error when value is not a RAX
     # value, is cyclic or nests deeper than max_depth. Error messages name the
     # position and the class, never the content.
-    def self.encode(value, max_depth: DEFAULT_MAX_DEPTH)
-      encode_at(value, "$", 0, max_depth, {}.compare_by_identity)
+    def self.encode(value, max_depth: DEFAULT_MAX_DEPTH, max_nodes: DEFAULT_MAX_NODES)
+      budget = [max_nodes]
+      encode_at(value, "$", 0, [max_depth, budget], {}.compare_by_identity)
     end
 
     # The canonical JSON text of value's encoding.
-    def self.canonical(value, max_depth: DEFAULT_MAX_DEPTH)
-      CanonicalJSON.generate(encode(value, max_depth: max_depth))
+    def self.canonical(value, max_depth: DEFAULT_MAX_DEPTH, max_nodes: DEFAULT_MAX_NODES)
+      CanonicalJSON.generate(encode(value, max_depth: max_depth, max_nodes: max_nodes))
     end
 
     # The value an encoding stands for, with fresh, unfrozen Strings, Arrays
@@ -76,7 +81,11 @@ module Rax
       false
     end
 
-    def self.encode_at(value, path, depth, max_depth, ancestors)
+    def self.encode_at(value, path, depth, caps, ancestors)
+      budget = caps[1]
+      budget[0] -= 1
+      raise Error, "#{path}: the value has more than #{DEFAULT_MAX_NODES} nodes" if budget[0].negative?
+
       case value
       when nil, true, false
         value
@@ -99,16 +108,17 @@ module Rax
         [value.begin, value.end].each do |bound|
           raise Error, "#{path}: Range bounds must be Integers or nil" unless bound.nil? || bound.is_a?(Integer)
         end
-        { "$r" => [encode_at(value.begin, path, depth, max_depth, ancestors),
-                   encode_at(value.end, path, depth, max_depth, ancestors), value.exclude_end?] }
+        { "$r" => [encode_at(value.begin, path, depth, caps, ancestors),
+                   encode_at(value.end, path, depth, caps, ancestors), value.exclude_end?] }
       when Array, Hash
-        container(value, path, depth, max_depth, ancestors)
+        container(value, path, depth, caps, ancestors)
       else
         raise Error, "#{path}: #{value.class} is not a RAX value"
       end
     end
 
-    def self.container(value, path, depth, max_depth, ancestors)
+    def self.container(value, path, depth, caps, ancestors)
+      max_depth = caps[0]
       raise Error, "#{path}: nested deeper than #{max_depth}" if depth >= max_depth
       raise Error, "#{path}: cyclic value" if ancestors.key?(value)
       unless value.instance_of?(Array) || value.instance_of?(Hash)
@@ -118,7 +128,7 @@ module Rax
       ancestors[value] = true
       encoded =
         if value.is_a?(Array)
-          value.each_with_index.map { |element, i| encode_at(element, "#{path}[#{i}]", depth + 1, max_depth, ancestors) }
+          value.each_with_index.map { |element, i| encode_at(element, "#{path}[#{i}]", depth + 1, caps, ancestors) }
         else
           raise Error, "#{path}: Hash with a default value or proc" unless value.default.nil? && value.default_proc.nil?
           raise Error, "#{path}: compare_by_identity Hash" if value.compare_by_identity?
@@ -126,8 +136,8 @@ module Rax
           pairs = value.each_with_index.map do |(key, element), i|
             raise Error, "#{path}: Hash key #{i} is a #{key.class}; keys must be scalars" unless SCALAR_KEY.call(key)
 
-            [encode_at(key, "#{path}{key #{i}}", depth + 1, max_depth, ancestors),
-             encode_at(element, "#{path}{value #{i}}", depth + 1, max_depth, ancestors)]
+            [encode_at(key, "#{path}{key #{i}}", depth + 1, caps, ancestors),
+             encode_at(element, "#{path}{value #{i}}", depth + 1, caps, ancestors)]
           end
           { "$h" => pairs }
         end

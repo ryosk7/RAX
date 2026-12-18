@@ -11,10 +11,18 @@ module Rax
 
     # Per-turn budgets (design 5.6). Defaults are starting points; core/S5
     # measures the worst cases and the person sets the values.
+    #   max_value_depth / max_value_nodes: nesting and tree size a value may
+    #     have when it is compared, hashed, flattened or printed
+    #   max_alloc_bytes: logical bytes of fresh values per turn
+    #   regexp_timeout: seconds, a backstop; linear-time regexps only
+    #   max_wall_ms: a wall-clock backstop (nil: none); not deterministic
     Limits = Data.define(:max_steps, :max_source_bytes, :max_ast_depth, :max_int_bits, :max_string_bytes,
-                         :max_collection_length) do
+                         :max_collection_length, :max_value_depth, :max_value_nodes, :max_alloc_bytes,
+                         :regexp_timeout, :max_wall_ms) do
       def initialize(max_steps: 1_000_000, max_source_bytes: 32 * 1024, max_ast_depth: 100, max_int_bits: 8192,
-                     max_string_bytes: 1024 * 1024, max_collection_length: 100_000)
+                     max_string_bytes: 1024 * 1024, max_collection_length: 100_000, max_value_depth: 100,
+                     max_value_nodes: 1_000_000, max_alloc_bytes: 64 * 1024 * 1024, regexp_timeout: 0.1,
+                     max_wall_ms: nil)
         super
       end
     end
@@ -35,9 +43,9 @@ module Rax
     # in place). On anything but :ok the locals may be partly changed; the
     # session restores its last snapshot (design 5.7).
     def self.run(source, locals: {}, limits: Limits.new)
-      program = Parser.parse(source, locals: locals.keys, limits: limits)
+      parsed = Parser.parse(source, locals: locals.keys, limits: limits)
       interpreter = Interpreter.new(source: source, locals: locals, limits: limits)
-      value = interpreter.run(program)
+      value = interpreter.run(parsed)
       Outcome.new(status: :ok, value: value, error: nil, steps: interpreter.steps)
     rescue RaxError, Fatal => e
       status =
@@ -55,6 +63,7 @@ end
 
 require "rax/script/errors"
 require "rax/script/display"
+require "rax/script/format"
 require "rax/script/methods"
 require "rax/script/parser"
 require "rax/script/interpreter"

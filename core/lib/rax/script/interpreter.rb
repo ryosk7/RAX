@@ -17,12 +17,16 @@ module Rax
         @locals = locals
         @limits = limits
         @steps = 0
+        @alloc = 0
+        @deadline = limits.max_wall_ms && (Process.clock_gettime(Process::CLOCK_MONOTONIC) + (limits.max_wall_ms / 1000.0))
+        @regexps = {}.compare_by_identity
       end
 
       # Evaluates the program and returns the value of its last statement
       # (or of a top-level return).
-      def run(program)
-        evaluate(program)
+      def run(parsed)
+        @regexps = parsed.regexps
+        evaluate(parsed.program)
       rescue ReturnSignal => e
         e.value
       rescue BreakSignal, NextSignal
@@ -32,11 +36,7 @@ module Rax
       private
 
       def evaluate(node)
-        @steps += 1
-        if @steps > @limits.max_steps
-          raise BudgetExceeded.new("step budget of #{@limits.max_steps} exceeded", line: node.location.start_line)
-        end
-
+        charge(1)
         dispatch(node)
       rescue RaxError, Fatal => e
         raise e.with_line(node.location.start_line)
@@ -60,6 +60,7 @@ module Rax
         when Prism::HashNode, Prism::KeywordHashNode then hash_literal(node)
         when Prism::ImplicitNode then evaluate(node.value)
         when Prism::RangeNode then range_literal(node)
+        when Prism::RegularExpressionNode then @regexps.fetch(node)
         when Prism::NilNode then nil
         when Prism::TrueNode then true
         when Prism::FalseNode then false
@@ -111,7 +112,8 @@ module Rax
           piece =
             case part
             when Prism::StringNode then string_literal(part)
-            when Prism::EmbeddedStatementsNode then Display.to_s(evaluate_opt(part.statements), max_bytes: @limits.max_string_bytes)
+            when Prism::EmbeddedStatementsNode
+              Display.to_s(evaluate_opt(part.statements), max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth)
             else raise InternalError, "interpolation part #{part.type}"
             end
           Methods.over!("a String of bytes", out.bytesize + piece.bytesize, @limits.max_string_bytes)
@@ -209,6 +211,8 @@ module Rax
       def case_equal?(pattern, subject)
         if pattern.is_a?(Range)
           subject.is_a?(Numeric) && pattern.cover?(subject)
+        elsif pattern.is_a?(Regexp)
+          subject.is_a?(String) && native { pattern.match?(subject) }
         else
           native_equal?(pattern, subject)
         end
@@ -286,10 +290,15 @@ module Rax
 
       # -- calls --------------------------------------------------------------
 
-      def call(node)
-        raise Unsupported, "a block is not supported here" if node.block
+      # A block given to a method: a BlockNode, or &:name (symbol).
+      Block = Data.define(:node, :symbol)
 
+      # An error class named in raise; never a RAX value.
+      ClassRef = Data.define(:name)
+
+      def call(node)
         if node.receiver.nil?
+          raise Unsupported.new("`#{node.name}` does not take a block", line: node.location.start_line) if node.block
           return raise_call(node) if node.name == :raise
 
           return function_call(node)
@@ -298,7 +307,15 @@ module Rax
         receiver = evaluate(node.receiver)
         return nil if node.safe_navigation? && receiver.nil?
 
-        invoke(receiver, node.name.name, arguments(node.arguments), node)
+        invoke(receiver, node.name.name, arguments(node.arguments), node, block_of(node))
+      end
+
+      def block_of(node)
+        case node.block
+        when nil then nil
+        when Prism::BlockArgumentNode then Block.new(node: nil, symbol: node.block.expression.unescaped)
+        else Block.new(node: node.block, symbol: nil)
+        end
       end
 
       def arguments(node)
@@ -307,21 +324,53 @@ module Rax
         node.arguments.map { |argument| evaluate(argument) }
       end
 
-      KERNEL_FUNCTIONS = %w[raise].freeze
-
-      # An error class named in raise; never a RAX value.
-      ClassRef = Data.define(:name)
-
       def function_call(node)
         name = node.name.name
-        candidates = @locals.keys + KERNEL_FUNCTIONS
-        suggestions = DidYouMean::SpellChecker.new(dictionary: candidates).correct(name).map(&:to_s)
+        if Methods::FUNCTIONS.include?(name) && !node.variable_call?
+          args = arguments(node.arguments)
+          case name
+          when "format", "sprintf"
+            raise RaxError.new("ArgumentError", "too few arguments") if args.empty?
+
+            return admit(Format.call(args[0], args.drop(1), @limits))
+          when "Integer"
+            return conversion(Kernel.instance_method(:Integer), args, 1..2)
+          when "Float"
+            return conversion(Kernel.instance_method(:Float), args, 1..1)
+          end
+        end
+        suggestions = suggest(name, @locals.keys + Methods::FUNCTIONS)
         if node.variable_call?
           raise RaxError.new("NameError", "undefined local variable or method '#{name}' for main", suggestions: suggestions)
         end
 
         raise RaxError.new("NoMethodError", "undefined method '#{name}' for main", suggestions: suggestions)
       end
+
+      def conversion(unbound, args, arity)
+        unless arity.cover?(args.length)
+          raise RaxError.new("ArgumentError", "wrong number of arguments (given #{args.length}, expected #{arity_text(arity)})")
+        end
+
+        value = args[0]
+        unless value.is_a?(String) || value.is_a?(Integer) || value.is_a?(Float)
+          raise RaxError.new("TypeError", "can't convert #{describe_class(value)} into a number")
+        end
+
+        Methods.over!("an Integer of digits", value.bytesize * 4, @limits.max_int_bits) if value.is_a?(String)
+        admit(native { unbound.bind_call(self, *args) })
+      end
+
+      # DidYouMean over names of reasonable length only: its cost grows with
+      # the product of the lengths.
+      def suggest(name, candidates)
+        return [] if name.bytesize > SUGGEST_MAX
+
+        dictionary = candidates.select { |c| c.bytesize <= SUGGEST_MAX }.first(SUGGEST_DICTIONARY)
+        DidYouMean::SpellChecker.new(dictionary: dictionary).correct(name).map(&:to_s)
+      end
+      SUGGEST_MAX = 64
+      SUGGEST_DICTIONARY = 500
 
       def raise_call(node)
         args = arguments_for_raise(node.arguments)
@@ -346,31 +395,361 @@ module Rax
         end
       end
 
-      def invoke(receiver, name, args, node)
-        case name
-        when "==" then return native_equal?(receiver, args.fetch(0)) if args.length == 1
-        when "!=" then return !native_equal?(receiver, args.fetch(0)) if args.length == 1
-        when "!" then return !receiver if args.empty?
-        when "nil?" then return receiver.nil? if args.empty?
-        when "inspect" then return admit(Display.inspect(receiver, max_bytes: @limits.max_string_bytes)) if args.empty?
-        when "to_s" then return admit(Display.to_s(receiver, max_bytes: @limits.max_string_bytes)) if args.empty?
-        when "message" then return receiver.message.dup if receiver.is_a?(ErrorValue) && args.empty?
+      def invoke(receiver, name, args, node, block = nil)
+        if block.nil?
+          case name
+          when "==" then return native_equal?(receiver, args.fetch(0)) if args.length == 1
+          when "!=" then return !native_equal?(receiver, args.fetch(0)) if args.length == 1
+          when "!" then return !receiver if args.empty?
+          when "nil?" then return receiver.nil? if args.empty?
+          when "inspect" then return admit(Display.inspect(receiver, max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth)) if args.empty?
+          when "to_s" then return admit(Display.to_s(receiver, max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth)) if args.empty?
+          when "message" then return receiver.message.dup if receiver.is_a?(ErrorValue) && args.empty?
+          end
+          generic_arity!(name, args) if Methods::GENERIC.include?(name) && !(name == "to_s" && receiver.is_a?(Integer))
         end
-        generic_arity!(name, args) if Methods::GENERIC.include?(name)
 
         entry = Methods.table_for(receiver)[name]
         unless entry
-          suggestions = DidYouMean::SpellChecker.new(dictionary: Methods.names_for(receiver)).correct(name).map(&:to_s)
+          suggestions = suggest(name, Methods.names_for(receiver))
           raise RaxError.new("NoMethodError", "undefined method '#{name}' for #{describe(receiver)}", suggestions: suggestions)
         end
         unless entry.arity.cover?(args.length)
           raise RaxError.new("ArgumentError", "wrong number of arguments (given #{args.length}, expected #{arity_text(entry.arity)})")
         end
+        if block && entry.block == :none
+          raise RaxError.new("ArgumentError", "#{name} does not take a block in RAX Script")
+        end
+        raise RaxError.new("ArgumentError", "#{name} needs a block in RAX Script") if block.nil? && entry.block == :required
 
-        entry.bound&.call(receiver, args, @limits)
-        result = native { entry.unbound.bind_call(receiver, *args) }
-        result = entry.post.call(result) if entry.post
+        missed = hash_key_miss(receiver, name, args, block)
+        return missed[0] if missed
+
+        charge(cost(entry, receiver, args))
+        weigh!(receiver, *args) if entry.deep
+        native { entry.bound&.call(receiver, args, @limits) }
+        return custom(entry.custom, receiver, args, block, node) if entry.custom
+
+        result =
+          if block
+            ruby_block = ruby_block(block, entry)
+            begin
+              native { entry.unbound.bind_call(receiver, *args, &ruby_block) }
+            rescue BreakSignal => e
+              e.value
+            end
+          else
+            native do
+              value = entry.unbound.bind_call(receiver, *args)
+              entry.block == :enum ? enumerator_to_a(value) : value
+            end
+          end
+        # A method that returns its receiver (<<, push, merge!) made nothing new
+        # but what its bound allowed.
+        admit(result, fresh: !entry.existing && !result.equal?(receiver))
+      end
+
+      # Hash lookups with a key that cannot be a RAX Hash key miss at once,
+      # without hashing it or letting Ruby inspect it into a KeyError.
+      KEY_METHODS = %w[[] fetch key? has_key? include? member? delete dig values_at slice except store []=].freeze
+
+      def hash_key_miss(receiver, name, args, block)
+        return unless receiver.is_a?(Hash) && KEY_METHODS.include?(name)
+
+        keys = %w[fetch dig store []=].include?(name) ? [args[0]] : args
+        return if keys.all? { |key| Script.hash_key?(key) }
+
+        case name
+        when "fetch"
+          return [args[1]] if args.length == 2
+          return [call_block(block, [keys[0]])] if block
+
+          raise RaxError.new("KeyError", "key not found: #{Display.inspect(keys[0], max_bytes: 200, max_depth: 4, truncate: true)}")
+        when "key?", "has_key?", "include?", "member?" then [false]
+        when "values_at" then [args.map { |key| Script.hash_key?(key) ? receiver[key] : nil }]
+        when "slice" then [receiver.slice(*args.select { |key| Script.hash_key?(key) })]
+        when "except" then [receiver.except(*args.select { |key| Script.hash_key?(key) })]
+        when "store", "[]=" then nil
+        else [nil]
+        end
+      end
+
+      def enumerator_to_a(enumerator)
+        size = enumerator.size
+        unless size.is_a?(Integer) && size <= @limits.max_collection_length
+          raise BudgetExceeded, "an enumeration of #{size.inspect} elements beyond the limit of #{@limits.max_collection_length}"
+        end
+
+        enumerator.to_a
+      end
+
+      def cost(entry, receiver, args)
+        return 1 if entry.cost == :const
+
+        size = args.sum { |arg| size_of(arg) } + size_of(receiver)
+        entry.cost == :nlogn && size > 1 ? size * Math.log2(size).ceil : size + 1
+      end
+
+      def size_of(value)
+        case value
+        when Array, Hash then value.length
+        when String then value.bytesize / 64
+        else 0
+        end
+      end
+
+      # -- blocks -------------------------------------------------------------
+
+      # The Ruby block handed to a core method. It only ever runs the RAX
+      # block; its arguments are checked as values, and results the method
+      # compares or turns into text are weighed or rendered here.
+      def ruby_block(block, entry)
+        Proc.new do |*args|
+          args.each { |arg| admit(arg, fresh: false) }
+          value = call_block(block, args)
+          weigh!(value) if entry.weigh_block
+          entry.block_string ? Display.to_s(value, max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth) : value
+        end
+      end
+
+      def call_block(block, args)
+        charge(1)
+        return invoke(args[0], block.symbol, args.drop(1), nil) if block.symbol
+
+        node = block.node
+        names = node.locals.map(&:name)
+        saved = names.to_h { |name| [name, @locals.key?(name) ? [@locals[name]] : nil] }
+        begin
+          bind_parameters(node.parameters&.parameters, args)
+          evaluate_opt(node.body)
+        rescue NextSignal => e
+          e.value
+        ensure
+          saved.each { |name, old| old ? @locals[name] = old[0] : @locals.delete(name) }
+        end
+      end
+
+      # Ruby's proc rules: several parameters and one Array argument spread
+      # the Array; missing arguments are nil, extra ones are dropped.
+      def bind_parameters(parameters, args)
+        return unless parameters
+
+        targets = parameters.requireds
+        args = args[0] if targets.length > 1 && args.length == 1 && args[0].is_a?(Array)
+        targets.each_with_index { |target, i| bind_target(target, args[i]) }
+      end
+
+      def bind_target(target, value)
+        case target
+        when Prism::RequiredParameterNode then @locals[target.name.name] = value
+        when Prism::MultiTargetNode
+          items = value.is_a?(Array) ? value : [value]
+          target.lefts.each_with_index { |inner, i| bind_target(inner, items[i]) }
+        else raise InternalError, "block parameter #{target.type}"
+        end
+      end
+
+      # Each element as the block sees it: Array elements, Hash pairs,
+      # Integers of a Range (an endless Range goes on until a budget stops it).
+      def each_element(receiver)
+        case receiver
+        when Array
+          i = 0
+          while i < receiver.length
+            yield receiver[i]
+            i += 1
+          end
+        when Hash then receiver.each_pair { |key, value| yield [key, value] }
+        when Range
+          raise RaxError.new("TypeError", "can't iterate from NilClass") if receiver.begin.nil?
+
+          i = receiver.begin
+          last = receiver.end
+          while last.nil? || (receiver.exclude_end? ? i < last : i <= last)
+            yield i
+            i += 1
+          end
+        end
+      end
+
+      # -- methods written here -------------------------------------------------
+
+      def custom(kind, receiver, args, block, node)
+        case kind
+        when :inject then inject(receiver, args, block, node)
+        when :sum then sum(receiver, args, block, node)
+        when :count then count(receiver, args, block)
+        when :join then admit(join(receiver, args[0]))
+        when :flatten then flatten(receiver, args)
+        when :array_times
+          args[0].is_a?(String) ? admit(join(receiver, args[0])) : array_times(receiver, args)
+        when :string_format then admit(Format.call(receiver, args[0].is_a?(Array) ? args[0] : [args[0]], @limits))
+        when :match then match(receiver, args[0])
+        else raise InternalError, "no custom method #{kind}"
+        end
+      rescue BreakSignal => e
+        raise unless block
+
+        e.value
+      end
+
+      # inject/reduce: with a Symbol the method is looked up in the tables
+      # like any call, never sent by name.
+      def inject(receiver, args, block, node)
+        symbol = args.last if args.last.is_a?(Symbol) && (block.nil? || args.length == 2)
+        initial = symbol ? args[0...-1] : args
+        if symbol.nil? && block.nil?
+          raise RaxError.new("ArgumentError", "inject needs a block or a Symbol")
+        end
+
+        has_memo = !initial.empty?
+        memo = initial[0]
+        each_element(receiver) do |element|
+          charge(1)
+          if has_memo
+            memo = symbol ? invoke(memo, symbol.name, [element], node) : call_block(block, [memo, element])
+          else
+            memo = element
+            has_memo = true
+          end
+        end
+        memo
+      end
+
+      # sum keeps Ruby's result: numbers are added by Ruby's own sum (which
+      # compensates Float error); anything else is added with +, through the
+      # tables, so its size is bounded at every step.
+      def sum(receiver, args, block, node)
+        if receiver.is_a?(Range) && receiver.end.nil?
+          raise RaxError.new("RangeError", "cannot sum an endless range")
+        end
+
+        initial = args.empty? ? 0 : args[0]
+        if receiver.is_a?(Range) && block.nil? && receiver.begin.is_a?(Integer) && initial.is_a?(Numeric)
+          return admit(native { Range.instance_method(:sum).bind_call(receiver, initial) })
+        end
+
+        items = []
+        each_element(receiver) do |element|
+          charge(1)
+          items << (block ? call_block(block, [element]) : element)
+          Methods.over!("an Array of length", items.length, @limits.max_collection_length)
+        end
+        if initial.is_a?(Numeric) && items.all? { |item| item.is_a?(Integer) || item.is_a?(Float) }
+          return admit(native { Array.instance_method(:sum).bind_call(items, initial) })
+        end
+
+        items.reduce(initial) { |memo, item| invoke(memo, "+", [item], node) }
+      end
+
+      def count(receiver, args, block)
+        if block
+          n = 0
+          each_element(receiver) { |element| n += 1 if call_block(block, [element]) }
+          return n
+        end
+        if args.empty?
+          return receiver.length unless receiver.is_a?(Range)
+          return Float::INFINITY if receiver.end.nil?
+
+          return admit(native { receiver.size })
+        end
+        return native { receiver.count(args[0]) } unless receiver.is_a?(Range)
+
+        args[0].is_a?(Integer) && receiver.cover?(args[0]) && !receiver.begin.nil? ? 1 : 0
+      end
+
+      # Array#join, as Ruby joins (nested Arrays recursively, to_s of the
+      # rest), with the size bounded as it grows.
+      def join(array, separator)
+        unless separator.nil? || separator.is_a?(String)
+          raise RaxError.new("TypeError", "no implicit conversion of #{describe_class(separator)} into String")
+        end
+
+        out = +""
+        open = {}.compare_by_identity
+        append = lambda do |items, depth|
+          raise RaxError.new("ArgumentError", "recursive array join") if open.key?(items)
+          raise BudgetExceeded, "value nested deeper than #{@limits.max_value_depth}" if depth > @limits.max_value_depth
+
+          open[items] = true
+          items.each_with_index do |item, i|
+            charge(1)
+            piece = item.is_a?(Array) ? nil : Display.to_s(item, max_bytes: @limits.max_string_bytes, max_depth: @limits.max_value_depth)
+            out << separator.to_s if i.positive?
+            if piece
+              Methods.over!("a String of bytes", out.bytesize + piece.bytesize, @limits.max_string_bytes)
+              out << piece
+            else
+              append.call(item, depth + 1)
+            end
+            Methods.over!("a String of bytes", out.bytesize, @limits.max_string_bytes)
+          end
+          open.delete(items)
+        end
+        append.call(array, 1)
+        out
+      end
+
+      def flatten(array, args)
+        level = args[0]
+        Methods.integer_arg!(level, "the level") unless level.nil?
+        leaves = weigh!(array)
+        Methods.over!("an Array of length", leaves, @limits.max_collection_length)
+        admit(native { args.empty? ? array.flatten : array.flatten(level) })
+      end
+
+      def array_times(array, args)
+        Methods::ARRAY_TIMES.call(array, args, @limits)
+        admit(native { array * args[0] })
+      end
+
+      # match returns the groups as a Hash: 0 for the whole match, 1.. for
+      # the groups and Symbols for named groups (a MatchData is not a RAX
+      # value).
+      def match(receiver, pattern)
+        data = native { receiver.match(pattern) }
+        return nil unless data
+
+        result = {}
+        data.to_a.each_with_index { |text, i| result[i] = text }
+        data.names.each { |name| result[name.to_sym] = data[name] }
         admit(result)
+      end
+
+      # -- equality and weight --------------------------------------------------
+
+      def native_equal?(a, b)
+        weigh!(a, b)
+        native { a == b }
+      end
+
+      # Counts the elements of the given values as a tree (a value shared
+      # twice counts twice) and their nesting, before an operation that
+      # compares or hashes them: on shared nesting those operations take
+      # exponential time, and on deep nesting they recurse in C. Both caps
+      # are deterministic. The count is charged as steps. Returns the count.
+      def weigh!(*values)
+        count = 0
+        stack = []
+        values.each { |value| stack << [value, 1] if value.is_a?(Array) || value.is_a?(Hash) }
+        until stack.empty?
+          value, depth = stack.pop
+          if depth > @limits.max_value_depth
+            raise BudgetExceeded, "a value nested deeper than #{@limits.max_value_depth}"
+          end
+
+          count += value.length
+          if count > @limits.max_value_nodes
+            raise BudgetExceeded, "a value of more than #{@limits.max_value_nodes} elements (counting shared ones each time)"
+          end
+
+          (value.is_a?(Hash) ? value.each_value : value.each).each do |item|
+            stack << [item, depth + 1] if item.is_a?(Array) || item.is_a?(Hash)
+          end
+        end
+        charge(count)
+        count
       end
 
       def generic_arity!(name, args)
@@ -383,27 +762,38 @@ module Rax
         when nil then "nil"
         when true then "true"
         when false then "false"
-        when ErrorValue then "an instance of #{value.class_name}"
-        else "an instance of #{value.class.name}"
+        else "an instance of #{describe_class(value)}"
         end
+      end
+
+      def describe_class(value)
+        value.is_a?(ErrorValue) ? value.class_name : value.class.name
       end
 
       def arity_text(range)
         range.min == range.max ? range.min.to_s : "#{range.min}..#{range.max}"
       end
 
-      def native_equal?(a, b)
-        native { a == b }
-      end
-
-      # Runs a core method. Its Ruby errors become RAX errors; a stack
-      # overflow on a deeply nested value ends the turn (design 5.6).
+      # Runs a core method. Its Ruby errors become RAX errors; a regexp
+      # timeout or a stack overflow ends the turn (design 5.4, 5.6).
       def native
         yield
+      rescue Regexp::TimeoutError
+        raise BudgetExceeded, "a regular expression ran past its timeout"
       rescue SystemStackError
         raise BudgetExceeded, "a value is nested too deeply for this operation"
       rescue StandardError => e
         raise Script.rax_error_for(e)
+      end
+
+      def charge(steps)
+        @steps += steps
+        raise BudgetExceeded, "step budget of #{@limits.max_steps} exceeded" if @steps > @limits.max_steps
+        return unless @deadline && (@steps & 1023).zero?
+
+        if Process.clock_gettime(Process::CLOCK_MONOTONIC) > @deadline
+          raise BudgetExceeded, "wall time of #{@limits.max_wall_ms} ms exceeded"
+        end
       end
 
       def index_operator_write(node)
@@ -435,41 +825,52 @@ module Rax
       end
 
       # Checks a value entering the environment against the value rules of
-      # design 5.2 and returns it; a frozen String becomes an unfrozen copy.
-      def admit(value)
-        case value
-        when nil, true, false, Float, Symbol, ErrorValue
-          value
-        when Integer
-          Methods.over!("an Integer of bits", value.bit_length, @limits.max_int_bits)
-          value
-        when String
-          raise InternalError, "a #{value.class} as a String" unless value.instance_of?(String)
-          unless value.encoding == Encoding::UTF_8 && value.valid_encoding?
-            raise RaxError.new("EncodingError", "a String must be valid UTF-8")
+      # design 5.2 and returns it. A fresh value (a literal, or a result that
+      # is not an existing element) is charged to the allocated-bytes budget
+      # by its logical size.
+      def admit(value, fresh: true)
+        size =
+          case value
+          when nil, true, false, Float, Symbol, ErrorValue, Regexp
+            raise InternalError, "a #{value.class} as a Regexp" if value.is_a?(Regexp) && !value.instance_of?(Regexp)
+
+            8
+          when Integer
+            Methods.over!("an Integer of bits", value.bit_length, @limits.max_int_bits)
+            8 + (value.bit_length / 8)
+          when String
+            raise InternalError, "a #{value.class} as a String" unless value.instance_of?(String)
+            unless value.encoding == Encoding::UTF_8 && value.valid_encoding?
+              raise RaxError.new("EncodingError", "a String must be valid UTF-8")
+            end
+
+            Methods.over!("a String of bytes", value.bytesize, @limits.max_string_bytes)
+            8 + value.bytesize
+          when Array
+            raise InternalError, "a #{value.class} as an Array" unless value.instance_of?(Array)
+
+            Methods.over!("an Array of length", value.length, @limits.max_collection_length)
+            8 + (8 * value.length)
+          when Hash
+            raise InternalError, "a #{value.class} as a Hash" unless value.instance_of?(Hash)
+            raise InternalError, "a Hash with a default" unless value.default.nil? && value.default_proc.nil?
+            raise InternalError, "a compare_by_identity Hash" if value.compare_by_identity?
+
+            Methods.over!("a Hash of size", value.length, @limits.max_collection_length)
+            value.each_key { |key| check_hash_key!(key) } if fresh
+            8 + (16 * value.length)
+          when Range
+            raise InternalError, "a non-Integer Range" unless [value.begin, value.end].all? { |b| b.nil? || b.is_a?(Integer) }
+
+            8
+          else
+            raise InternalError, "a core method returned a #{value.class}"
           end
-
-          Methods.over!("a String of bytes", value.bytesize, @limits.max_string_bytes)
-          value.frozen? ? value.dup : value
-        when Array
-          raise InternalError, "a #{value.class} as an Array" unless value.instance_of?(Array)
-
-          Methods.over!("an Array of length", value.length, @limits.max_collection_length)
-          value
-        when Hash
-          raise InternalError, "a #{value.class} as a Hash" unless value.instance_of?(Hash)
-          raise InternalError, "a Hash with a default" unless value.default.nil? && value.default_proc.nil?
-
-          Methods.over!("a Hash of size", value.length, @limits.max_collection_length)
-          value.each_key { |key| check_hash_key!(key) }
-          value
-        when Range
-          raise InternalError, "a non-Integer Range" unless [value.begin, value.end].all? { |b| b.nil? || b.is_a?(Integer) }
-
-          value
-        else
-          raise InternalError, "a core method returned a #{value.class}"
+        if fresh
+          @alloc += size
+          Methods.over!("allocated bytes", @alloc, @limits.max_alloc_bytes)
         end
+        value
       end
     end
   end

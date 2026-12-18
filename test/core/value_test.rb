@@ -57,6 +57,12 @@ module Rax
       Value.encode([shared, shared]) # shared, not cyclic
     end
 
+    def test_shared_values_cannot_expand_without_bound
+      dag = 60.times.reduce([]) { |acc, _| [acc, acc] }
+      error = assert_raises(Value::Error) { Value.encode(dag, max_depth: 100) }
+      assert_includes error.message, "more than"
+    end
+
     def test_errors_name_the_position_not_the_content
       error = assert_raises(Value::Error) { Value.encode({ "secret" => [Object.new] }) }
       refute_includes error.message, "secret"

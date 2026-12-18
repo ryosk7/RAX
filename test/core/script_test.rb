@@ -90,7 +90,7 @@ module Rax
           2 | ObjectSpace.each_object
       TEXT
       assert_equal <<~TEXT.chomp, run_error("[1].fetch(1, 2, 3)", :error)
-        snippet:1: undefined method 'fetch' for an instance of Array (NoMethodError)
+        snippet:1: wrong number of arguments (given 3, expected 1..2) (ArgumentError)
           1 | [1].fetch(1, 2, 3)
       TEXT
       assert_equal <<~TEXT.chomp, run_error("{a: 1}.fetch(:b)", :error)
@@ -136,14 +136,14 @@ module Rax
     end
 
     def test_size_caps
-      assert_includes run_error("x = 1; 20.times", :error), "undefined method 'times'"
+      assert_includes run_error("x = 1; 20.times", :error), "times needs a block in RAX Script"
       assert_includes run_error("x = 2; i = 0; while i < 20; x = x * x; i += 1; end", :budget, max_int_bits: 256), "beyond the limit of 256"
       assert_includes run_error('s = "ab"; while true; s = s + s; end', :budget, max_string_bytes: 1000), "String of bytes"
       assert_includes run_error('s = "ab"; while true; s << s; end', :budget, max_string_bytes: 1000), "String of bytes"
       assert_includes run_error("a = []; while true; a << 1; end", :budget, max_collection_length: 50), "length of 51"
       assert_includes run_error("a = []; a[1000] = 1", :budget, max_collection_length: 50), "length of 1001"
       assert_includes run_error("(1..100).to_a", :budget, max_collection_length: 50), "length of 100"
-      assert_includes run_error("(1..).to_a", :error), "endless range"
+      assert_includes run_error("(1..).to_a", :error), "endless or beginless range"
       assert_includes run_error("x = #{"9" * 3000}", :budget, max_int_bits: 8192), "Integer of bits"
       assert_includes run_error("x = 1\n#{"[" * 120}#{"]" * 120}", :budget), "nested deeper than 100"
       assert_includes run_error("x = 1\n" + ("x;" * 20_000), :budget, max_source_bytes: 32 * 1024), "the limit is 32768"
@@ -160,16 +160,15 @@ module Rax
       end
       locals["a"] = deep_a
       locals["b"] = deep_b
-      assert_includes Fiber.new { run_error("a == b", :budget, locals) }.resume, "nested too deeply"
+      assert_includes Fiber.new { run_error("a == b", :budget, locals) }.resume, "nested deeper than 100"
+      assert_includes run_error("a == b", :budget, locals), "nested deeper than 100", "the same outside a Fiber"
       assert_includes run_error("a.inspect", :budget, locals), "nested deeper than"
     end
 
-    def test_frozen_strings_never_enter_the_environment
-      assert_equal ["ab", { "a" => 1 }], run_ok('h = {"a" => 1}; k = h.keys[0]; k << "b"; [k, h]')
+    # Hash keys are frozen, as in Ruby; snapshots record it (design 5.2).
+    def test_hash_keys_are_frozen_as_in_ruby
+      assert_includes run_error('h = {"a" => 1}; k = h.keys[0]; k << "b"', :error), "can't modify frozen String"
       assert_equal "a", run_ok('s = nil.to_s; s << "a"; s')
-      locals = {}
-      run_ok('h = {"k" => 1}; s = h.keys[0]', locals)
-      refute locals["s"].frozen?
     end
 
     def test_hash_keys_must_be_scalars

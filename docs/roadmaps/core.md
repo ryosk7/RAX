@@ -21,7 +21,7 @@ status: done
 purpose: The Prism-based interpreter over nodes: guarded parsing, the allowlisted node table, RAX values and their rules, control flow, the step budget, Ruby-worded errors with golden tests, the first escape corpus. Acceptance criteria: design, Plan, S4.
 
 ### S5: Core methods, iterators and budgets
-status: todo
+status: done
 purpose: The core method tables as bind_call entries with output-size bounds, the iterators, linear-time regexp literals, format, the size, depth and allocated-bytes budgets, and the escape corpus over methods. Acceptance criteria: design, Plan, S5.
 
 ### S6: Capabilities, output and concurrency

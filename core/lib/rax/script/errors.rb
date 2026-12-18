@@ -113,7 +113,8 @@ module Rax
     # ancestor the snippet can name.
     def self.rax_error_for(exception)
       name = exception.class.ancestors.lazy.map(&:name).find { |n| ERROR_CLASSES.key?(n) } || "StandardError"
-      RaxError.new(name, Render.truncate(exception.message))
+      message = Render.truncate(exception.message).gsub("Rax::Script::ErrorValue", "an error value")
+      RaxError.new(name, message)
     end
 
     # Text for the LLM, in Ruby's wording (design 5.5).

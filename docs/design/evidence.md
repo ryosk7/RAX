@@ -366,6 +366,39 @@ Unless an entry says otherwise:
   `["list"]`. `Regexp.timeout=` and `Regexp.linear_time?` exist on 4.0.10.
 - **Used by**: design 5.1, 5.4, 5.5.
 
+## E28. Worst cases of the RAX Script budgets (Ruby 4.0.10)
+
+- **Measured** (2026-12-18, `bench/script_budgets.rb`, two runs, each case inside a Fiber; the table is the second run; default `Rax::Script::Limits`:
+  1,000,000 steps, 8,192 integer bits, 1 MiB strings, 100,000 elements, 64 MiB allocated, 1,000,000 weighed nodes,
+  depth 100): snippets written to exhaust each budget.
+- **Result**: every case stopped with `BudgetExceeded` at its cap. Wall time and RSS growth per case:
+
+```
+case                                     status        steps        ms    RSS +MB  stopped by
+steps: empty loop                        budget      1000001     517.4        0.0  step budget of 1000000 exceeded (BudgetExceeded)
+steps: arithmetic loop                   budget      1000001     312.8        0.3  step budget of 1000000 exceeded (BudgetExceeded)
+steps: block iteration                   budget      1000001     341.5        0.1  step budget of 1000000 exceeded (BudgetExceeded)
+steps: nested iterators                  budget      1000001     452.4        0.0  step budget of 1000000 exceeded (BudgetExceeded)
+int bits: squaring                       budget           96       0.2        0.0  an Integer result of bits of 12986 beyond the limit of 8192 (BudgetExc
+int bits: power                          budget           28       0.1        0.0  an Integer result of bits of 9510 beyond the limit of 8192 (BudgetExce
+string bytes: doubling                   budget        65686       0.7        1.0  a String of bytes of 2097152 beyond the limit of 1048576 (BudgetExceed
+alloc: copies of a big string            budget      1000585       0.8        0.9  step budget of 1000000 exceeded (BudgetExceeded)
+alloc: arrays                            budget         2188      32.6       61.6  allocated bytes of 67207064 beyond the limit of 67108864 (BudgetExceed
+collection: push loop                    budget       600011     206.9        0.6  a collection of length of 100001 beyond the limit of 100000 (BudgetExc
+value nodes: shared nesting compare      budget          414     119.8        0.9  a value of more than 1000000 elements (counting shared ones each time)
+value nodes: sort of nested              budget        10016      30.5        0.2  a value of more than 1000000 elements (counting shared ones each time)
+format: wide                             budget          677      19.1       26.7  allocated bytes of 67502992 beyond the limit of 67108864 (BudgetExceed
+regexp: scan big string                  budget        15640       0.2        0.0  an Array of length of 1000000 beyond the limit of 100000 (BudgetExceed
+gsub: big replacement                    budget         2713      31.0       37.0  allocated bytes of 67502552 beyond the limit of 67108864 (BudgetExceed
+inspect: big nested value                budget          281     308.5       45.1  allocated bytes of 67277595 beyond the limit of 67108864 (BudgetExceed
+join: big                                budget       136421      19.0        0.2  allocated bytes of 68078147 beyond the limit of 67108864 (BudgetExceed
+sort_by: big                             budget      1700015       0.9        0.0  step budget of 1000000 exceeded (BudgetExceeded)
+```
+
+  The slowest took 0.5 s here and 1.2 s in the first run (step-bound loops); the largest memory growth was about
+  62 MB (the allocated-bytes cap). One machine, two runs; no variance statistics.
+- **Used by**: design 5.6.
+
 ## Not measured
 
 - Tree-digest (`Rax::TreeDigest`) timing: no measurement was recorded. [unverified]

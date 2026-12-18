@@ -228,20 +228,28 @@ A RAX value is one of:
 | Capability | `Rax::Script::Cap` (frozen, holds a handle) | method calls perform effects |
 | Function | `Rax::Script::Func` (name, params, body source) | defined by `def` |
 | Error | `Rax::Script::ErrorValue` (class name, message), frozen | bound by `rescue => e`; `message`, `inspect`, `to_s` |
+| Regexp | `Regexp`, frozen, compiled once per literal | from literals only (5.4) |
 
 Rules that keep live and restored state identical (5.7) and keep Ruby callbacks out:
 
 - **Hash keys are scalars**: nil, true, false, Integer, Float, String, Symbol. An Array or Hash as a key is
   `Unsupported` (a mutated key changes lookups live but not after a snapshot round trip).
-- **No frozen values in the environment**: every native result is converted to a fresh RAX value; a frozen String
-  (`nil.to_s` returns one) becomes an unfrozen copy. Frozen-ness is therefore never state.
-- **Depth**: nesting is not counted per insertion (an exact count would need every container's parents, and an
-  approximate one costs a walk of the value on every insertion). Instead no recursive operation meets an unbounded
-  depth: RAX's own recursive code (inspect, `to_s`, the value encoding) stops at a fixed depth with
-  `BudgetExceeded`, and a core method that overflows the stack on a deep value (`==`, `hash`, `<=>`) raises
-  `SystemStackError`, which the interpreter turns into `BudgetExceeded`. Measured on 4.0.10: on a 200,000-deep
-  Array inside a Fiber, `==`, `inspect`, `hash`, `eql?` and `<=>` raised `SystemStackError` and the process went
-  on [inference from a local check in S4, kept as a test].
+- **Frozen Strings are state**: Ruby freezes String Hash keys (and `Hash#keys` returns those frozen Strings), so a
+  snippet can hold frozen Strings; `k << "x"` on one raises `FrozenError` as in Ruby. Snapshots record which Strings
+  are frozen (5.7), so a restored environment behaves as the live one. (Unfreezing every native result instead would
+  need a walk of every result that can carry a key.)
+- **Comparing and hashing are weighed**: before a method that compares, hashes or flattens elements (`==`, `<=>`,
+  `include?`, `uniq`, `sort`, `tally`, `-`, `&`, `flatten`, block results of `sort_by`/`group_by`, ...) the
+  interpreter counts the values involved as a tree, a shared value counting each time it is reached, and their
+  nesting. Over `max_value_nodes` elements or `max_value_depth` levels the turn ends with `BudgetExceeded`; the count
+  is charged as steps. Without it a value that holds the same Array twice at each of 40 levels makes `a == b` take
+  2^40 comparisons in C after a few hundred steps, and deep nesting makes C recursion overflow the stack at a depth
+  that depends on the caller's stack (found in review of S4, kept as tests). RAX's own recursive code (inspect,
+  `to_s`, `join`, the value encoding) stops at the same depth; `SystemStackError` in a core method remains a
+  backstop that also ends the turn.
+- **Hash lookups with a key that cannot be a key** (an Array, a Hash) miss at once: `h[a]` is nil, `key?` false,
+  `fetch` raises `KeyError` with a bounded inspect of the key. Ruby would hash the key and print all of it into the
+  error message.
 - **Capabilities and functions are opaque**: `Cap` holds an integer handle into the handle table and the capability's
   name, never an object; `Func` holds its name, parameters and source. Both define `to_s`/`inspect` (`#<Cap notes>`,
   `#<Func helper/2>`), `==`, `eql?` and `hash` by id, and no `<=>`; no address or adapter object can be printed.
@@ -268,20 +276,36 @@ outside the subset.
 
 - **Core values**: per exact class (`instance_of?`, so no subclass sneaks in), a table of allowed methods as
   `UnboundMethod`s taken from the core class once at load time and called with `bind_call`; a snippet's method name is
-  only a key into this table and never reaches `send` or `public_send`. Every entry declares its arity and an
-  **output-size bound** computed from the arguments before the call; a method without a bound is not admitted. This
-  covers `String#*`, `Array#*`, `Integer#**`, `Integer#<<`, `String#ljust`/`rjust`/`center`, `Array#product`,
-  `Array#flatten`, and `format`/`String#%`, whose width and precision are checked before formatting (`%p` is not
-  admitted). Results match Ruby's because the methods are Ruby's own; the tables exclude every method that takes a
-  name, code, a block the interpreter does not control, or returns an enumerator or an object outside 5.2.
-- **Iterators with blocks** (`each`, `map`, `select`, `reject`, `find`, `each_with_index`, `flat_map`, `sum`,
-  `count`, `sort_by`, `min_by`, `max_by`, `group_by`, `any?`, `all?`, `times`, `upto`, `each_with_object`): implemented
-  by the interpreter over the receiver's elements, so every block step is counted and may perform effects.
-- **Regexp**: literals only, and only those for which `Regexp.linear_time?` is true (others are `Unsupported`, with
-  the reason), so matching time depends on input size alone and the step budget can charge it; `match?`, `=~`,
-  `match` (to a Hash of named captures), `scan`, `sub`, `gsub` with a String replacement. A `Regexp.new(source,
-  timeout:)` timeout stays as a backstop; hitting it aborts the turn and cannot be rescued by the snippet, so no
-  committed turn depends on the clock [docs: Ruby Regexp documentation; measured: E27].
+  only a key into this table and never reaches `send` or `public_send`. Every entry declares its arity, whether it
+  takes a block, a cost charged as steps by receiver size (constant, linear, n log n), and, when its result can
+  outgrow its inputs, an **output-size bound** checked before the call: `String#*`/`+`/`<<`/`center`/`gsub` (with
+  the replacement's back-references), `Array#*`/`+`/`product`/`[]=`, `Integer#*`/`**`/`<<`/`pow`, `Range#to_a`,
+  `Hash#merge`, `format`/`String#%`. Bounds run inside the same error mapping as the call, so a bound that fails
+  in Ruby (`(..5).to_a`) is a RAX error, never a host exception. The tables exclude every method that takes a name
+  or code, returns an object outside 5.2, or loops in C without a block over a Range that may be huge or endless
+  (`Range#count`, `sum`, `any?` and others are written in the interpreter or need a block).
+- **Methods written in the interpreter**, because Ruby's form is unsafe or unbounded: `inject`/`reduce` (with a
+  Symbol the method is looked up in the tables, never sent by name), `sum` (Ruby's own sum for numbers, so Float
+  compensation matches; `+` through the tables otherwise), `count`, `join`, `flatten` (leaves counted first),
+  `Array#*` with a String, `format`/`sprintf`/`String#%` (directives `%s %d %i %x %X %o %b %B %f %e %E %g %G %%` with
+  flags, width and precision; `%s` arguments rendered by RAX; `%p`, `*` and positional directives not offered),
+  `Integer()` and `Float()` (digits bounded), and `match`.
+- **Blocks**: `{ |a, (b, c)| ... }` with plain parameters and groups, and `&:name`. The Ruby block a core method
+  receives only runs the RAX block: its arguments are checked as RAX values, its parameters follow Ruby's proc rules,
+  variables first assigned in it do not outlive it, `next` and `break` work as in Ruby, and every step inside it is
+  counted (it may perform effects). Results a method compares or hashes are weighed; results `gsub` turns into text
+  are rendered by RAX. Without a block, `each_with_index` and `each_slice` return an Array of what they would yield
+  (Ruby returns an Enumerator, which is not a RAX value), after a size check.
+- **Deviations from Ruby** (checked against Ruby on a generated corpus, S5): counts, widths and indexes must be
+  Integers (Ruby also takes Floats); `match` returns a Hash (`0` the whole match, `1..` the groups, Symbols for named
+  groups); `format` with more arguments than directives raises (Ruby ignores the rest unless `$DEBUG`); results
+  Ruby gives as Rational or Complex (`2 ** -1`, `(-8) ** 0.5`) are errors.
+- **Regexp**: literals only, without interpolation and with flags `i`, `m`, `x`, and only those for which
+  `Regexp.linear_time?` is true (others are `Unsupported`, with the reason), so matching time depends on input size
+  alone and the step budget can charge it; `match?`, `=~`, `match`, `scan`, `split`, `sub`, `gsub`, `case`/`when`.
+  A `Regexp.new(source, options, timeout:)` timeout stays as a backstop; hitting it ends the turn and cannot be
+  rescued by the snippet, so no committed turn depends on the clock [docs: Ruby Regexp documentation;
+  measured: E27].
 - **Kernel-like functions**: `puts`, `p`, `print` (to the turn's captured output), `format`, `finish!(answer)`,
   `caps` (the granted capability names), `help(cap)` (the method signatures of a capability), `concurrently`.
 - **Capabilities**: `cap.method(args)` performs a `:tool` effect if the method is in the tool's manifest; anything
@@ -294,7 +318,8 @@ Errors are rendered in Ruby's wording, so the LLM's training on Ruby applies:
 - Syntax errors: Prism's messages with line and column [measured: E27].
 - `NameError` / `NoMethodError`: `undefined local variable or method 'lst'`, `undefined method 'fecth' for an
   instance of Notes`, with `Did you mean?` from `DidYouMean::SpellChecker` over the names in scope or the allowed
-  methods.
+  methods; names longer than 64 bytes get no suggestions (the checker's cost grows with the product of the lengths:
+  a 10 KB near-miss took 7.8 s in review).
 - `Rax::Script::Unsupported`: what was used, and what to use instead.
 - Every error names the snippet line and the source excerpt, from Prism locations (no `error_highlight` needed: it
   shows nothing for eval'd code [measured: E25]), in the form Ruby uses for an uncaught error:
@@ -315,16 +340,19 @@ Golden tests fix the exact texts (S4).
 - **Steps**: every node evaluation and every block iteration costs 1; native methods cost by input size. The step
   budget is deterministic, so a replayed turn ends at the same point.
 - **Sizes**: integer bits, string bytes and collection lengths per value; **allocated bytes** per turn,
-  charged with the logical size (string bytes, 8 per element or key) of every literal and native result, so holding
-  many cap-sized copies stops early; total environment bytes after the turn. All are logical sizes, never
+  charged with the logical size (string bytes, 8 per element, 16 per Hash pair) of every literal and every new
+  native result (an existing element a method returns, or the receiver a method like `<<` returns, is not new), so
+  holding many cap-sized copies stops early; total environment bytes after the turn. All are logical sizes, never
   `ObjectSpace` measurements, so they are deterministic.
 - **Nesting**: snippet bytes and AST depth are capped before evaluation; `Prism.parse` of deeply nested input raised
   `SystemStackError`, which is not a `StandardError` [measured: E15], so parsing is guarded and the interpreter's own
   recursion is bounded by the depth cap.
 - **Output**: captured `puts` bytes per turn.
 - **Effects**: a count per turn.
-- **Wall time**: a backstop checked between nodes; native methods are bounded by the size caps and regexps by their
-  timeout, so no native call runs unbounded [inference; S5 measures the worst case].
+- **Wall time**: a backstop (`max_wall_ms`, off by default) checked every 1,024 steps; native methods are bounded by
+  the size caps and weighing, and regexps by their timeout. With the default budgets the slowest worst case measured
+  took up to 1.2 s (step-bound loops, two runs) and none grew memory by more than about 62 MB
+  [measured: E28]; the person sets the backstop from these numbers.
 
 A budget hit raises `Rax::Script::BudgetExceeded`; the turn aborts.
 
