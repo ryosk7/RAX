@@ -61,6 +61,7 @@ SECRET = File.join(OUTSIDE, "secret.txt")
 File.write(SECRET, "rax-probe-secret\n")
 
 # Directories of non-system dylibs the Ruby install links against.
+LINKED_PATHS = []
 def dylib_dirs
   dirs = []
   otool = "/usr/bin/otool"
@@ -70,7 +71,10 @@ def dylib_dirs
       IO.popen([otool, "-L", b], err: File::NULL, &:read).to_s.each_line.drop(1).each do |l|
         path = l.strip.split(" (").first
         next if path.nil? || path.start_with?("/usr/lib/", "/System/", "@")
-        dirs << File.dirname(File.realpath(path)) if File.exist?(path)
+        next unless File.exist?(path)
+
+        dirs << File.dirname(File.realpath(path))
+        LINKED_PATHS << path # dyld resolves this spelling, symlinks included (e.g. /opt/homebrew/opt/gmp)
       end
     end
   else
@@ -159,7 +163,10 @@ SBPL
 def build_profile
   extra = []
   roots = [RUBY_PREFIX, WORK, SCRATCH] + EXTRA_DIRS
-  meta = roots.flat_map { ancestors(_1) }.uniq - ["/"]
+  # Every component dyld walks, including symlinks on the way to a dylib (measured on GitHub's macOS runners:
+  # without them dyld could not follow /opt/homebrew/opt/<lib> to the Cellar and aborted the guest).
+  linked = LINKED_PATHS.uniq.flat_map { ancestors(_1) + [_1] }
+  meta = (roots.flat_map { ancestors(_1) } + linked).uniq - ["/"]
   extra << "(allow file-read-metadata #{meta.map { "(literal #{sb_str(_1)})" }.join(' ')})" unless meta.empty?
   unless EXTRA_DIRS.empty?
     extra << "(allow file-read* file-map-executable #{EXTRA_DIRS.map { "(subpath #{sb_str(_1)})" }.join(' ')})"
