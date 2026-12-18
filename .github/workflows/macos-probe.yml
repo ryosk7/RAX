@@ -32,6 +32,30 @@ jobs:
           ruby -e 'puts RbConfig.ruby'
       - name: Print the generated profile
         run: RAX_PROBE_PRINT_PROFILE=1 RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee profile.txt
+      - name: Find what the guest needs to boot (relax one rule at a time)
+        if: always()
+        run: |
+          RUBY_BIN="$(ruby -e 'puts RbConfig.ruby')"
+          PREFIX="$(ruby -e 'puts File.realpath(RbConfig::CONFIG["prefix"])')"
+          W="$(mktemp -d)"; S="$(mktemp -d)"
+          grep -v '^INFO\|^rax-macos-probe' profile.txt > base.sb
+          try() {
+            { cat base.sb; printf '%s\n' "$2"; } > try.sb
+            if sandbox-exec -f try.sb -D RUBY_BIN="$RUBY_BIN" -D RUBY_PREFIX="$PREFIX" -D WORK_DIR="$W" -D SCRATCH_DIR="$S" \
+                 "$RUBY_BIN" --disable-gems -e 'print :ok' > out.txt 2> err.txt; then r="boots"; else r="fails ($?)"; fi
+            echo "$1: $r $(head -c 200 err.txt | tr '\n' ' ')" | tee -a bisect.txt
+          }
+          try "profile as is" ""
+          try "+ file-read-metadata everywhere" "(allow file-read-metadata)"
+          try "+ file-read* everywhere" "(allow file-read*)"
+          try "+ sysctl-read everywhere" "(allow sysctl-read)"
+          try "+ mach-lookup" "(allow mach-lookup)"
+          try "+ file-read* and sysctl-read" "(allow file-read*) (allow sysctl-read)"
+          try "+ file-read*, sysctl-read, mach-lookup" "(allow file-read*) (allow sysctl-read) (allow mach-lookup)"
+          try "+ allow default (sanity)" "(allow default)"
+          sleep 2
+          log show --last 5m --style compact --predicate 'eventMessage CONTAINS "Sandbox: ruby("' 2>/dev/null \
+            | sed -E 's/^[0-9-]+ [0-9:.]+ +[A-Za-z]+ +//; s/ruby\([0-9]+\)/ruby()/' | sort | uniq -c | sort -rn | head -60 | tee ruby-denials.txt
       - name: Probe (sandboxed, run 1)
         run: RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee run1.txt
       - name: Probe (sandboxed, run 2)
@@ -52,7 +76,7 @@ jobs:
       - name: Summary
         if: always()
         run: |
-          for f in run1.txt run2.txt selftest.txt denials.txt crash.txt; do
+          for f in bisect.txt ruby-denials.txt run1.txt run2.txt selftest.txt crash.txt; do
             echo "### $f" >> "$GITHUB_STEP_SUMMARY"
             echo '```' >> "$GITHUB_STEP_SUMMARY"
             cat "$f" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "(missing)" >> "$GITHUB_STEP_SUMMARY"
@@ -62,4 +86,6 @@ jobs:
         if: always()
         with:
           name: probe-${{ matrix.os }}
-          path: "*.txt"
+          path: |
+            *.txt
+            *.sb
