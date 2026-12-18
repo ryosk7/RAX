@@ -1,0 +1,52 @@
+name: macOS containment probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - experiments/macos/**
+      - .github/workflows/macos-probe.yml
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+      - name: Describe the runner
+        run: |
+          sw_vers
+          uname -m
+          ruby -v
+          ruby -e 'puts RbConfig.ruby'
+      - name: Probe (sandboxed, run 1)
+        run: RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee run1.txt
+      - name: Probe (sandboxed, run 2)
+        run: RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee run2.txt
+      - name: Probe (self-test without the sandbox)
+        run: RAX_PROBE_NO_SANDBOX=1 RAX_RUBY="$(ruby -e 'puts RbConfig.ruby')" ruby experiments/macos/probe.rb | tee selftest.txt
+      - name: Summary
+        if: always()
+        run: |
+          for f in run1.txt run2.txt selftest.txt; do
+            echo "### $f" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            cat "$f" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || echo "(missing)" >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: "*.txt"
