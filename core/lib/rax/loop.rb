@@ -19,12 +19,31 @@ module Rax
   class Loop
     SessionSummary = Data.define(:status, :answer, :turns, :model_calls)
 
+    # Session budgets (design 10), checked before each model call; nil is no
+    # limit. Exceeding one suspends the session with reason "budget: ...";
+    # recovery with larger budgets continues it. They are not part of the
+    # session's configuration, so the person may change them.
+    Budget = Data.define(:max_turns, :max_model_calls, :max_input_tokens, :max_output_tokens) do
+      def initialize(max_turns: nil, max_model_calls: nil, max_input_tokens: nil, max_output_tokens: nil)
+        super
+      end
+
+      # The first budget that is used up, or nil.
+      def exceeded(turns:, model_calls:, usage:)
+        return "turns #{turns} of #{max_turns}" if max_turns && turns >= max_turns
+        return "model calls #{model_calls} of #{max_model_calls}" if max_model_calls && model_calls >= max_model_calls
+        return "input tokens #{usage["input"]} of #{max_input_tokens}" if max_input_tokens && usage["input"] >= max_input_tokens
+        return "output tokens #{usage["output"]} of #{max_output_tokens}" if max_output_tokens && usage["output"] >= max_output_tokens
+
+        nil
+      end
+    end
+
     # The conventions block of the system text (design 6.3): fixed per RAX
     # version, no timestamps. Kept as text beside the code.
     CONVENTIONS = File.read(File.join(__dir__, "prompts", "conventions.md"), encoding: Encoding::UTF_8).freeze
 
     FENCE = /^```ruby[ \t]*\r?\n(.*?)^```[ \t]*$/m
-    MAX_MODEL_ATTEMPTS = 3
 
     attr_reader :turn
 
@@ -32,7 +51,8 @@ module Rax
     # records; monotonic: seconds for latency; sleeper: called with the
     # seconds to wait before a retry.
     def initialize(journal:, keys:, model:, tools: [], limits: Script::Limits.new, policy: Effects::DEFAULT_POLICY,
-                   approver: Effects::DENY_ALL, max_output_tokens: 2048, options: {},
+                   approver: Effects::DENY_ALL, max_output_tokens: 2048, options: {}, budget: Budget.new,
+                   max_model_attempts: 3,
                    monotonic: -> { Process.clock_gettime(Process::CLOCK_MONOTONIC) }, sleeper: ->(s) { sleep(s) })
       @journal = journal
       @keys = keys
@@ -42,6 +62,9 @@ module Rax
       @handler = Effects::Handler.new(keys: keys, tools: tools, journal: journal, policy: policy, approver: approver)
       @max_output_tokens = max_output_tokens
       @options = options
+      @budget = budget
+      @max_model_attempts = max_model_attempts
+      @usage = { "input" => 0, "cached_input" => 0, "output" => 0 }
       @monotonic = monotonic
       @sleeper = sleeper
       @system = Conversation.system_text(tools)
@@ -162,9 +185,15 @@ module Rax
     # Calls the model, retrying transient failures; each attempt is its own
     # model_request record. Returns nil when the session must suspend.
     def ask
+      exceeded = @budget.exceeded(turns: @turn, model_calls: @model_calls, usage: @usage)
+      if exceeded
+        @journal.append_durable(:suspended, reason: "budget: #{exceeded}")
+        return nil
+      end
+
       request = self.request
       request_ref = @journal.blobs.put(request.canonical)
-      1.upto(MAX_MODEL_ATTEMPTS) do |attempt|
+      1.upto(@max_model_attempts) do |attempt|
         @journal.append_durable(:model_request, attempt: attempt, request_ref: request_ref, adapter: @model.name)
         @model_calls += 1
         started = @monotonic.call
@@ -172,7 +201,7 @@ module Rax
           response = @model.complete(request)
         rescue ModelError => e
           @journal.append_durable(:model_error, attempt: attempt, kind: e.kind.to_s, error_ref: @journal.blobs.put(e.message))
-          if e.kind == :invalid || attempt == MAX_MODEL_ATTEMPTS
+          if e.kind == :invalid || attempt == @max_model_attempts
             @journal.append_durable(:suspended, reason: "model #{e.kind}")
             return nil
           end
@@ -181,6 +210,7 @@ module Rax
           next
         end
         latency = ((@monotonic.call - started) * 1000).round
+        @usage.each_key { |key| @usage[key] += response.usage.fetch(key, 0) }
         @journal.append_durable(:model_response, response_ref: @journal.blobs.put(CanonicalJSON.generate(response.to_record)),
                                                  finish_reason: response.finish_reason, usage: response.usage,
                                                  latency_ms: latency)
@@ -285,6 +315,11 @@ module Rax
       records = @journal.records
       @turn = records.select { |r| r["t"] == "turn_begin" }.map { |r| r["turn"] }.max || 0
       @model_calls = records.count { |r| r["t"] == "model_request" }
+      records.each do |record|
+        next unless record["t"] == "model_response"
+
+        @usage.each_key { |key| @usage[key] += record["usage"].fetch(key, 0) }
+      end
       commit = records.reverse.find { |r| r["t"] == "turn_commit" }
       @snapshot = Conversation.text(@journal.blobs, commit["snapshot_ref"]) if commit
       unless Recovery.unresolved(records).empty?

@@ -29,7 +29,12 @@ module Rax
         @limits = limits
         @steps = 0
         @alloc = 0
-        @deadline = limits.max_wall_ms && (Process.clock_gettime(Process::CLOCK_MONOTONIC) + (limits.max_wall_ms / 1000.0))
+        # Wall time excludes the time spent in effects (and their approvals),
+        # which has its own cap (design 10). The clock is read only when one of
+        # these budgets is set.
+        @timed = !limits.max_wall_ms.nil? || !limits.max_effect_ms.nil?
+        @started = @timed ? now : 0.0
+        @effect_seconds = 0.0
         @regexps = {}.compare_by_identity
       end
 
@@ -798,7 +803,7 @@ module Rax
           return result_value(Fiber.yield([:child_effect, effect]))
         end
 
-        admit(Rax.perform(effect))
+        admit(timed_effect { Rax.perform(effect) })
       rescue Rax::Denied => e
         raise RaxError.new("Rax::Denied", e.message)
       rescue Rax::EffectError => e
@@ -848,7 +853,7 @@ module Rax
           waiting = states.each_index.select { |i| states[i][0] == :child_effect }
           break if waiting.empty?
 
-          results = Rax.perform_batch(waiting.map { |i| states[i][1] }, waiting)
+          results = timed_effect { Rax.perform_batch(waiting.map { |i| states[i][1] }, waiting) }
           waiting.each_with_index { |i, j| states[i] = children[i].resume(results[j]) }
         end
         states.map { |state| state[1] }
@@ -1081,10 +1086,28 @@ module Rax
       def charge(steps)
         @steps += steps
         raise BudgetExceeded, "step budget of #{@limits.max_steps} exceeded" if @steps > @limits.max_steps
-        return unless @deadline && (@steps & 1023).zero?
+        return unless @limits.max_wall_ms && (@steps & 1023).zero?
 
-        if Process.clock_gettime(Process::CLOCK_MONOTONIC) > @deadline
+        if (now - @started - @effect_seconds) * 1000 > @limits.max_wall_ms
           raise BudgetExceeded, "wall time of #{@limits.max_wall_ms} ms exceeded"
+        end
+      end
+
+      def now
+        Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      end
+
+      def timed_effect
+        return yield unless @timed
+
+        started = now
+        begin
+          yield
+        ensure
+          @effect_seconds += now - started
+          if @limits.max_effect_ms && @effect_seconds * 1000 > @limits.max_effect_ms
+            raise BudgetExceeded, "effect time of #{@limits.max_effect_ms} ms exceeded"
+          end
         end
       end
 

@@ -30,6 +30,15 @@ module Rax
         @turn = turn
         @attempt = attempt
         @entries = entries.freeze
+        @allow_fewer = false
+      end
+
+      # For a turn a time budget stopped: the replay may stop earlier, so it
+      # may perform fewer of the recorded effects (each one it performs is
+      # still checked).
+      def allow_fewer!
+        @allow_fewer = true
+        self
       end
 
       # The recorded result at seq, or Divergence naming turn, seq and the
@@ -56,7 +65,7 @@ module Rax
       def finish!(turn:, attempt:, performed:)
         check_turn(turn, attempt)
         missing = @entries.keys.count { |seq| seq > performed }
-        return if missing.zero?
+        return if missing.zero? || @allow_fewer
 
         raise Divergence, "turn #{turn} attempt #{attempt}: the journal has #{missing} more effect(s) than the replay performed"
       end

@@ -48,6 +48,21 @@ module Rax
 
       state = Script::Snapshot.decode(snapshot, limits: limits)
       recording = Effects::Recording.from_journal(records, blobs, turn: turn, attempt: attempt)
+      if timed_out?(blobs, finished)
+        # Time is not replayed: check the effects it performed up to the
+        # step it stopped at, and nothing else.
+        limits = limits.with(max_wall_ms: nil, max_effect_ms: nil, max_steps: finished["steps"])
+        recording.allow_fewer!
+        handler = Effects::Handler.new(keys: keys, tools: tools, replay: recording)
+        begin
+          handler.run(turn: turn, attempt: attempt) do
+            Script.run(code, locals: state.locals, functions: state.functions, limits: limits, tools: tools)
+          end
+        rescue Divergence => e
+          return [["effects", e.message]]
+        end
+        return []
+      end
       handler = Effects::Handler.new(keys: keys, tools: tools, replay: recording)
       outcome = begin
         handler.run(turn: turn, attempt: attempt) do
@@ -86,6 +101,12 @@ module Rax
       blobs.get(name).dup.force_encoding(Encoding::UTF_8)
     end
 
-    private_class_method :replay_turn, :text
+    TIME_BUDGETS = /\A[^\n]*: (wall time|effect time) of \d+ ms exceeded \(BudgetExceeded\)/
+
+    def self.timed_out?(blobs, finished)
+      finished["status"] == "budget" && finished["error_ref"] && TIME_BUDGETS.match?(text(blobs, finished["error_ref"]))
+    end
+
+    private_class_method :replay_turn, :text, :timed_out?
   end
 end

@@ -677,7 +677,15 @@ interprets; it can do only what the interpreter's tables allow.
 | wall time | turn (effect and approval time excluded), plus an effect-time cap | the loop |
 | tokens (input, cached input, output) | session | the loop before each `llm.invoke`; exceeding suspends with `budget` |
 | turns, model calls | session | the loop |
-| model attempts | call | the handler: transient errors back off up to a configured number of attempts, each its own `model_request` |
+| model attempts | call | the loop: transient and overloaded errors back off up to `max_model_attempts` (3), each its own `model_request` |
+
+Session budgets are `Rax::Loop::Budget` (`max_turns`, `max_model_calls`, `max_input_tokens`, `max_output_tokens`,
+none by default), checked before each model call from the journaled usage; the first one used up suspends the
+session with reason `budget: <which>`. They are not part of the session's configuration: recovering with larger
+budgets continues the session. A turn's wall time (`max_wall_ms`) leaves out the time spent in effects and their
+approvals, which has its own cap (`max_effect_ms`); both are off by default and the clock is read only when one is
+set. Time is not replayed: for a turn a time budget stopped, `rax replay` checks the effect requests it made up to
+the step it stopped at, and nothing else.
 
 ## 11. Testing and verification
 
