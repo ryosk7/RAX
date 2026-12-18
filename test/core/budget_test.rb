@@ -99,13 +99,16 @@ module Rax
                      limits: fast_wall)
       assert_equal "ok", records.find { |r| r["t"] == "turn_end" }["status"]
 
-      capped = Script::Limits.new(max_effect_ms: 60)
-      records, _, session = run_session(Loop::Budget.new, [response("```ruby\nslow.wait(40); slow.wait(40); slow.wait(1)\n```"),
+      # Margins wide enough for a loaded machine: the effect time includes the
+      # journal's fsyncs, so one 600 ms effect stays under the 1000 ms cap and
+      # two never do.
+      capped = Script::Limits.new(max_effect_ms: 1000)
+      records, _, session = run_session(Loop::Budget.new, [response("```ruby\nslow.wait(600); slow.wait(600); slow.wait(1)\n```"),
                                                    response("```ruby\nfinish!(1)\n```")], limits: capped)
       ended = records.find { |r| r["t"] == "turn_end" }
       assert_equal "budget", ended["status"]
       session = Session.open(home: @home, vault: @vault, sid: session.sid, clock: CLOCK)
-      assert_includes session.journal.blobs.get(ended["error_ref"]), "effect time of 60 ms exceeded"
+      assert_includes session.journal.blobs.get(ended["error_ref"]), "effect time of 1000 ms exceeded"
       assert_equal 2, records.count { |r| r["t"] == "effect_result" }
       session.close
 
