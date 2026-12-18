@@ -123,6 +123,9 @@ PROFILE_TEMPLATE = <<~'SBPL'
     (literal "/") (literal "/etc") (literal "/tmp") (literal "/var")
     (literal "/private") (literal "/private/var") (literal "/System") (literal "/System/Volumes"))
   (allow file-read* (literal "/System/Library/CoreServices/SystemVersion.plist"))
+  ; dyld opens "/" itself while locating the shared cache (measured on GitHub's macOS 15 and 26 runners:
+  ; without this, dyld4::CacheFinder aborts the guest with SIGABRT before main). Lists root entries only.
+  (allow file-read-data (literal "/"))
 
   ; Devices.
   (allow file-read* file-write-data (literal "/dev/null"))

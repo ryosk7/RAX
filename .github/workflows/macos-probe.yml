@@ -52,6 +52,7 @@ jobs:
           try "+ mach-lookup" "(allow mach-lookup)"
           try "+ file-read* and sysctl-read" "(allow file-read*) (allow sysctl-read)"
           try "+ file-read*, sysctl-read, mach-lookup" "(allow file-read*) (allow sysctl-read) (allow mach-lookup)"
+          try "+ file-read-data of / only" '(allow file-read-data (literal "/"))'
           try "+ allow default (sanity)" "(allow default)"
           sleep 2
           log show --last 5m --style compact --predicate 'eventMessage CONTAINS "Sandbox: ruby("' 2>/dev/null \
