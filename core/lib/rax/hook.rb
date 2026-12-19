@@ -2,6 +2,7 @@
 
 require "json"
 require "rax/store"
+require "rax/knowledge"
 require "rax/terminal"
 
 module Rax
@@ -32,15 +33,7 @@ module Rax
       0
     end
 
-    # The project's knowledge files, .rax/*.rb (D-0021), by name.
-    def knowledge_files(project)
-      dir = File.join(project, ".rax")
-      return [] unless File.lstat(dir).directory?
-
-      Dir.glob("*.rb", base: dir).sort
-    rescue SystemCallError
-      []
-    end
+    def knowledge_files(project) = Knowledge.files(project)
 
     def summary(index, knowledge = [])
       session = index.is_a?(Hash) && index["turns"].is_a?(Integer) && index["turns"].positive?

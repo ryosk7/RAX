@@ -4,6 +4,7 @@ require "optparse"
 require "rax/model"
 require "rax/session"
 require "rax/terminal"
+require "rax/knowledge"
 
 module Rax
   # `rax run` (design C8, D-0010): RAX's own loop. A local model writes Ruby in ```ruby blocks; each reply's
@@ -96,6 +97,8 @@ module Rax
         model = Model::OpenAICompatible.new(base_url: opts[:base_url], model: opts[:model])
       end
       session = Session.new(project: Store.project_root(Dir.pwd))
+      note = Knowledge.note(session.store.project)
+      task = "#{note}\n\n#{task}" if note
       show = ->(kind, text) { $stderr.puts("#{kind == :reply ? '--- model' : '--- ruby'}\n#{Terminal.sanitize(text)}") }
       result = new(session: session, model: model, max_calls: opts[:max_calls],
                    max_output_tokens: opts[:max_output_tokens], on_event: show).run(task)

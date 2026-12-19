@@ -771,6 +771,13 @@ session goes on in a new guest without them. The boot self-report must show `.ra
 towards the scratch quota. The loop's prompt, the ruby tool's description, the skill and the SessionStart summary
 name `.rax`. The hidden session store stays: `.rax` is the layer the person can read, edit and commit.
 
+Checked with Claude (Opus 5.5, `rax run --claude`, 2026-12-19): a first session asked to keep a monthly helper wrote
+`.rax/sales_totals.rb` (a `SalesTotals` module); a second session with an empty session store reported "loaded
+.rax: sales_totals.rb" and answered right, but recomputed instead of calling the helper, because nothing told it
+what `.rax` held before its first block. `rax run` now opens the task with the list of `.rax/*.rb` and each file's
+first comment line (`core/lib/rax/knowledge.rb`); whether the model then reuses the helper is [unverified] with
+Claude (0.06 USD reported for the check).
+
 ## 17. Later
 
 - Capabilities from the guest to the host (6.4), with policy, approvals and the journaling of effects. The first
