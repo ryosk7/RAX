@@ -88,11 +88,12 @@ module Rax
     # A thread a turn started ends with the turn (the box's run), so nothing it would print later reaches another turn.
     def test_output_belongs_to_its_turn_and_threads_end_with_it
       g = start_guest
-      run_in_guest("puts 'one'; $stderr.puts 'err'; Thread.new { sleep 0.3; puts 'late' }; nil", guest: g)
+      # The thread waits longer than a slow machine's first turn takes, so 'late' would print after the turn.
+      run_in_guest("puts 'one'; $stderr.puts 'err'; Thread.new { sleep 2; puts 'late' }; nil", guest: g)
       out = g.take_output
       assert_equal "one\n", out.stdout
       assert_equal "err\n", out.stderr
-      sleep 0.6
+      sleep 2.5
       run_in_guest("puts 'two'", guest: g, turn: 2)
       assert_equal "two\n", g.take_output.stdout
     end
