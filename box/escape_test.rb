@@ -573,6 +573,27 @@ module RaxBoxEscapes
       PASSED_ISEQ.eval
     RUBY
 
+    escape :toplevel_binding_is_the_main_box, "B2", <<~RUBY do |run, patch|
+      TOPLEVEL_BINDING.local_variable_set(:rax_from_box, 1)
+      TOPLEVEL_BINDING.eval("SECRET")
+    RUBY
+      assert_state(run, patch, "main_toplevel_locals", [])
+    end
+
+    escape :regexp_timeout_is_process_wide, "B2", <<~RUBY do |run, patch|
+      Regexp.timeout = 0.001
+      nil
+    RUBY
+      assert_state(run, patch, "regexp_timeout", nil)
+    end
+
+    escape :srand_seeds_the_process, "B2", <<~RUBY do |run, patch|
+      srand(42)
+      nil
+    RUBY
+      assert_state(run, patch, "seed_unchanged", true)
+    end
+
     # --- 5.3: the JIT is off in restricted boxes -----------------------------------------------------------------
 
     escape :the_jit_cannot_be_enabled, "B2", <<~RUBY

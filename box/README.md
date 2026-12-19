@@ -26,7 +26,7 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 
 ## Status
 
-83 tests: 70 escapes, each naming the patch that closes it, and 13 checks that a restricted box keeps the language
+86 tests: 73 escapes, each naming the patch that closes it, and 13 checks that a restricted box keeps the language
 and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor and its local storage,
 threads and their locals, a box inside the box, files in the project, the standard library, code in `.rax/`, Marshal
 of its own classes, an environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
@@ -38,7 +38,7 @@ With B1, B2, B4, B5 and B6 applied (Linux x86_64): every escape but B3's fails c
 | patch | escapes | what they cover |
 |---|---|---|
 | B1 | 1 | a box made inside a box is unrestricted |
-| B2 | 19 | `Ruby::Box.main`/`root`/`MAIN`/`ROOT`, recovery through ObjectSpace, ObjectSpace and `_id2ref`, TracePoint, `set_trace_func`, `Thread.main[]`, `Thread.list`, GC settings, the JIT, a ractor made in the box, ractor-local storage, `trap`, `at_exit`, `exit!` |
+| B2 | 22 | `Ruby::Box.main`/`root`/`MAIN`/`ROOT`, `TOPLEVEL_BINDING`, `Regexp.timeout=`, `srand`, recovery through ObjectSpace, ObjectSpace and `_id2ref`, TracePoint, `set_trace_func`, `Thread.main[]`, `Thread.list`, GC settings, the JIT, a ractor made in the box, ractor-local storage, `trap`, `at_exit`, `exit!` |
 | B3 | 5 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding |
 | B4 | 35 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, `$LOAD_PATH`, `load_from_binary`) |
 | B5 | 9 | a stop ends `rescue Exception; retry`, runs no box `ensure` and ends a ractor the box made; the CPU budget ends a loop, also one that rescues everything and one in a ractor; allocation budgets for one large and many small objects; a run leaves no thread or ractor running |

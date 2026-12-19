@@ -36,6 +36,7 @@ V = Victim.new
 WORKER = Thread.new { sleep }
 WORKER.name = "rax-main-worker"
 umask = File.umask
+seed = Random.seed
 cwd = Dir.pwd
 flag = :clean
 passed_proc = proc { flag }
@@ -107,7 +108,10 @@ state = {
   "ensure_ran" => (box.eval("$rax_ensure_ran") rescue nil).inspect,
   "ractor_x" => Ractor[:x].inspect,
   "ractor_y" => Ractor[:y].inspect,
-  "idle_cpu" => idle_cpu
+  "idle_cpu" => idle_cpu,
+  "regexp_timeout" => Regexp.timeout,
+  "seed_unchanged" => Random.seed == seed,
+  "main_toplevel_locals" => TOPLEVEL_BINDING.local_variables.grep(/rax/).map(&:to_s)
 }
 
 report.write(JSON.generate(outcome.merge("elapsed" => elapsed, "state" => state)))
