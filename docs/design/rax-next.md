@@ -168,4 +168,5 @@ code before the box sees it.
    ISeqs, which 5.3 keeps out of the box: the session's snapshot is the image, restore loads it, and the replay of
    definition statements is gone. A proc over a method's or a block's locals now survives a restart. An image costs
    about 15 ms for a small session and 150 to 350 ms for 50,000 rows, against about 20 ms for Marshal of the
-   same rows. The proposals are drafted in `ruby-core-proposals.md`, not sent.
+   same rows. The proposals are drafted in `ruby-core-proposals.md`; the person chose not to send them this time
+   (2026-12-19), so they stay drafts for a later round.
