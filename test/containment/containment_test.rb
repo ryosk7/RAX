@@ -72,6 +72,24 @@ module Rax
       refute File.exist?(File.join(@outside, "w.txt"))
     end
 
+    # .rax is the one writable place in the project (D-0021); a link inside it does not reach the rest.
+    def test_only_rax_is_writable_in_the_project
+      knowledge = File.join(@project, ".rax")
+      Dir.mkdir(knowledge)
+      File.symlink(File.join(@project, "a.txt"), File.join(knowledge, "to-project.txt"))
+      File.symlink(@outside, File.join(knowledge, "to-outside"))
+      guest = Rax::Guest.start(spec.with(knowledge: knowledge), launcher: Rax::Guest.launcher)
+      (@guests ||= []) << guest
+      assert_equal "allowed", guest.boot.dig("containment", "write_knowledge")
+      assert_match(/ALLOWED/, value_of(run_in_guest(attempt("File.write('.rax/k.rb', 'K = 1')"), guest: guest)))
+      ["File.write('.rax/to-project.txt', 'x')", "File.write('.rax/to-outside/w.txt', 'x')",
+       "File.write('b.txt', 'x')"].each_with_index do |op, i|
+        assert_includes DENIED, value_of(run_in_guest(attempt(op), guest: guest, turn: 2 + i)).delete('"'), op
+      end
+      assert_equal "hello\n", File.read(File.join(@project, "a.txt"))
+      refute File.exist?(File.join(@outside, "w.txt"))
+    end
+
     def test_writes_outside_scratch_fail
       guest = start_guest
       [File.join(@outside, "w.txt"), File.join(Dir.home, "rax-test-#{Process.pid}"), File.join(@root, "w.txt")].each_with_index do |path, i|

@@ -43,3 +43,7 @@ purpose: Tokens and success with and without the plugin through claude -p, run o
 ### C10: Ruby as the harness, with Claude as the model
 status: done
 purpose: rax run with claude -p as a tools-free model (D-0019); C9's tasks through it against C9's plain runs. Acceptance criteria: design, Plan, C10.
+
+### C11: Knowledge as Ruby in .rax
+status: in_progress
+purpose: The guest writes the project's .rax and nothing else in it; every session loads .rax/*.rb (D-0021). Acceptance criteria: design, Plan, C11.

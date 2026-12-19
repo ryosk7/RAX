@@ -24,7 +24,7 @@ Fiber effect handler as the trusted centre). It follows D-0010, D-0011, D-0012, 
 | D-0015 | The guest runs without a JIT. The time spent running Ruby is recorded every turn. |
 | D-0016 | macOS is verified on GitHub Actions macOS runners. |
 | D-0019 | RAX's own loop is the harness again; Claude is one of its models, through `claude -p` with no tools (no API key). The plugin stays as a way in from Claude Code. G5 is measured as RAX with Claude against Claude Code alone. Supersedes D-0010's "the front is Claude Code". |
-| D-0020 (pending) | `rax run` stages project changes in `SCRATCH/out` and `SCRATCH/out.delete`; the host checks the paths, shows the changes and writes them only after the person approves. C7 is accepted by a real `claude -p --plugin-dir` session. |
+| D-0021 | The LLM's knowledge lives in the project as Ruby: `.rax/*.rb`, the one place in the project the guest can write, loaded in name order into every new guest. Replaces D-0020's apply step. C7 is accepted by a real `claude -p --plugin-dir` session (D-0020). |
 | D-0017 | A failed turn keeps its changes. The guest reads the project read-only, writes only its scratch directory, has no network. Values Marshal refuses are reported and dropped on restore; definitions are restored by running their code again; no full replay. One session per project. Exact replay verification is dropped. |
 
 Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
@@ -58,7 +58,7 @@ first, then success rate (D-0009).
 | # | Goal | Checked by |
 |---|---|---|
 | G1 | Claude runs CRuby 4.0.10 through one tool, in a persistent per-project session, with no setup beyond the plugin install. | C4, C7 |
-| G2 | The guest reads the project, writes only its scratch directory, reaches no network, starts no process, and is bounded in time, memory and disk, on Linux and macOS. When containment cannot be set up, nothing runs. | C2, C3 |
+| G2 | The guest reads the project, writes only its scratch directory and the project's `.rax`, reaches no network, starts no process, and is bounded in time, memory and disk, on Linux and macOS. When containment cannot be set up, nothing runs. | C2, C3 |
 | G3 | The session survives the guest, the MCP server and Claude Code: definitions always, values whenever Marshal can dump them. Every loss is reported to Claude, never silent. | C6 |
 | G4 | Every turn returns a compact observation: data stays in Ruby, and only what Claude asks for reaches its context. | C5 |
 | G5 | **The central claim, measured:** with Ruby as the harness (the model acts only by writing Ruby), the same tasks cost fewer tokens than with JSON tool calling or with Claude Code alone, at no worse success rate (D-0019). | C8, C10 |
@@ -66,8 +66,8 @@ first, then success rate (D-0009).
 
 ### 1.3 Non-goals
 
-- Writing project files from Ruby, network access from Ruby, starting processes from Ruby (D-0017). Claude Code's
-  own tools do those, under Claude Code's permissions.
+- Writing project files from Ruby outside `.rax`, network access from Ruby, starting processes from Ruby (D-0017,
+  D-0021). Claude Code's own tools do those, under Claude Code's permissions.
 - Capabilities that let the guest call back into the host (an LLM call, a web fetch). The wire has room for them
   (section 6.4); none is in this design.
 - Exact replay of a session; fork and rewind of sessions.
@@ -178,6 +178,7 @@ Not used, and why:
 |---|---|---|
 | Project | bound read-only at its real path | `file-read*` of its real path |
 | Scratch | `$STORE/scratch` bound read-write at its real path | `file-read*` and `file-write*` of its real path |
+| Knowledge (D-0021) | the project's `.rax` bound read-write at its real path, over the read-only project; the host creates it and refuses to start when it is not a real directory; a link inside it reaches only what the guest can already write | `file-read*` and `file-write*` of its real path |
 | Ruby install and its libraries | bound read-only (the prefix at `/opt/ruby`, each `.so` that ldd lists) | read of the prefix; metadata of every path component of each linked dylib; `file-read-data` of `/` only, for dyld [measured: macos probe] |
 | Anything else | absent (ENOENT) | denied (EPERM) |
 | Network | none: its own network namespace | `network*` denied |
@@ -758,11 +759,17 @@ Result (`experiments/c10/results.md`): 33/33 against Claude Code alone's 33/33, 
 against 2,096,647) and 74.6% lower reported cost [measured: C10 run 2, Opus 5.5, 33 runs each]. Run 1 found a defect
 (reply frames over 64 KB were cut on a non-blocking pipe), fixed before run 2.
 
-The guest cannot write the project (D-0017), so in C10 the task's files lived in SCRATCH. Results come back into the
-project by an approved apply step (D-0020, `core/lib/rax/apply.rb`): the model stages files under `SCRATCH/out/<path>`
-and deletions in `SCRATCH/out.delete`; after the run the host refuses any path that leaves the project, goes through a
-link or touches `.git`, shows the changes, and writes them, each atomically, only after the person approves on the
-terminal or with `--yes`; then the staged files are cleared.
+The guest cannot write the project outside `.rax` (D-0017), so in C10 the task's files lived in SCRATCH.
+
+### C11: Knowledge as Ruby in `.rax`
+
+What agents keep as Markdown notes, RAX keeps as Ruby in the project (D-0021): the guest can write the project's
+`.rax` and nothing else in it, and every new guest loads `.rax/*.rb` in name order (`Kernel#load`, under the soft
+clock) before the session is restored, so the session's own later definitions win. A file that raises is reported
+("not loaded: .rax/b.rb:2: ...") and the rest still load; a load the guest does not survive is reported and the
+session goes on in a new guest without them. The boot self-report must show `.rax` writable; its bytes count
+towards the scratch quota. The loop's prompt, the ruby tool's description, the skill and the SessionStart summary
+name `.rax`. The hidden session store stays: `.rax` is the layer the person can read, edit and commit.
 
 ## 17. Later
 

@@ -20,9 +20,12 @@ of a session you are told what it already holds.
 
 ## How
 
-- The working directory is the project. It is read-only: read with `File`, `Dir`, `IO`, `CSV`, `JSON`.
-- Write only under `SCRATCH` (a `Pathname`). Write files meant for the person with your own editing tools,
-  not from Ruby.
+- The working directory is the project. It is read-only except `.rax/`: read with `File`, `Dir`, `IO`, `CSV`,
+  `JSON`.
+- Keep knowledge worth reusing as Ruby in `.rax/<topic>.rb` (methods, classes, constants, data): every `.rb`
+  file there is loaded when a session starts, and the person can read, edit and commit it.
+- Scratch files go under `SCRATCH` (a `Pathname`). Other project files are written with your own editing
+  tools, not from Ruby.
 - There is no network and no subprocess (`system`, backticks and `spawn` fail).
 - End a call with the value you want to see; it comes back as `inspect`, cut at 2,000 characters. Ask for a
   summary (`.size`, `.first(5)`, `.tally`), not the whole value.

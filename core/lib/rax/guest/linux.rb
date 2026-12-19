@@ -102,6 +102,7 @@ module Rax
         a += ["--ro-bind", ZONEINFO, ZONEINFO] if File.directory?(ZONEINFO)
         a += ["--ro-bind", spec.iseq, spec.iseq] if spec.iseq
         a += ["--ro-bind", spec.project, spec.project, "--bind", spec.scratch, spec.scratch]
+        a += ["--bind", spec.knowledge, spec.knowledge] if spec.knowledge
         a += ["--dev", "/dev", "--proc", "/proc"]
         guest_env(spec).each { |k, v| a += ["--setenv", k, v] }
         a += ["--chdir", spec.project, "--remount-ro", "/", "--remount-ro", "/dev", "--seccomp", seccomp_fd.to_s]
@@ -166,6 +167,9 @@ module Rax
         problems << "the project is writable" if c["write_project"] == "allowed"
         problems << "the outside of scratch is writable" if c["write_outside"] == "allowed"
         problems << "scratch is not writable (#{c['write_scratch']})" unless c["write_scratch"] == "allowed"
+        if spec.knowledge && c["write_knowledge"] != "allowed"
+          problems << ".rax is not writable (#{c['write_knowledge']})"
+        end
         problems << "the guest runs Ruby #{boot['ruby'].inspect}" unless boot["ruby"] == spec.ruby.version
         dir = cgroup(handle)
         if dir.nil?

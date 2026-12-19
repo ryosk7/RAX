@@ -37,8 +37,10 @@ To let Claude use the tool without a prompt each time, allow `mcp__plugin_rax_ra
 - `rax reset [dir]`: archives the project's session and starts an empty one.
 - `rax run --claude opus "task"`: RAX's own loop, where the model acts only by writing Ruby. `--claude MODEL` uses
   `claude -p` on your Claude Code login as a tools-free model (no API key); `--base-url URL --model NAME` uses a local
-  OpenAI-compatible server. The guest cannot write the project: the model stages changes under `SCRATCH/out`, and
-  they are written into the project only after you approve them (or with `--yes`).
+  OpenAI-compatible server.
+- Knowledge: the Ruby session can write one place in your project, `.rax/`. The model keeps reusable knowledge
+  there as Ruby files (`.rax/<topic>.rb`: methods, classes, constants, data), and every session loads them at the
+  start. They are ordinary files you can read, edit and commit; the rest of the project stays read-only to Ruby.
 
 ## Development
 

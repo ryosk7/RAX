@@ -57,10 +57,11 @@ module Rax
         (allow file-read* file-write-data (literal "/dev/null"))
         (allow file-read* (literal "/dev/urandom") (literal "/dev/random"))
 
-        ; The driver, the project (read-only) and scratch (read-write).
+        ; The driver, the project (read-only), scratch and the project's .rax (read-write).
         (allow file-read* (subpath (param "DRIVER_DIR")))
         (allow file-read* (subpath (param "PROJECT_DIR")))
         (allow file-read* file-write* (subpath (param "SCRATCH_DIR")))
+        (allow file-read* file-write* (subpath (param "KNOWLEDGE_DIR")))
 
         ; sysctls libSystem and Ruby read at start (no hostname, no process table, no routing).
         (allow sysctl-read
@@ -95,7 +96,8 @@ module Rax
           SANDBOX_EXEC, "-p", profile(spec),
           "-D", "RUBY_BIN=#{ruby.ruby}", "-D", "RUBY_PREFIX=#{ruby.prefix}",
           "-D", "DRIVER_DIR=#{File.dirname(DRIVER)}", "-D", "PROJECT_DIR=#{spec.project}",
-          "-D", "SCRATCH_DIR=#{spec.scratch}", "--", ruby.ruby, *driver_args
+          "-D", "SCRATCH_DIR=#{spec.scratch}", "-D", "KNOWLEDGE_DIR=#{spec.knowledge || spec.scratch}",
+          "--", ruby.ruby, *driver_args
         ]
         env = { "HOME" => spec.scratch, "TMPDIR" => spec.scratch, "PATH" => "/usr/bin:/bin", "LANG" => "C.UTF-8" }
         env["TZ"] = ENV["TZ"] if ENV["TZ"]
@@ -164,6 +166,9 @@ module Rax
         problems << "the project is writable" if c["write_project"] == "allowed"
         problems << "the outside of scratch is writable" if c["write_outside"] == "allowed"
         problems << "scratch is not writable (#{c['write_scratch']})" unless c["write_scratch"] == "allowed"
+        if spec.knowledge && c["write_knowledge"] != "allowed"
+          problems << ".rax is not writable (#{c['write_knowledge']})"
+        end
         problems << "the guest runs Ruby #{boot['ruby'].inspect}" unless boot["ruby"] == spec.ruby.version
         problems
       end

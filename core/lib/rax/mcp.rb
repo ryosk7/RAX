@@ -15,8 +15,9 @@ module Rax
       "name" => "ruby",
       "description" => "Run Ruby code in this project's persistent CRuby 4.0.10 session. Locals, methods, classes " \
                        "and constants stay for later calls and later Claude Code sessions in this project. The " \
-                       "working directory is the project, which is read-only; write files only under SCRATCH " \
-                       "(a Pathname). No network, no subprocesses. json, set, date, time, pp, stringio, strscan " \
+                       "working directory is the project, which is read-only except its .rax directory: keep " \
+                       "knowledge worth reusing as Ruby in .rax/<topic>.rb (loaded at every session start); " \
+                       "scratch files go under SCRATCH (a Pathname). No network, no subprocesses. json, set, date, time, pp, stringio, strscan " \
                        "and digest are loaded; csv, bigdecimal, base64 and other bundled gems can be required. " \
                        "Returns the value (as inspect, truncated), the output, what the code defined, values " \
                        "that will not survive a restart, and errors with their line.",

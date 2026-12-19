@@ -3,7 +3,6 @@
 require "test_helper"
 require "support/guest_helper"
 require "rax/loop"
-require "stringio"
 
 module Rax
   # RAX's own loop (design C8) with a scripted model over a real guest.
@@ -37,19 +36,21 @@ module Rax
       assert_match(/=> "HELLO"/, model.requests[2].messages.last["content"])
     end
 
-    # The guest stages a change in SCRATCH/out; the project is untouched until the host applies it (D-0020).
-    def test_a_staged_change_reaches_the_project_only_through_apply
+    # Knowledge written to .rax by one session is loaded by the next (D-0021); the rest of the project stays read-only.
+    def test_knowledge_in_rax_reaches_the_next_session
       model = Model::Scripted.new([
-        "```ruby\nFile.write('a.txt', 'x') rescue (e = $!.class)\n" \
-        "SCRATCH.join('out').mkpath\nSCRATCH.join('out', 'a.txt').write(File.read('a.txt').upcase)\ne\n```",
-        "Staged.",
+        "```ruby\nw = begin; File.write('a.txt', 'x'); rescue SystemCallError => e; e.class; end\n" \
+        "File.write('.rax/words.rb', \"def shout(s) = s.upcase + '!'\\n\")\nw\n```",
+        "Kept.",
       ])
-      result = Loop.new(session: @session, model: model).run("Uppercase a.txt.")
-      assert_equal "finished", result.stop
+      Loop.new(session: @session, model: model).run("Keep a helper.")
       assert_match(/=> Errno::E(ROFS|ACCES|PERM)/, model.requests[1].messages.last["content"])
       assert_equal "hello\n", File.read(File.join(@project, "a.txt"))
-      assert Apply.confirm_and_apply(project: @project, scratch: @session.scratch, yes: true, output: StringIO.new)
-      assert_equal "HELLO\n", File.read(File.join(@project, "a.txt"))
+      assert_equal "def shout(s) = s.upcase + '!'\n", File.read(File.join(@project, ".rax/words.rb"))
+      @session.close
+      @session = Session.new(project: @project, home: File.join(@root, "home2"), limits: test_limits)
+      reply = @session.run("shout('hi')")
+      assert_match(/\Aloaded .rax: words.rb\nturn 1 ok .*\n=> "HI!"/m, reply.text)
     end
 
     def test_several_blocks_in_one_reply_are_one_turn

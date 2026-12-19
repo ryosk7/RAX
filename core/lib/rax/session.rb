@@ -142,13 +142,29 @@ module Rax
     # ---------------------------------------------------------------- the guest
 
     def spec
-      base = Guest::Spec.new(ruby: @ruby, project: @store.project, scratch: @scratch, limits: @limits)
+      base = Guest::Spec.new(ruby: @ruby, project: @store.project, scratch: @scratch, limits: @limits,
+                             knowledge: knowledge_dir)
       if @iseq.nil?
         launcher = @launcher || Guest.launcher
         @iseq = ISeqCache.ensure(@store.home, @ruby, boot_libs: Guest::BOOT_LIBS,
                                                      guest_path: ->(path) { launcher.guest_path(base, path) }) || false
       end
       @iseq ? base.with(iseq: @iseq) : base
+    end
+
+    # The project's knowledge directory, .rax (D-0021): created when missing; anything but a real directory (a link
+    # above all) stops the session, since the guest may write there.
+    def knowledge_dir
+      dir = File.join(@store.project, ".rax")
+      begin
+        Dir.mkdir(dir, 0o755) unless File.exist?(dir) || File.symlink?(dir)
+      rescue Errno::EEXIST
+        nil
+      end
+      st = File.lstat(dir)
+      raise ContainmentUnavailable, "#{dir} is not a directory (a link or a file); the guest may write there" unless st.directory?
+
+      dir
     end
 
     def ensure_guest(reason)
@@ -159,9 +175,38 @@ module Rax
         @warm_error = nil
         raise error
       end
-      @guest = @launcher ? Guest.start(spec, launcher: @launcher) : Guest.start(spec)
+      @guest = start_guest
+      load_knowledge
       restore(reason)
       @guest
+    end
+
+    def start_guest = @launcher ? Guest.start(spec, launcher: @launcher) : Guest.start(spec)
+
+    # Loads .rax/*.rb into a new guest, in name order, and notes what loaded and what failed. A load the guest does
+    # not survive (a hang, a crash) is noted, and the session goes on in a new guest without them.
+    def load_knowledge
+      dir = knowledge_dir
+      files = Dir.glob("*.rb", base: dir).sort.map { File.join(dir, _1) }.select { File.lstat(_1).file? }
+      return if files.empty?
+
+      reply = @guest.request({ "t" => "load", "files" => files, "soft_ms" => @limits.soft_ms },
+                             timeout_ms: @limits.hard_ms)
+      raise Guest::Killed.new("broken_frame", "expected loaded") unless reply["t"] == "loaded"
+
+      @guest.take_output
+      loaded = Array(reply["loaded"]).map { File.basename(_1.to_s) }
+      errors = Array(reply["errors"]).map do |e|
+        where = e["file"] ? ".rax/#{File.basename(e['file'].to_s)}#{e['line'] ? ":#{e['line']}" : ''}" : ".rax"
+        "#{where}: #{e['error']}"
+      end
+      journal(:knowledge_load, loaded: loaded, errors: errors)
+      @notes << "loaded .rax: #{loaded.join(', ')}" unless loaded.empty?
+      errors.each { @notes << "not loaded: #{_1}" }
+    rescue Guest::Killed => e
+      @notes << ".rax was not loaded: the guest was stopped while loading it (#{e.message})"
+      journal(:knowledge_load, loaded: [], errors: ["killed: #{e.message}"])
+      @guest = start_guest
     end
 
     def stop_guest

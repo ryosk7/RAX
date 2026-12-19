@@ -17,6 +17,7 @@ module Rax
     # driver's own I/O, dumping and reflection (design 6.1).
     M = {
       write: IO.instance_method(:write),
+      load: Kernel.instance_method(:load),
       gets: IO.instance_method(:gets),
       flush: IO.instance_method(:flush),
       klass: Kernel.instance_method(:class),
@@ -81,7 +82,7 @@ module Rax
 
     # ---------------------------------------------------------------- boot
 
-    def self.boot(project, scratch)
+    def self.boot(project, scratch, knowledge)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       %w[json set date time pp stringio strscan digest pathname did_you_mean].each { require _1 } # Guest::BOOT_LIBS
       const_set(:JSON_GENERATE, JSON.method(:generate))
@@ -101,12 +102,12 @@ module Rax
       # every restore, and would break every later guest of the session (design 8.4, 11 T8).
       [self, singleton_class, Limited, Limited::Full].each(&:freeze)
       send_frame("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
-                 "containment" => containment_report(project, scratch),
+                 "containment" => containment_report(project, scratch, knowledge),
                  "boot_ms" => elapsed_ms(started), "locals" => [])
     end
 
     # What the guest can see of its own containment (design 5.4). The host decides whether it is enough.
-    def self.containment_report(project, scratch)
+    def self.containment_report(project, scratch, knowledge)
       report = {}
       if File.readable?("/proc/self/status")
         status = File.read("/proc/self/status")
@@ -117,6 +118,7 @@ module Rax
       report["write_project"] = probe_write(File.join(project, ".rax-containment-probe"))
       report["write_outside"] = probe_write(File.join(File.dirname(scratch), ".rax-containment-probe"))
       report["write_scratch"] = probe_write(File.join(scratch, ".rax-containment-probe"))
+      report["write_knowledge"] = probe_write(File.join(knowledge, ".rax-containment-probe")) if knowledge
       report
     end
 
@@ -515,6 +517,32 @@ module Rax
       $stderr = err
     end
 
+    # The project's knowledge files, .rax/*.rb (D-0021), loaded in name order at the start of every guest, before
+    # the session is restored. A file that raises is reported, and the rest still load.
+    def self.load_knowledge(frame)
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      loaded = []
+      errors = []
+      S.warnings = []
+      Thread.handle_interrupt(Rax::TurnTimeout => :never) do
+        with_soft_clock(Integer(frame.fetch("soft_ms"))) do
+          Array(frame.fetch("files")).each do |path|
+            quietly { call(:load, MAIN, String(path)) }
+            loaded << path
+          rescue Rax::TurnTimeout
+            raise
+          rescue Exception => e # rubocop:disable Lint/RescueException
+            line = (call(:backtrace_locations, e) || []).find { _1.path == path }&.lineno
+            errors << { "file" => path, "line" => line, "error" => "#{call(:mod_name, call(:klass, e))}: #{e.message}"[0, 500] }
+          end
+        end
+      rescue Rax::TurnTimeout
+        errors << { "file" => nil, "line" => nil, "error" => "loading passed its time budget" }
+      end
+      S.warnings = nil
+      { "t" => "loaded", "loaded" => loaded, "errors" => errors, "ms" => elapsed_ms(started) }
+    end
+
     def self.run_definition(defn)
       file = format("turn-%04d.rb", Integer(defn.fetch("turn")))
       quietly { call(:eval, BIND, String(defn.fetch("code")), file, Integer(defn.fetch("line"))) }
@@ -565,14 +593,15 @@ module Rax
 
     def self.elapsed_ms(started) = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(3)
 
-    def self.main(project, scratch)
-      boot(project, scratch)
+    def self.main(project, scratch, knowledge)
+      boot(project, scratch, knowledge)
       loop do
         frame = read_frame
         reply =
           case frame["t"]
           when "run" then run(frame)
           when "restore" then restore(frame)
+          when "load" then load_knowledge(frame)
           else exit!(4)
           end
         flush_output
@@ -595,4 +624,5 @@ if (Rax::Driver::ISEQ = ARGV[2]) != "-"
   end
 end
 
-Rax::Driver.main(*ARGV.shift(3).first(2))
+# No top-level locals here: they would leak into the binding the LLM's code runs in.
+Rax::Driver.main(*ARGV.shift(4).then { |a| [a[0], a[1], a[3] == "-" ? nil : a[3]] })

@@ -37,6 +37,15 @@ module Rax
       assert_equal [0, ""], hook
     end
 
+    def test_rax_knowledge_files_are_named_even_without_a_session
+      Dir.mkdir(File.join(@project, ".rax"))
+      %w[sales.rb todo.rb].each { File.write(File.join(@project, ".rax", _1), "") }
+      File.write(File.join(@project, ".rax", "notes.md"), "")
+      assert_equal [0, "This project keeps Ruby knowledge in .rax, loaded into the ruby tool's session: sales.rb, todo.rb.\n"], hook
+      write_index("turns" => 2, "updated_at" => "x", "values" => [], "methods" => [], "modules" => [], "losses" => [])
+      assert_match(/\AThis project keeps Ruby knowledge in .rax.*\nThis project has a persistent Ruby session/, hook[1])
+    end
+
     def test_the_summary_names_what_the_session_holds
       write_index("turns" => 12, "updated_at" => "2026-12-19T01:02:03Z",
                   "values" => [{ "name" => "todos", "class" => "Hash", "size" => "214 entries" }],

@@ -53,6 +53,46 @@ module Rax
       assert_match(/=> 200 /, s.run("big.size").text)
     end
 
+    def test_rax_files_load_in_order_and_a_failing_one_is_reported
+      dir = File.join(@project, ".rax")
+      Dir.mkdir(dir)
+      File.write(File.join(dir, "a.rb"), "A_LIST = [1, 2]\n")
+      File.write(File.join(dir, "b.rb"), "x = 1\nraise 'broken knowledge'\n")
+      File.write(File.join(dir, "c.rb"), "def total = A_LIST.sum\n")
+      File.write(File.join(dir, "notes.md"), "not Ruby\n")
+      s = open_session
+      r = s.run("[total, defined?(x)]")
+      assert_match(/\Aloaded .rax: a.rb, c.rb\nnot loaded: .rax\/b.rb:2: RuntimeError: broken knowledge\nturn 1 ok/, r.text)
+      assert_equal "[3, nil]", value(r)
+      assert_equal "[3]", value(s.run("[A_LIST.sum]"))
+    end
+
+    def test_a_rax_file_that_hangs_is_stopped_and_the_session_goes_on
+      dir = File.join(@project, ".rax")
+      Dir.mkdir(dir)
+      File.write(File.join(dir, "loop.rb"), "loop { }\n")
+      s = open_session(soft_ms: 500, hard_extra_ms: 1000)
+      r = s.run("1 + 1")
+      assert_match(/not loaded: .rax: loading passed its time budget\nturn 1 ok/, r.text)
+      assert_equal "2", value(r)
+    end
+
+    def test_a_rax_that_is_not_a_directory_stops_the_session
+      File.symlink(@scratch, File.join(@project, ".rax"))
+      s = open_session
+      r = s.run("1")
+      assert r.error
+      assert_match(/\.rax is not a directory/, r.text)
+    end
+
+    def test_the_project_gets_a_rax_directory_the_guest_can_write
+      s = open_session
+      r = s.run("File.write('.rax/k.rb', 'K = 1'); File.write('other.rb', '') rescue $!.class")
+      assert_match(/=> Errno::E(ROFS|ACCES|PERM)/, r.text)
+      assert_equal "K = 1", File.read(File.join(@project, ".rax/k.rb"))
+      refute File.exist?(File.join(@project, "other.rb"))
+    end
+
     def test_a_syntax_error_does_not_reach_the_guest_or_use_a_turn
       s = open_session
       r = s.run("def f(")

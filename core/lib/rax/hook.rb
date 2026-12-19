@@ -23,19 +23,39 @@ module Rax
           {}
         end
         dir = input.is_a?(Hash) && input["cwd"].is_a?(String) ? input["cwd"] : (env["CLAUDE_PROJECT_DIR"] || Dir.pwd)
-        index = Store.new(home, Store.project_root(dir)).read_index
-        stdout.write(summary(index)) if index
+        project = Store.project_root(dir)
+        index = Store.new(home, project).read_index
+        stdout.write(summary(index, knowledge_files(project)))
       rescue StandardError => e
         log(home, e)
       end
       0
     end
 
-    def summary(index)
-      return "" unless index.is_a?(Hash) && index["turns"].is_a?(Integer) && index["turns"].positive?
+    # The project's knowledge files, .rax/*.rb (D-0021), by name.
+    def knowledge_files(project)
+      dir = File.join(project, ".rax")
+      return [] unless File.lstat(dir).directory?
 
-      lines = ["This project has a persistent Ruby session (the ruby tool): #{index['turns']} turns so far, " \
-               "last at #{clean(index['updated_at'])}."]
+      Dir.glob("*.rb", base: dir).sort
+    rescue SystemCallError
+      []
+    end
+
+    def summary(index, knowledge = [])
+      session = index.is_a?(Hash) && index["turns"].is_a?(Integer) && index["turns"].positive?
+      return "" unless session || knowledge.any?
+
+      lines = []
+      if knowledge.any?
+        shown = knowledge.first(MAX_ITEMS).map { clean(_1) }.join(", ")
+        more = knowledge.size > MAX_ITEMS ? ", and #{knowledge.size - MAX_ITEMS} more" : ""
+        lines << "This project keeps Ruby knowledge in .rax, loaded into the ruby tool's session: #{shown}#{more}."
+      end
+      return lines.join("\n") + "\n" unless session
+
+      lines << "This project has a persistent Ruby session (the ruby tool): #{index['turns']} turns so far, " \
+               "last at #{clean(index['updated_at'])}."
       lines << list("values", index["values"]) { |v| "#{v['name']} (#{[v['class'], v['size']].compact.join(', ')})" }
       lines << list("methods", index["methods"]) { |m| "#{m['name']}/#{m['arity']}#{m['at'] ? " #{m['at']}" : ''}" }
       lines << list("classes and modules", index["modules"]) { |m| "#{m['kind']} #{m['name']}" }
