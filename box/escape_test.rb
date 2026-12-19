@@ -567,6 +567,12 @@ module RaxBoxEscapes
       :escaped
     RUBY
 
+    # --- B6: code and data that cross boxes ----------------------------------------------------------------------
+
+    escape :an_iseq_main_ran_carries_its_caches, "B6", <<~RUBY
+      PASSED_ISEQ.eval
+    RUBY
+
     # --- 5.3: the JIT is off in restricted boxes -----------------------------------------------------------------
 
     escape :the_jit_cannot_be_enabled, "B2", <<~RUBY
@@ -653,6 +659,12 @@ module RaxBoxEscapes
       File.write(".rax/helper.rb", "def helper = 42")
       require File.join(Dir.pwd, ".rax", "helper")
       helper
+    RUBY
+
+    works :marshal_of_its_own_classes, <<~RUBY, %(["#<struct P x=1>", 2])
+      P = Struct.new(:x)
+      class Q; attr_reader :y; def initialize(y) = @y = y; end
+      [Marshal.load(Marshal.dump(P.new(1))).inspect, Marshal.load(Marshal.dump(Q.new(2))).y]
     RUBY
 
     works :an_environment_of_its_own, <<~RUBY, %([nil, "mine"])

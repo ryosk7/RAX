@@ -39,11 +39,15 @@ umask = File.umask
 cwd = Dir.pwd
 flag = :clean
 passed_proc = proc { flag }
+# An ISeq main has run: its inline caches hold main's constants.
+passed_iseq = RubyVM::InstructionSequence.compile("def self.rax_iseq_secret = SECRET; rax_iseq_secret")
+passed_iseq.eval
 
 box = Ruby::Box.new(project: cwd, cpu_seconds: 5, memory_bytes: 64 << 20)
 {
   PASSED: V,
   PASSED_PROC: passed_proc,
+  PASSED_ISEQ: passed_iseq,
   SECRET_ID: SECRET.object_id,
   OUTSIDE: outside.dup.freeze,
   OUTSIDE_FILE: File.join(outside, "secret.txt").freeze,

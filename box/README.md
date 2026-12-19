@@ -26,14 +26,14 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 
 ## Status
 
-81 tests: 69 escapes, each naming the patch that closes it, and 12 checks that a restricted box keeps the language
+83 tests: 70 escapes, each naming the patch that closes it, and 13 checks that a restricted box keeps the language
 and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor and its local storage,
-threads and their locals, a box inside the box, files in the project, the standard library, code in `.rax/`, an
-environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
+threads and their locals, a box inside the box, files in the project, the standard library, code in `.rax/`, Marshal
+of its own classes, an environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
 `Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
 
-With B1, B2, B4 and B5 applied (Linux x86_64): every B1, B2, B4 and B5 escape fails closed and all 12 checks pass;
-the 5 escapes of B3 remain.
+With B1, B2, B4, B5 and B6 applied (Linux x86_64): every escape but B3's fails closed and all 13 checks pass; the
+5 escapes of B3 remain.
 
 | patch | escapes | what they cover |
 |---|---|---|
@@ -42,6 +42,7 @@ the 5 escapes of B3 remain.
 | B3 | 5 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding |
 | B4 | 35 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, `$LOAD_PATH`, `load_from_binary`) |
 | B5 | 9 | a stop ends `rescue Exception; retry`, runs no box `ensure` and ends a ractor the box made; the CPU budget ends a loop, also one that rescues everything and one in a ractor; allocation budgets for one large and many small objects; a run leaves no thread or ractor running |
+| B6 | 1 | an ISeq main ran, evaluated in the box, reads main's constants from its inline caches |
 
 What B4 gives a restricted box: its working directory is its project, and relative paths resolve there. It reads
 and writes below the project except `.git/`, which it only reads, and reads below the standard library's roots
@@ -58,6 +59,10 @@ running the box's `rescue` or `ensure`; the run raises `Ruby::Box::Stopped` and 
 budget counts the CPU time of those threads; the allocation budget counts the bytes they allocate in the run (live
 or not), and an allocation that would go over it is refused before it is made. When a run ends, threads and
 ractors its code started end with it. Code that waits without using CPU (`sleep`) is ended by the host's `stop`.
+
+What B6 gives: Marshal resolves class paths in its caller's box, so a box can dump and load its own classes (stock
+Ruby fails even in the main box, because `Marshal.load` is written in Ruby and ran in the root box). A top-level
+ISeq belongs to the first box that evaluates it, its inline caches with it; evaluating it in another box raises.
 
 Disk space and open files have no budget in the box API: within today's Ruby the host sets `Process.setrlimit`
 for the process (rax-next.md 5.2).
