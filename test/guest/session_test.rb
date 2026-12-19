@@ -68,6 +68,22 @@ module Rax
       assert_equal "[3]", value(s.run("[A_LIST.sum]"))
     end
 
+    # A module a .rax file defines is the project's knowledge, loaded again before every restore: the session's
+    # image holds only what the turns made, and loads with no loss (CRuby names a loaded file's modules as at the top
+    # level, and the image takes the box that loaded it for the top level).
+    def test_a_rax_module_and_the_session_survive_a_restart
+      dir = File.join(@project, ".rax")
+      Dir.mkdir(dir)
+      File.write(File.join(dir, "k.rb"), "module K\n  D = Data.define(:x)\n  @all = [D.new(x: 1)]\n  def self.all = @all\nend\n")
+      s = open_session
+      r = s.run("y = K.all.size\n[K.name, K::D.name]")
+      assert_equal '["K", "K::D"]', value(r)
+      refute_match(/not kept/, r.text)
+      r = reopen(s).run("y + K.all.size")
+      refute_match(/not restored/, r.text)
+      assert_equal "2", value(r)
+    end
+
     def test_a_rax_file_that_hangs_is_stopped_and_the_session_goes_on
       dir = File.join(@project, ".rax")
       Dir.mkdir(dir)

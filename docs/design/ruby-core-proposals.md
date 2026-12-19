@@ -58,6 +58,21 @@ longer reaches the box loader. A ractor's `require` also ran in the main ractor'
 Fix (commit `feb6ea1`): with boxes on, no prepend; the box loader sends a non-main ractor's `require` to the main
 ractor, which runs it in the box that asked.
 
+## 4b. Bug: a module at the top level of a file a box loads is named under the box
+
+```ruby
+File.write("k.rb", "module K; end")
+box = Ruby::Box.new
+box.load("k.rb")
+box::K.name  # => "#<#<Class:0x...>:0x...>::K"; box.eval("module L; end; L.name") is "L"
+```
+
+`load_wrapping` runs the file with the box object as its top wrapper, and a box (a `Module`) has no name, so
+`const_set` gives the module a temporary path under it. The constant is the box's top-level constant either way, so
+its name should be `K`; code that finds a module by its name (Marshal, the box image) fails on the temporary one.
+Same on stock 4.0.10 and master. Fix (commit `da04d81`): `const_set` and `rb_set_class_path_string` treat a box
+object as Object when naming.
+
 ## 5. Feature: `ObjectSpace.watch_writes` (B8)
 
 ```ruby

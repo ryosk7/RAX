@@ -89,5 +89,9 @@ and covered by `test/ruby/test_box.rb`:
 - Prism is linked into Ruby and its extension can be initialized once per process, so only the first box to require
   it had Prism (and with it, error_highlight's messages). With boxes on, Prism is loaded in the root box at boot.
 - The first `Ractor.new` prepended a module to `Kernel`, which broke Kernel's methods in every box made after it.
+- A file a box loads runs with the box as its top-level wrapper, so a module at its top level was named under the
+  box (`#<...>::K`) instead of `K`, and a session image could not load it; images also took that box, which main is
+  extended with, for a module of the session's own. Fix (commit `da04d81`): a box names its constants as Object
+  does, and the image leaves a box out (stock 4.0.10 and master name them the same broken way).
 - A restricted box ran its top level with the root box's main object, shared by every box, and its
   `TOPLEVEL_BINDING` had none of main's private methods (`define_method`, `include`, ...).
