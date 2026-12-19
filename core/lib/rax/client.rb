@@ -63,6 +63,9 @@ module Rax
     # started at the same moment, is waited for.
     def connect
       UNIXSocket.new(@path)
+    rescue Errno::EPERM, Errno::EACCES => e
+      raise HostUnavailable, "cannot reach the project's host (#{e.message}): an agent's sandbox is in the way; " \
+                             "let `rax ruby` run outside it (for Codex: rax setup codex)"
     rescue Errno::ENOENT, Errno::ECONNREFUSED
       start_host
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + START_WAIT_S

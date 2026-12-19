@@ -78,18 +78,19 @@ module Rax
         end
       end
       code ||= $stdin.read
-      print_reply(client(Dir.pwd).run(code, timeout_s: timeout))
+      print_reply { client(Dir.pwd).run(code, timeout_s: timeout) }
     end
 
-    def undo(dir) = print_reply(client(dir).undo)
-    def reset(dir) = print_reply(client(dir).reset)
+    def undo(dir) = print_reply { client(dir).undo }
+    def reset(dir) = print_reply { client(dir).reset }
 
     def client(dir)
       require "rax/client"
       Client.new(project: Store.project_root(dir))
     end
 
-    def print_reply(reply)
+    def print_reply
+      reply = yield
       text = reply.text
       $stdout.write(text.end_with?("\n") || text.empty? ? text : "#{text}\n")
       reply.error ? 1 : 0

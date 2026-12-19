@@ -52,6 +52,8 @@ jobs:
       - name: Build the box Ruby
         if: steps.cache.outputs.cache-hit != 'true'
         run: BASERUBY="$(ruby -e 'print RbConfig.ruby')" box/build-ruby "$RUNNER_TEMP/cruby/ruby" "$BOX_PREFIX"
+      - name: Codex CLI, for the tests that drive real Codex with a fake model
+        run: npm install -g @openai/codex@0.174.0 && codex --version
       - name: make verify
         run: make verify BOX_RUBY="$BOX_PREFIX/bin/ruby"
       - name: make box-escapes
