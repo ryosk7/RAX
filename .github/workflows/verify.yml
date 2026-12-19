@@ -45,11 +45,10 @@ jobs:
       - name: Build dependencies (macOS)
         if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'macOS'
         run: |
-          brew install autoconf bison gmp libyaml
+          brew install autoconf bison gmp libyaml openssl@3
           echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
-          # Ruby 4.0.10's openssl extension does not build with Homebrew's OpenSSL 3.5; a restricted box may not
-          # load it (box.c's allowlist), and RAX does not use it.
-          echo "CONFIGURE_ARGS=--with-opt-dir=$(brew --prefix libyaml):$(brew --prefix gmp) --with-out-ext=openssl" >> "$GITHUB_ENV"
+          # openssl named on its own, so its extension takes headers and library from the same OpenSSL
+          echo "CONFIGURE_ARGS=--with-openssl-dir=$(brew --prefix openssl@3) --with-libyaml-dir=$(brew --prefix libyaml) --with-gmp-dir=$(brew --prefix gmp)" >> "$GITHUB_ENV"
       - name: Build the box Ruby
         if: steps.cache.outputs.cache-hit != 'true'
         run: BASERUBY="$(ruby -e 'print RbConfig.ruby')" box/build-ruby "$RUNNER_TEMP/cruby/ruby" "$BOX_PREFIX"
