@@ -38,7 +38,8 @@ module Rax
       s = open_session
       r = s.run("x = File.read('a.txt')\nx.upcase")
       refute r.error
-      assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> "HELLO\\n" \(String, 6 B\)\nassigned: x \(String, 6 B\)\z/, r.text)
+      # A slow machine adds the time the session's image took (over 100 ms), and nothing else.
+      assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> "HELLO\\n" \(String, 6 B\)\nassigned: x \(String, 6 B\)(\nsaving the session took [\d.]+ ms)?\z/, r.text)
     end
 
     # A reply frame larger than a pipe's buffer (the snapshot of a big value) must arrive whole: fd 4 can be
