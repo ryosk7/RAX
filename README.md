@@ -26,13 +26,12 @@ In Claude Code:
 /plugin install rax@rax
 ```
 
-In Codex, from a checkout of this repository: the plugin brings the skill, `codex mcp add` the ruby tool (Codex
-starts a plugin's own server in the session's directory and cannot find it there), and an entry in
-`~/.codex/hooks.json` the session summary (Codex runs no plugin hooks, and asks you once to trust this one):
+In Codex, from a checkout of this repository: `codex mcp add` the ruby tool, and an entry in `~/.codex/hooks.json`
+the session summary (Codex runs no plugin hooks, and asks you once to trust this one). The server's instructions
+are enough there; the plugin, which only brings the skill, makes Codex spend turns finding and reading the skill
+file (experiments/g5p/results.md), so leave it out unless you want the skill's text:
 
 ```
-codex plugin marketplace add /path/to/RAX
-codex plugin add rax@rax
 codex mcp add rax -- /path/to/RAX/bin/rax mcp
 ```
 

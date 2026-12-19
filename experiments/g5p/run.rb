@@ -2,8 +2,9 @@
 
 # Runs the G5' tasks (PROTOCOL.md) through Claude Code (claude -p) or Codex (codex exec), with or without the RAX
 # plugin, and appends one JSON line per run to results/<label>.jsonl. Usage, from the repository root:
-#   ruby experiments/g5p/run.rb claude|codex plain|rax LABEL MODEL REPEATS [task ids...]
-# MODEL "-" leaves Codex on its default model.
+#   ruby experiments/g5p/run.rb claude|codex plain|rax|rax-noskill|rax-onecall LABEL MODEL REPEATS [task ids...]
+# MODEL "-" leaves Codex on its default model. Codex only: rax-noskill adds the server without the plugin (no skill);
+# rax-onecall runs a copy of RAX whose server instructions ask for the whole task in one ruby call.
 
 require "json"
 require "open3"
@@ -46,18 +47,40 @@ module G5P
 
   # A Codex home per run: the person's login, no config, hooks, skills or MCP servers of theirs; in the rax arm the
   # plugin is installed and the server added as README says, with approval off (codex exec cannot ask).
+  ONECALL_FROM = "do the work in Ruby and bring back only the result."
+  ONECALL_TO = "do the whole task in one ruby call when you can, as you would write one shell script, and bring " \
+               "back only the result."
+
+  # A copy of RAX whose server instructions ask for one ruby call per task (arm rax-onecall).
+  def self.onecall_repo(root)
+    copy = File.join(root, "rax-onecall")
+    FileUtils.mkdir_p(copy)
+    %w[bin core skills .codex-plugin .agents .claude-plugin .ruby-version].each do |entry|
+      FileUtils.cp_r(File.join(REPO, entry), copy) if File.exist?(File.join(REPO, entry))
+    end
+    mcp = File.join(copy, "core", "lib", "rax", "mcp.rb")
+    text = File.read(mcp)
+    raise "the instructions changed: #{ONECALL_FROM}" unless text.include?(ONECALL_FROM)
+
+    File.write(mcp, text.sub(ONECALL_FROM, ONECALL_TO))
+    copy
+  end
+
   def self.codex_home(arm, root)
     home = File.join(root, "codex-home")
     FileUtils.mkdir_p(home)
     FileUtils.cp(File.expand_path("~/.codex/auth.json"), home)
     File.chmod(0o600, File.join(home, "auth.json"))
-    if arm == "rax"
+    if arm.start_with?("rax")
       env = { "CODEX_HOME" => home }
-      system(env, "codex", "plugin", "marketplace", "add", REPO, out: File::NULL, err: File::NULL, exception: true)
-      system(env, "codex", "plugin", "add", "rax@rax", out: File::NULL, err: File::NULL, exception: true)
+      repo = arm == "rax-onecall" ? onecall_repo(root) : REPO
+      unless arm == "rax-noskill"
+        system(env, "codex", "plugin", "marketplace", "add", repo, out: File::NULL, err: File::NULL, exception: true)
+        system(env, "codex", "plugin", "add", "rax@rax", out: File::NULL, err: File::NULL, exception: true)
+      end
       File.write(File.join(home, "config.toml"), <<~TOML, mode: "a")
         [mcp_servers.rax]
-        command = #{File.join(REPO, 'bin', 'rax').inspect}
+        command = #{File.join(repo, 'bin', 'rax').inspect}
         args = ["mcp"]
         default_tools_approval_mode = "approve"
         env = { RAX_HOME = #{File.join(root, 'rax-home').inspect} }
@@ -88,10 +111,18 @@ module G5P
         is_error: events.any? { %w[turn.failed error].include?(_1["type"]) }, turns: items.count { _1["type"] != "agent_message" },
         cost_usd: nil, input: usage.sum { _1["input_tokens"].to_i }, cached: usage.sum { _1["cached_input_tokens"].to_i },
         output: usage.sum { _1["output_tokens"].to_i },
-        ruby_calls: items.count { _1["type"] == "mcp_tool_call" && _1["server"].to_s == "rax" } }
+        ruby_calls: items.count { _1["type"] == "mcp_tool_call" && _1["server"].to_s == "rax" },
+        steps: items.reject { _1["type"] == "agent_message" }.map { step(_1) } }
     end
   rescue JSON::ParserError
     { answer: "", is_error: true, error: "unparsable output: #{out[0, 300]} #{err[0, 300]}" }
+  end
+
+  # One Codex step, short: what kind, and the command or tool it ran.
+  def self.step(item)
+    what = item["command"] || [item["server"], item["tool"]].compact.join(".")
+    what = item["changes"].map { _1["path"].to_s }.join(",") if what.to_s.empty? && item["changes"].is_a?(Array)
+    "#{item['type']}: #{what.to_s.gsub(/\s+/, ' ')[0, 120]}"
   end
 
   def self.run_one(tool, arm, model, task)
@@ -118,8 +149,9 @@ module G5P
 
   def self.main(argv)
     tool, arm, label, model, repeats, *ids = argv
-    unless %w[claude codex].include?(tool) && %w[plain rax].include?(arm) && repeats
-      raise ArgumentError, "usage: run.rb claude|codex plain|rax LABEL MODEL REPEATS [ids]"
+    arms = tool == "codex" ? %w[plain rax rax-noskill rax-onecall] : %w[plain rax]
+    unless %w[claude codex].include?(tool) && arms.include?(arm) && repeats
+      raise ArgumentError, "usage: run.rb claude|codex plain|rax|rax-noskill|rax-onecall LABEL MODEL REPEATS [ids]"
     end
 
     tasks = G5P.tasks
