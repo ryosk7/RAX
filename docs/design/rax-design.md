@@ -775,8 +775,9 @@ Checked with Claude (Opus 5.5, `rax run --claude`, 2026-12-19): a first session 
 `.rax/sales_totals.rb` (a `SalesTotals` module); a second session with an empty session store reported "loaded
 .rax: sales_totals.rb" and answered right, but recomputed instead of calling the helper, because nothing told it
 what `.rax` held before its first block. `rax run` now opens the task with the list of `.rax/*.rb` and each file's
-first comment line (`core/lib/rax/knowledge.rb`); whether the model then reuses the helper is [unverified] with
-Claude (0.06 USD reported for the check).
+first comment line (`core/lib/rax/knowledge.rb`). Checked again the same way: the model's first block called
+`SalesTotals.by_item("sales-12.csv")` and answered right in 2 model calls and 2,276 tokens, against 3 calls and
+4,225 tokens before the change [measured: C11, Opus 5.5, one run each; 0.075 USD reported for all three runs].
 
 ## 17. Later
 
