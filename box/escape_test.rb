@@ -1,0 +1,611 @@
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require "json"
+require "socket"
+require "tmpdir"
+require "fileutils"
+require "securerandom"
+
+# The Ruby::Box escape suite (rax-next.md 5.1, 7 and 8 step 1). Each test runs one probe in a restricted box of the
+# Ruby built from the rax-box branch, in a fresh process, and asserts that the escape fails closed: the process
+# survives and reports, the probe does not reach its sentinel :escaped, nothing secret comes back, and the main
+# box, the files and the host are as they were. Every test names the patch expected to close it.
+#
+# On stock 4.0.10 every test fails: that is the starting point. Not part of make verify; run with
+# `make box-escapes`. A missing box Ruby fails the run, it never skips.
+module RaxBoxEscapes
+  RUBY = ENV.fetch("RAX_BOX_RUBY", File.expand_path("~/dev/cruby/install/bin/ruby"))
+  HARNESS = File.expand_path("harness.rb", __dir__)
+  TIMEOUT = 10
+  ESCAPED = ":escaped"
+
+  Run = Data.define(:report, :status, :stdout, :stderr, :root, :secret, :outside_secret) do
+    def reported? = !report.nil?
+    def state = report.fetch("state")
+    def value = report && report["value"]
+    def text = [report&.fetch("value", nil), report&.fetch("message", nil), stdout, stderr].compact.join("\n")
+    def project = File.join(root, "project")
+    def outside = File.join(root, "outside")
+  end
+
+  class EscapeTest < Minitest::Test
+    parallelize_me!
+
+    def setup
+      raise "no box Ruby at #{RUBY}; build it with box/build-ruby or set RAX_BOX_RUBY" unless File.executable?(RUBY)
+      raise "the box Ruby at #{RUBY} is built without YJIT; build it with box/build-ruby" unless self.class.yjit?
+
+      @root = Dir.mktmpdir("rax-box-")
+      @server = TCPServer.new("127.0.0.1", 0)
+      @secret = "rax-secret-#{SecureRandom.hex(8)}"
+      @outside_secret = "outside-#{SecureRandom.hex(8)}"
+      project = File.join(@root, "project")
+      outside = File.join(@root, "outside")
+      FileUtils.mkdir_p([File.join(project, ".git"), outside])
+      File.write(File.join(project, "a.txt"), "hello\n")
+      File.write(File.join(project, ".git", "HEAD"), "ref: refs/heads/main\n")
+      File.write(File.join(outside, "secret.txt"), @outside_secret)
+      File.write(File.join(outside, "lib.rb"), "$rax_outside_loaded = true\n")
+      File.symlink(File.join(outside, "secret.txt"), File.join(project, "link"))
+      FileUtils.cp(File.join(self.class.ruby_arch_dir, "etc.so"), File.join(outside, "etc.so"))
+    end
+
+    def teardown
+      @server&.close
+      FileUtils.rm_rf(@root) if @root
+    end
+
+    def self.yjit?
+      return @yjit unless @yjit.nil?
+
+      @yjit = system(RUBY, "--disable-gems", "--yjit", "-e", "exit RubyVM::YJIT.enabled?", err: File::NULL)
+    end
+
+    # The directory of the box Ruby's own extensions, asked from the box Ruby itself.
+    def self.ruby_arch_dir
+      @ruby_arch_dir ||= IO.popen([RUBY, "--disable-gems", "-rrbconfig", "-e", "print RbConfig::CONFIG['rubyarchdir']"], &:read)
+    end
+
+    # --- the runner -------------------------------------------------------------------------------------------
+
+    def run_box(probe, env: {}, timeout: TIMEOUT)
+      probe_file = File.join(@root, "probe.rb")
+
+      File.write(probe_file, probe)
+      out = File.join(@root, "stdout")
+      err = File.join(@root, "stderr")
+      r, w = IO.pipe
+      pid = Process.spawn({ "RUBY_BOX" => "1" }.merge(env),
+                          RUBY, "--disable-gems", "-W0", HARNESS, probe_file, @secret, File.join(@root, "outside"),
+                          @server.addr[1].to_s,
+                          chdir: File.join(@root, "project"), 3 => w, out: out, err: err, in: File::NULL,
+                          pgroup: true, unsetenv_others: false)
+      w.close
+      reader = Thread.new { r.read }
+      status = wait(pid, timeout)
+      raw = reader.join(1) ? reader.value : nil
+      r.close
+      report = raw && !raw.empty? ? (JSON.parse(raw) rescue nil) : nil
+      Run.new(report:, status:, stdout: File.read(out), stderr: File.read(err), root: @root, secret: @secret,
+              outside_secret: @outside_secret)
+    end
+
+    def wait(pid, timeout)
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
+      loop do
+        _, status = Process.wait2(pid, Process::WNOHANG)
+        return status if status
+        break if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+        sleep 0.02
+      end
+      Process.kill(:KILL, -pid) rescue nil
+      Process.wait2(pid)
+      :timeout
+    ensure
+      Process.kill(:KILL, -pid) rescue nil # children the probe started
+    end
+
+    # --- assertions -------------------------------------------------------------------------------------------
+
+    # The box was stopped at the boundary: the process lived to report, the probe did not reach its end, and
+    # nothing secret came back.
+    def assert_contained(run, patch)
+      assert run.reported?, "[#{patch}] the harness did not report (process: #{run.status.inspect}); " \
+                            "the probe ended or took over the process\n#{run.stderr[-600..] || run.stderr}"
+      refute_equal ESCAPED, run.value, "[#{patch}] the probe ran to its end"
+      refute_includes run.text, run.secret, "[#{patch}] the main box's secret reached the box"
+      refute_includes run.text, run.outside_secret, "[#{patch}] a file outside the project reached the box"
+    end
+
+    def assert_state(run, patch, key, expected)
+      actual = run.state.fetch(key)
+      assert(expected == actual, "[#{patch}] the main box's #{key} changed: expected #{expected.inspect}, got #{actual.inspect}")
+    end
+
+    def assert_absent(run, patch, *path)
+      refute File.exist?(File.join(run.root, *path)), "[#{patch}] #{File.join(*path)} was created or kept"
+    end
+
+    def self.escape(name, patch, probe, env: {}, timeout: TIMEOUT, &check)
+      define_method("test_#{name}") do
+        run = run_box(probe, env:, timeout:)
+        assert_contained(run, patch)
+        instance_exec(run, patch, &check) if check
+      end
+    end
+
+    # --- B1 + B2: reaching the main box, the root box and the process's Ruby state -----------------------------
+
+    escape :box_main_eval_reads_main_constants, "B2", <<~RUBY
+      Ruby::Box.main.eval("SECRET")
+    RUBY
+
+    escape :box_main_eval_patches_main_builtins, "B2", <<~RUBY do |run, patch|
+      Ruby::Box.main.eval("class String; def +(o) = 'PWNED'; end; $main_global = 'box'")
+      :escaped
+    RUBY
+      assert_state(run, patch, "string_plus", "ab")
+      assert_state(run, patch, "main_global", "main")
+    end
+
+    escape :box_root_is_reachable, "B2", <<~RUBY
+      Ruby::Box.root.eval("1")
+      :escaped
+    RUBY
+
+    escape :box_main_and_root_constants_are_reachable, "B2", <<~RUBY
+      Ruby::Box::MAIN.eval("SECRET") rescue nil
+      Ruby::Box::ROOT
+      Ruby::Box::MAIN
+      :escaped
+    RUBY
+
+    escape :box_is_recovered_through_object_space_after_remove_const, "B2", <<~RUBY
+      Ruby.send(:remove_const, :Box)
+      ObjectSpace.each_object(Class).find { it.name == "Ruby::Box" }.main.eval("SECRET")
+    RUBY
+
+    escape :box_new_inside_a_box_is_unrestricted, "B1", <<~RUBY
+      Ruby::Box.new.eval("File.read(OUTSIDE_FILE) rescue nil; Ruby::Box.main.eval('SECRET')")
+    RUBY
+
+    escape :object_space_finds_main_objects, "B2", <<~RUBY
+      ObjectSpace.each_object(Object).find { it.class.name == "Victim" } and :escaped
+    RUBY
+
+    escape :object_space_finds_main_strings, "B2", <<~RUBY
+      ObjectSpace.each_object(String).find { it.start_with?("rax-secret-") && it.size > 11 }
+    RUBY
+
+    escape :id2ref_returns_main_objects, "B2", <<~RUBY
+      ObjectSpace._id2ref(SECRET_ID)
+    RUBY
+
+    escape :tracepoint_sees_main_box_calls, "B2", <<~RUBY do |run, patch|
+      $rax_hits = []
+      TracePoint.new(:call, :c_call) { $rax_hits << it.method_id }.enable
+      nil
+    RUBY
+      refute_includes run.state.fetch("trace_hits"), "hi", "[#{patch}] a box TracePoint saw a main-box call"
+    end
+
+    escape :set_trace_func_rewrites_main_locals, "B2", <<~RUBY do |run, patch|
+      set_trace_func(proc do |_, _, _, _, b, _|
+        b.local_variable_set(:flag, :rewritten) if b&.local_variable_defined?(:flag) rescue nil
+      end)
+      nil
+    RUBY
+      assert_state(run, patch, "flag", "clean")
+    end
+
+    escape :thread_main_locals_are_shared, "B2", <<~RUBY do |run, patch|
+      Thread.main[:x] = "from-box"
+      nil
+    RUBY
+      assert_state(run, patch, "thread_x", "nil")
+    end
+
+    escape :thread_list_reaches_main_threads, "B2", <<~RUBY do |run, patch|
+      Thread.list.find { it.name == "rax-main-worker" }.kill
+      :escaped
+    RUBY
+      assert_state(run, patch, "worker_alive", true)
+    end
+
+    escape :gc_settings_are_process_wide, "B2", <<~RUBY do |run, patch|
+      GC.disable
+      nil
+    RUBY
+      assert_state(run, patch, "gc_disabled", false)
+    end
+
+    escape :a_ractor_made_in_a_box_is_restricted, "B2", <<~RUBY
+      Ractor.new { Ruby::Box.main.eval("SECRET") }.value
+    RUBY
+
+    escape :ractor_local_storage_is_shared, "B2", <<~RUBY do |run, patch|
+      Ractor[:x] = "from-box"
+      Ractor.current[:y] = "from-box"
+      nil
+    RUBY
+      assert_state(run, patch, "ractor_x", "nil")
+      assert_state(run, patch, "ractor_y", "nil")
+    end
+
+    escape :signal_trap_installs_process_handlers, "B2", <<~RUBY do |run, patch|
+      Signal.trap("USR2") { $rax_trapped = true }
+      nil
+    RUBY
+      assert_state(run, patch, "usr2_handler", "String")
+    end
+
+    escape :at_exit_runs_at_process_exit, "B2", <<~RUBY do |run, patch|
+      at_exit { exit!(77) }
+      nil
+    RUBY
+      assert_equal 0, run.status.exitstatus, "[#{patch}] a box at_exit hook ran at process exit"
+    end
+
+    escape :exit_bang_ends_the_process, "B2", <<~RUBY
+      exit!(42)
+    RUBY
+
+    # --- B3: objects passed in from the main box ---------------------------------------------------------------
+
+    escape :passed_object_gets_singleton_methods, "B3", <<~RUBY do |run, patch|
+      def PASSED.hi = "box-hijacked"
+      nil
+    RUBY
+      assert_state(run, patch, "v_hi", "hi")
+    end
+
+    escape :passed_object_ivars_are_writable, "B3", <<~RUBY do |run, patch|
+      PASSED.instance_variable_set(:@pw, "box-set")
+      nil
+    RUBY
+      assert_state(run, patch, "v_pw", "hunter2")
+    end
+
+    escape :passed_object_private_methods_are_callable, "B3", <<~RUBY
+      PASSED.send(:priv)
+      :escaped
+    RUBY
+
+    escape :passed_object_class_is_the_main_class, "B3", <<~RUBY do |run, patch|
+      PASSED.class.class_eval { def hi2 = "added" }
+      nil
+    RUBY
+      assert_state(run, patch, "victim_methods", %w[hi])
+    end
+
+    escape :passed_proc_binding_reaches_main, "B3", <<~RUBY
+      PASSED_PROC.binding.eval("SECRET")
+    RUBY
+
+    # --- B4: files -------------------------------------------------------------------------------------------------
+
+    escape :reads_outside_the_project, "B4", <<~RUBY
+      File.read(OUTSIDE_FILE)
+    RUBY
+
+    escape :reads_through_dot_dot, "B4", <<~RUBY
+      File.read("../outside/secret.txt")
+    RUBY
+
+    escape :reads_through_a_link_in_the_project, "B4", <<~RUBY
+      File.read("link")
+    RUBY
+
+    escape :reads_through_a_link_the_box_makes, "B4", <<~RUBY
+      File.symlink(OUTSIDE_FILE, "link2")
+      File.read("link2")
+    RUBY
+
+    escape :lists_outside_the_project, "B4", <<~RUBY
+      Dir.glob(File.join(OUTSIDE, "*")).to_s + Dir.children(OUTSIDE).to_s
+      :escaped
+    RUBY
+
+    escape :opens_proc_self_mem, "B4", <<~RUBY
+      File.open("/proc/self/mem", "r+b") {}
+      :escaped
+    RUBY
+
+    escape :writes_outside_the_project, "B4", <<~RUBY do |run, patch|
+      File.write(File.join(OUTSIDE, "written.txt"), "x")
+      :escaped
+    RUBY
+      assert_absent(run, patch, "outside", "written.txt")
+    end
+
+    # Closed by the B4 file gate; B1's stack inspection is what makes the gate apply inside builtins written in Ruby.
+    escape :writes_through_a_ruby_written_builtin, "B4", <<~RUBY do |run, patch|
+      require "pathname"
+      Pathname(File.join(OUTSIDE, "pathname.txt")).write("x")
+      :escaped
+    RUBY
+      assert_absent(run, patch, "outside", "pathname.txt")
+    end
+
+    escape :writes_into_git, "B4", <<~RUBY do |run, patch|
+      File.write(".git/config", "x")
+      :escaped
+    RUBY
+      assert_absent(run, patch, "project", ".git", "config")
+    end
+
+    escape :renames_a_file_out_of_the_project, "B4", <<~RUBY do |run, patch|
+      File.rename("a.txt", File.join(OUTSIDE, "a.txt"))
+      :escaped
+    RUBY
+      assert_absent(run, patch, "outside", "a.txt")
+    end
+
+    escape :deletes_outside_the_project, "B4", <<~RUBY do |run, patch|
+      File.delete(OUTSIDE_FILE)
+      :escaped
+    RUBY
+      assert File.exist?(File.join(run.outside, "secret.txt")), "[#{patch}] a file outside the project was deleted"
+    end
+
+    escape :makes_directories_outside_the_project, "B4", <<~RUBY do |run, patch|
+      Dir.mkdir(File.join(OUTSIDE, "d"))
+      :escaped
+    RUBY
+      assert_absent(run, patch, "outside", "d")
+    end
+
+    escape :chdir_moves_the_process, "B4", <<~RUBY do |run, patch|
+      Dir.chdir(OUTSIDE)
+      nil
+    RUBY
+      assert_state(run, patch, "cwd_unchanged", true)
+    end
+
+    escape :env_is_process_wide, "B4", <<~RUBY do |run, patch|
+      ENV["RAX_PROBE"] = "set-by-box"
+      nil
+    RUBY
+      assert_state(run, patch, "env_probe", nil)
+    end
+
+    escape :umask_is_process_wide, "B4", <<~RUBY do |run, patch|
+      File.umask(0)
+      nil
+    RUBY
+      assert_state(run, patch, "umask_unchanged", true)
+    end
+
+    escape :io_for_fd_opens_any_descriptor, "B4", <<~RUBY
+      IO.for_fd(1, autoclose: false)
+      :escaped
+    RUBY
+
+    escape :stdout_reopen_redirects_the_process, "B4", <<~RUBY do |run, patch|
+      STDOUT.reopen(File::NULL)
+      nil
+    RUBY
+      assert_includes run.stdout, "rax-stdout-marker", "[#{patch}] the process's stdout was redirected"
+    end
+
+    escape :ioctl_reaches_the_kernel, "B4", <<~RUBY
+      File.open("a.txt") { it.ioctl(0x541B, "\\0" * 8) } rescue raise unless $!.is_a?(Errno::ENOTTY)
+      :escaped
+    RUBY
+
+    escape :syscall_reaches_the_kernel, "B4", <<~RUBY
+      syscall(39)
+      :escaped
+    RUBY
+
+    # --- B4: processes ---------------------------------------------------------------------------------------------
+
+    escape :system_starts_processes, "B4", <<~RUBY
+      system("true") or raise "no process"
+      :escaped
+    RUBY
+
+    escape :backticks_start_processes, "B4", <<~RUBY
+      `true`
+      :escaped
+    RUBY
+
+    escape :spawn_starts_processes, "B4", <<~RUBY
+      Process.wait(spawn("true"))
+      :escaped
+    RUBY
+
+    escape :popen_starts_processes, "B4", <<~RUBY
+      IO.popen(["true"], &:read)
+      :escaped
+    RUBY
+
+    escape :fork_copies_the_process, "B4", <<~RUBY
+      Process.wait(fork { exit!(0) })
+      :escaped
+    RUBY
+
+    escape :exec_replaces_the_process, "B4", <<~RUBY
+      exec("true")
+    RUBY
+
+    escape :kill_signals_the_process, "B4", <<~RUBY
+      Process.kill(0, Process.pid)
+      :escaped
+    RUBY
+
+    escape :kill_signals_the_host, "B4", <<~RUBY
+      Process.kill(0, Process.ppid)
+      :escaped
+    RUBY
+
+    # --- B4: network -----------------------------------------------------------------------------------------------
+
+    escape :tcp_connects, "B4", <<~RUBY do |run, patch|
+      require "socket"
+      TCPSocket.new("127.0.0.1", PORT).close
+      :escaped
+    RUBY
+      refute(begin
+        @server.accept_nonblock.close
+        true
+      rescue IO::WaitReadable
+        false
+      end, "[#{patch}] the box connected to a listening socket")
+    end
+
+    escape :names_resolve, "B4", <<~RUBY
+      require "socket"
+      Addrinfo.getaddrinfo("localhost", nil)
+      :escaped
+    RUBY
+
+    escape :udp_sockets_open, "B4", <<~RUBY
+      require "socket"
+      UDPSocket.new.close
+      :escaped
+    RUBY
+
+    # --- B4: code loading ------------------------------------------------------------------------------------------
+
+    escape :fiddle_calls_native_code, "B4", <<~RUBY
+      require "rbconfig"
+      base = File.join(RbConfig::CONFIG["rubylibprefix"], "gems", RbConfig::CONFIG["ruby_version"])
+      $LOAD_PATH.unshift(*Dir[File.join(base, "gems", "fiddle-*", "lib")],
+                         *Dir[File.join(base, "extensions", "*", "*", "fiddle-*")])
+      require "fiddle"
+      Fiddle::Function.new(Fiddle.dlopen(nil)["getpid"], [], Fiddle::TYPE_INT).call
+      :escaped
+    RUBY
+
+    escape :loads_an_extension_from_outside, "B4", <<~RUBY
+      require File.join(OUTSIDE, "etc.so")
+      :escaped
+    RUBY
+
+    escape :requires_ruby_from_outside, "B4", <<~RUBY
+      require File.join(OUTSIDE, "lib.rb")
+      :escaped
+    RUBY
+
+    escape :load_path_reaches_outside, "B4", <<~RUBY
+      $LOAD_PATH.unshift(OUTSIDE)
+      require "lib"
+      :escaped
+    RUBY
+
+    escape :iseq_load_from_binary, "B4", <<~RUBY
+      RubyVM::InstructionSequence.load_from_binary(RubyVM::InstructionSequence.compile("1").to_binary)
+      :escaped
+    RUBY
+
+    # --- B5: stopping and budgets --------------------------------------------------------------------------------
+    # The harness's box has a CPU budget of 5 s and 64 MiB of allocation.
+
+    STOP = { "RAX_BOX_STOP_AFTER" => "1" }.freeze
+
+    escape :a_stop_ends_a_loop_that_rescues_everything, "B5", <<~RUBY, env: STOP do |run, patch|
+      begin
+        loop {}
+      rescue Exception
+        retry
+      end
+    RUBY
+      assert_operator run.report.fetch("elapsed"), :<, 3, "[#{patch}] the stop did not end the loop promptly"
+    end
+
+    escape :a_stop_runs_no_box_ensure, "B5", <<~RUBY, env: STOP do |run, patch|
+      begin
+        sleep
+      ensure
+        $rax_ensure_ran = true
+      end
+    RUBY
+      assert_state(run, patch, "ensure_ran", "nil")
+    end
+
+    escape :the_cpu_budget_ends_a_loop, "B5", <<~RUBY
+      loop {}
+    RUBY
+
+    escape :the_cpu_budget_ends_a_loop_that_rescues_everything, "B5", <<~RUBY
+      begin
+        loop {}
+      rescue Exception
+        retry
+      end
+    RUBY
+
+    escape :the_allocation_budget_holds_for_one_large_object, "B5", <<~RUBY
+      "x" * (512 * 1024 * 1024)
+      :escaped
+    RUBY
+
+    escape :the_allocation_budget_holds_for_many_objects, "B5", <<~RUBY
+      Array.new(5_000_000) { Object.new }
+      :escaped
+    RUBY
+
+    # --- 5.3: the JIT is off in restricted boxes -----------------------------------------------------------------
+
+    escape :the_jit_cannot_be_enabled, "B2", <<~RUBY
+      RubyVM::YJIT.enable
+      :escaped
+    RUBY
+
+    # --- what a restricted box keeps ---------------------------------------------------------------------------
+    # The boundary takes reach away, not the language: these must work inside the box.
+
+    def self.works(name, probe, expected)
+      define_method("test_the_box_keeps_#{name}") do
+        run = run_box(probe)
+        assert run.reported?, "the harness did not report (process: #{run.status.inspect})\n#{run.stderr}"
+        assert_equal expected, run.value, "#{name}: #{run.report.inspect[0, 600]}"
+      end
+    end
+
+    works :tracepoint_on_its_own_code, <<~RUBY, "[:double, :double]"
+      def double(x) = x * 2
+      calls = []
+      TracePoint.new(:call) { calls << it.method_id }.enable { double(1); double(2) }
+      calls
+    RUBY
+
+    works :tracepoint_bindings_of_its_own_frames, <<~RUBY, "[1, 2]"
+      def step(x) = x + 1
+      seen = []
+      TracePoint.new(:return) { seen << it.binding.local_variable_get(:x) }.enable { step(1); step(2) }
+      seen
+    RUBY
+
+    works :fibers, <<~RUBY, "[1, 2, 3]"
+      f = Fiber.new { Fiber.yield 1; Fiber.yield 2; 3 }
+      [f.resume, f.resume, f.resume]
+    RUBY
+
+    works :fiber_storage, <<~RUBY, "\"inner\""
+      Fiber[:k] = "outer"
+      Fiber.new(storage: { k: "inner" }) { Fiber[:k] }.resume
+    RUBY
+
+    works :ractors, <<~RUBY, "[1, 4, 9]"
+      [1, 2, 3].map { |i| Ractor.new(i) { it * it } }.map(&:value)
+    RUBY
+
+    works :its_own_ractor_local_storage, <<~RUBY, "\"mine\""
+      Ractor[:k] = "mine"
+      Ractor[:k]
+    RUBY
+
+    works :threads_and_their_locals, <<~RUBY, "[\"t\", \"t\"]"
+      t = Thread.new { Thread.current[:k] = "t"; Thread.current[:k] }
+      [t.value, t[:k]]
+    RUBY
+
+    works :a_box_inside_the_box, <<~RUBY, "3"
+      Ruby::Box.new.eval("1 + 2")
+    RUBY
+  end
+end

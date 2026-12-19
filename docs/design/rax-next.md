@@ -71,13 +71,21 @@ keyed on the current box is bypassed through them [traced: vm.c:3173, ruby.c:183
 | id | patch | size (est.) | upstream |
 |---|---|---|---|
 | B1 | **Authority.** An immutable `policy` on `rb_box_t`, inherited by boxes created inside. `rb_vm_authority_box(ec)` finds the box that is really asking, skipping C frames and master-box builtins | ~100 lines | plausible (the builtin-box fix is a bug fix) |
-| B2 | **Sealing.** In a restricted box: no `Ruby::Box.root`/`main`/`ROOT`/`MAIN`, no unrestricted `Box.new`; ObjectSpace iteration and `_id2ref` see only the box's own objects; TracePoint and `set_trace_func` see only the box's frames; threads see only threads the box created; no GC/JIT settings, Ractor, `trap`, `at_exit`, `exit!` | ~350 | as audit hooks |
+| B2 | **Sealing.** In a restricted box: no `Ruby::Box.root`/`main`/`master`, and `ROOT`/`MAIN` are not in its view; boxes made inside inherit the policy; box code runs on a thread the box owns; `Thread.main`/`Thread.list`/`ThreadGroup#list` show only the box's threads, and other threads' locals, `raise`, `kill` are refused; ractor-local storage of a ractor the box did not make is the box's own; TracePoint and `set_trace_func` fire only for the box's frames; Ractor works and a ractor made in a box stays restricted; no `ObjectSpace.each_object`/`_id2ref`, GC settings, `trap`, `at_exit`, `exit!`, `Warning[]=`, default encodings; no JIT in a process with a restricted box | ~500 | as audit hooks; the Ractor-in-box crash fix is a plain bug fix |
 | B3 | **Copy-only boundary.** Nothing from the main box enters by reference: arguments and results cross as deep copies (Ractor's `ractor_copy`). Grants are C objects with no Ruby-visible state | ~200 | research |
 | B4 | **System gates.** Files: one gate in `rb_sysopen` with `openat2(RESOLVE_BENEATH)` from the project's directory descriptor (no `..`, no links out), plus the mutators (rename, unlink, mkdir, ...), `chdir`, `IO.for_fd`, `ioctl`, `syscall`. Processes: `rb_execarg_new`, fork, kill. Network: socket creation and name lookup. Code: `.so` loading only from an allowlist of the standard library's extensions, no Fiddle, no `load_from_binary`, `require` only from the standard library and `.rax/` | ~650 | as policy hooks |
 | B5 | **Resources.** Allocation budget counted in `newobj_of` and the malloc path; CPU budget at the timer interrupt; **an uncatchable stop** that unwinds to the box's entry without running the box's `rescue` or `ensure` | ~350 | research |
 | B6 | **Marshal and ISeq.** Resolve class paths in the caller's box; tag ISeqs with their box and key inline caches by box; run the `load_iseq` hook in the loading box | ~150 | plausible (Marshal of user classes fails under boxes today, even in main) |
 | B7 | **Box image.** Dump and load everything reachable from a box's roots, procs and methods included, as one file; replaces Marshal snapshots plus re-running definitions | large | research |
 | B8 | **Change tracking.** The objects a call wrote, from the write barrier, for the result's "changed" list | ~200 | plausible |
+
+The Ruby API they give: `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:)` makes a
+restricted box whose file gates are rooted at `project`, and `Ruby::Box#stop` ends its running code from another
+thread. RAX uses only this API; there is no fallback to the unrestricted box of stock Ruby.
+
+Disk space and open files get no budget in Ruby; whether Ruby should have one is for Ruby's committers. Within
+today's Ruby the host sets process limits with `Process.setrlimit` (`RLIMIT_FSIZE`, `RLIMIT_NOFILE`) before any
+box runs, and B4 refuses `Process.setrlimit` in a restricted box.
 
 B1, B2, B4 and B5 are the boundary. B6 makes the store work under boxes. B7 and B8 make state persist by Ruby's own
 mechanisms instead of replay.
@@ -110,8 +118,10 @@ code before the box sees it.
 
 ## 8. Order of work
 
-1. Build CRuby v4.0.10 from source with a `rax-box` branch; the escape probes of 5.1 as a failing test suite.
-2. B1 and B2, until the reachability escapes fail.
+1. Build CRuby v4.0.10 from source with a `rax-box` branch; the escape probes of 5.1 as a failing test suite. Done:
+   `box/` (`box/build-ruby`, `make box-escapes`); every escape failed on the unpatched branch.
+2. B1 and B2, until the reachability escapes fail. Done: every B2 escape fails and the box keeps TracePoint,
+   Fiber, Ractor, threads and nested boxes (`box/escape_test.rb`).
 3. B4, until the file, process, network and code-loading escapes fail.
 4. B5, until a kill stops any loop and the budgets hold.
 5. B6; the store on boxes; the MCP server and the box in one process; edits with journal and undo.
