@@ -37,5 +37,5 @@ status: done
 purpose: rax run with a local model over the same guest; S9's tasks again on CRuby against JSON tool calling. Acceptance criteria: design, Plan, C8.
 
 ### C9: The measurement in Claude Code
-status: todo
+status: done
 purpose: Tokens and success with and without the plugin through claude -p, run only after the person's OK on the task set, runs and cost. Acceptance criteria: design, Plan, C9.

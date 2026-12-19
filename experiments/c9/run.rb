@@ -63,7 +63,11 @@ module C9
       { "is_error" => true, "result" => "unparsable output: #{out[0, 300]} #{err[0, 300]}" }
     end
     world = FinalWorld.new(read_project(project), [], [])
-    [reply, world, status.exitstatus]
+    # How many ruby tool turns the run made, from the session journals RAX wrote.
+    turns = Dir.glob(File.join(root, "rax-home", "projects", "*", "journal.jsonl")).sum do |j|
+      File.readlines(j).count { _1.include?('"t":"turn_end"') || _1.include?('"t":"turn_killed"') }
+    end
+    [reply, world, status.exitstatus, turns]
   ensure
     FileUtils.rm_rf(root) if root
   end
@@ -82,21 +86,21 @@ module C9
     Integer(repeats).times do |rep|
       tasks.each do |task|
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        reply, world, exit_status = run_one(arm, model, task)
+        reply, world, exit_status, ruby_turns = run_one(arm, model, task)
         answer = reply["result"].to_s
         checks = S9::Checks.run(task, world, answer)
         usage = reply["usage"].is_a?(Hash) ? reply["usage"] : {}
         line = {
           task: task["id"], arm: arm, model: model, rep: rep, success: checks.all?(&:first) && reply["is_error"] != true,
           failed_checks: checks.reject(&:first).map(&:last), exit: exit_status, is_error: reply["is_error"],
-          num_turns: reply["num_turns"], cost_usd: reply["total_cost_usd"],
+          num_turns: reply["num_turns"], ruby_turns: ruby_turns, cost_usd: reply["total_cost_usd"],
           input: usage["input_tokens"].to_i, cache_creation: usage["cache_creation_input_tokens"].to_i,
           cache_read: usage["cache_read_input_tokens"].to_i, output: usage["output_tokens"].to_i,
           model_usage: reply["modelUsage"], answer: answer[0, 500],
           seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round
         }
         File.open(File.join(results, "#{label}.jsonl"), "a") { |f| f.puts(JSON.generate(line)) }
-        puts JSON.generate(line.slice(:task, :arm, :rep, :success, :num_turns, :input, :cache_read, :output, :cost_usd))
+        puts JSON.generate(line.slice(:task, :arm, :rep, :success, :num_turns, :ruby_turns, :input, :cache_read, :output, :cost_usd))
         $stdout.flush
         spent += line[:cost_usd].to_f
         abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD

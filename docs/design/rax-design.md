@@ -736,6 +736,10 @@ A task set runs through `claude -p`, with and without the plugin: S9's tasks ada
 aggregate a repository. Tokens and success come from its JSON output. This spends the person's Claude usage, so the
 task set, the number of runs and the cost estimate are shown to the person first, and it runs only after their OK.
 
+Result (`experiments/c9/results.md`): 33/33 successes in both arms and 6.0% more tokens with the plugin, but Claude
+never called the ruby tool in the 22 counted runs, so G5 is neither shown nor refuted in Claude Code. What makes
+Claude choose the tool (10.1-10.4) is sent back first [measured: C9, Opus 5.5, 66 runs].
+
 ## 17. Later
 
 - Capabilities from the guest to the host (6.4), with policy, approvals and the journaling of effects. The first
