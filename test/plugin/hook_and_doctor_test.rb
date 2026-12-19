@@ -95,6 +95,24 @@ module Rax
       assert_match(/\AThis project has a persistent Ruby session \(the ruby tool\): 2 turns/, out)
     end
 
+    # Claude Code may start the server with no locale in the environment; paths must still be UTF-8.
+    def test_the_server_through_bin_rax_without_a_locale
+      Dir.mkdir(File.join(@project, ".git")) unless File.exist?(File.join(@project, ".git"))
+      bin = File.expand_path("../../bin/rax", __dir__)
+      env = { "HOME" => Dir.home, "PATH" => "/usr/bin:/bin", "RAX_HOME" => @home, "RAX_RUBY" => RbConfig.ruby }
+      env.merge!(ENV.slice("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")) # what the systemd user instance needs
+      frames = [{ "jsonrpc" => "2.0", "id" => 1, "method" => "initialize",
+                  "params" => { "protocolVersion" => "2025-06-18", "capabilities" => {}, "clientInfo" => { "name" => "t", "version" => "1" } } },
+                { "jsonrpc" => "2.0", "method" => "notifications/initialized" },
+                { "jsonrpc" => "2.0", "id" => 2, "method" => "tools/call",
+                  "params" => { "name" => "ruby", "arguments" => { "code" => "6 * 7" } } }]
+      out, err, = Open3.capture3(env, bin, "mcp", stdin_data: frames.map { JSON.generate(_1) }.join("\n") + "\n",
+                                                  chdir: @project, unsetenv_others: true)
+      reply = out.lines.map { JSON.parse(_1) }.find { _1["id"] == 2 }
+      assert reply, err
+      assert_match(/=> 42 \(Integer\)/, reply.dig("result", "content", 0, "text"), err)
+    end
+
     def test_doctor_passes_here
       out = StringIO.new
       assert_equal 0, Doctor.run(out: out, env: { "RAX_HOME" => @home }), out.string

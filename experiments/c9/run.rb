@@ -17,6 +17,9 @@ module C9
   BASE_TOOLS = %w[Read Write Edit Glob Grep Bash].freeze
   RAX_TOOL = "mcp__plugin_rax_rax__ruby"
   TIMEOUT = 1800
+  # --strict-mcp-config would also drop the plugin's server, so the person's own servers are hidden instead.
+  DISALLOWED_MCP = ENV.fetch("C9_DISALLOWED_MCP", "")
+  BUDGET_USD = Float(ENV.fetch("C9_BUDGET_USD", "40"))
 
   # The project as the checks see it: every file under the project, by relative path.
   FinalWorld = Struct.new(:files, :notes, :mail)
@@ -38,9 +41,11 @@ module C9
   def self.command(arm, model, prompt)
     tools = BASE_TOOLS + (arm == "rax" ? [RAX_TOOL] : [])
     cmd = [ENV.fetch("CLAUDE_BIN", "claude"), "-p", prompt, "--output-format", "json", "--model", model,
-           "--setting-sources", "project", "--strict-mcp-config", "--no-session-persistence",
-           "--settings", JSON.generate("autoMemoryEnabled" => false), "--allowedTools", tools.join(",")]
+           "--setting-sources", "project", "--no-session-persistence",
+           "--settings", JSON.generate("autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true),
+           "--disallowedTools", DISALLOWED_MCP, "--allowedTools", tools.join(",")]
     cmd += ["--plugin-dir", REPO] if arm == "rax"
+    cmd.reject!(&:empty?)
     cmd
   end
 
@@ -71,6 +76,7 @@ module C9
     tasks = tasks.select { ids.include?(_1["id"]) } unless ids.empty?
     results = File.join(__dir__, "results")
     FileUtils.mkdir_p(results)
+    spent = 0.0
     Integer(repeats).times do |rep|
       tasks.each do |task|
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -90,6 +96,8 @@ module C9
         File.open(File.join(results, "#{label}.jsonl"), "a") { |f| f.puts(JSON.generate(line)) }
         puts JSON.generate(line.slice(:task, :arm, :rep, :success, :num_turns, :input, :cache_read, :output, :cost_usd))
         $stdout.flush
+        spent += line[:cost_usd].to_f
+        abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
       end
     end
   end

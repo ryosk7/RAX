@@ -15,10 +15,13 @@ RAX plugin than without it, at no worse success rate?
 
 ## Setup (both arms)
 
-- `claude -p PROMPT --output-format json --model MODEL --setting-sources project --strict-mcp-config
-  --no-session-persistence --settings '{"autoMemoryEnabled":false}' --allowedTools Read,Write,Edit,Glob,Grep,Bash`,
-  in a fresh git repository per run, with a fresh `$RAX_HOME`. The person's own settings, hooks, MCP servers and
-  memory are not loaded, so both arms see the same Claude Code.
+- `claude -p PROMPT --output-format json --model MODEL --setting-sources project --no-session-persistence
+  --settings '{"autoMemoryEnabled":false,"disableClaudeAiConnectors":true}' --disallowedTools <the person's own MCP
+  servers> --allowedTools Read,Write,Edit,Glob,Grep,Bash`, in a fresh git repository per run, with a fresh
+  `$RAX_HOME`. The person's own settings, hooks, plugins, connectors and memory are not loaded and their own MCP
+  servers' tools are hidden, so both arms see the same Claude Code. (`--strict-mcp-config` is not used: it also drops
+  the plugin's server, as the first smoke test showed.)
+- Each arm stops itself past 40 USD of reported cost.
 - rax arm: the same, plus `--plugin-dir <this repository>` and `mcp__plugin_rax_rax__ruby` in the allowed tools.
 - The model, the number of repeats and the task set are the ones the person approved; they are recorded with the
   results.

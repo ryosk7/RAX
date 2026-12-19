@@ -33,7 +33,7 @@ status: todo
 purpose: rax mcp, the ruby and ruby_reset tools, the SessionStart hook, the skill, the marketplace and rax doctor. Acceptance criteria: design, Plan, C7.
 
 ### C8: The standalone loop on CRuby
-status: todo
+status: done
 purpose: rax run with a local model over the same guest; S9's tasks again on CRuby against JSON tool calling. Acceptance criteria: design, Plan, C8.
 
 ### C9: The measurement in Claude Code

@@ -68,10 +68,10 @@ module Rax
 
       def self.launch(spec, driver_args)
         handle = Handle.new("rax-#{SecureRandom.hex(6)}")
-        args_r, args_w = IO.pipe
+        args_r, args_w = IO.pipe(binmode: true)
         args_w.write(bwrap_options(spec, 10).map { "#{_1}\0" }.join)
         args_w.close
-        sc_r, sc_w = IO.pipe
+        sc_r, sc_w = IO.pipe(binmode: true)
         sc_w.write(Seccomp.program)
         sc_w.close
         limits = spec.limits
