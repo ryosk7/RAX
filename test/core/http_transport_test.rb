@@ -26,7 +26,7 @@ module Rax
       end
     end
 
-    # A 3xx is the response the caller gets: never followed (design §4.3.3).
+    # A 3xx is the response the caller gets: never followed.
     def test_redirects_are_not_followed
       serve({ status: 307, headers: { "location" => "http://127.0.0.1:1/elsewhere" }, body: "" }) do |server|
         response = HTTPTransport.new.post(server.url, headers: {}, body: "x") { flunk "no body chunks for a 3xx" }

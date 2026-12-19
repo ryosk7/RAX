@@ -3,18 +3,16 @@
 require "test_helper"
 require "tmpdir"
 require "rax/journal"
-require "rax/session_keys"
 
 module Rax
   class JournalTest < Minitest::Test
-    KEYS = SessionKeys.generate
     CLOCK = -> { Time.utc(2026, 12, 16, 10, 0, 0.123r) }
 
     def with_journal
       Dir.mktmpdir do |root|
         dir = File.join(root, "sessions", "s1")
         FileUtils.mkdir_p(File.dirname(dir))
-        journal = Journal.open(dir, sid: "s1", keys: KEYS, clock: CLOCK)
+        journal = Journal.open(dir, clock: CLOCK)
         begin
           yield journal, dir
         ensure
@@ -23,14 +21,14 @@ module Rax
       end
     end
 
-    def test_records_have_the_format_of_design_7_2
+    def test_records_have_the_format_of_design_8_2
       with_journal do |journal, dir|
         journal.append_durable("user_message", text_ref: "a" * 64)
         journal.append("observation", tool_use_id: "toolu_1", content_ref: "b" * 64)
         lines = File.binread(File.join(dir, "journal.jsonl")).lines
         assert_equal 2, lines.length
         first = JSON.parse(lines[0])
-        assert_equal({ "v" => 1, "n" => 0, "sid" => "s1", "t" => "user_message",
+        assert_equal({ "v" => 1, "n" => 0, "t" => "user_message",
                        "at" => "2026-12-16T10:00:00.123Z", "text_ref" => "a" * 64 }, first.except("sum"))
         assert_equal CanonicalJSON.generate(first) + "\n", lines[0]
         assert_equal "sha256:" + Digest::SHA256.hexdigest(CanonicalJSON.generate(first.except("sum"))), first["sum"]
@@ -41,10 +39,10 @@ module Rax
     def test_reopening_continues_the_sequence
       Dir.mktmpdir do |root|
         dir = File.join(root, "s")
-        journal = Journal.open(dir, sid: "s", keys: KEYS, clock: CLOCK)
+        journal = Journal.open(dir, clock: CLOCK)
         journal.append_durable("user_message", text_ref: "x")
         journal.close
-        journal = Journal.open(dir, sid: "s", keys: KEYS, clock: CLOCK)
+        journal = Journal.open(dir, clock: CLOCK)
         journal.append_durable("user_message", text_ref: "y")
         assert_equal [0, 1], journal.records.map { |r| r["n"] }
         journal.close
@@ -77,7 +75,7 @@ module Rax
     def test_blob_store_round_trip_and_tamper_detection
       with_journal do |journal, _|
         name = journal.blobs.put("hello \u65e5".b)
-        assert_equal Keyed.blob_name(KEYS, "hello \u65e5".b), name
+        assert_equal Digest::SHA256.hexdigest("hello \u65e5".b), name
         assert_equal "hello \u65e5".b, journal.blobs.get(name)
         assert_equal name, journal.blobs.put("hello \u65e5".b)
         path = File.join(journal.blobs.dir, name)

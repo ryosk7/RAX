@@ -7,54 +7,45 @@ require "rax/canonical_json"
 require "rax/blob_store"
 
 module Rax
-  # An fsync or an anchor write failed (design 7.3): what was appended may
-  # not be durable, so the session stops at once; nothing is retried as
-  # success. Every later append raises it too.
+  # An fsync failed: what was appended may not be durable, so the session
+  # stops at once; nothing is retried as success. Every later append raises
+  # it too.
   class JournalFailure < StandardError; end
 
-  # The session's journal of record (design 7.2, 7.3): one CanonicalJSON
-  # record per line with gapless sequence numbers and a per-record checksum.
-  # Durable appends fsync the file and then write the anchor (the n and sum
-  # of the last durable record), which lives outside the session directory.
-  # Opening checks every line and the anchor: a journal shorter than its
-  # anchor, or whose record at the anchor has another sum, was rolled back
-  # or rewritten (JournalCorrupt); a torn last line beyond the anchor (a
-  # crash in the middle of a write) is cut off and journaled. The caller
-  # holds the session lock (Rax::Session), so this is the only writer.
+  # A project's journal of record (design 8.2): one CanonicalJSON record per
+  # line with gapless sequence numbers and a per-record checksum. Opening
+  # checks every line; a torn last line (a crash in the middle of a write) is
+  # cut off and the cut is journaled. The caller holds the project's lock, so
+  # this is the only writer.
   class Journal
     VERSION = 1
-    RESERVED = %w[v n sid t at sum].freeze
+    RESERVED = %w[v n t at sum].freeze
     FILE = "journal.jsonl"
 
-    attr_reader :blobs, :sid
+    attr_reader :blobs
 
-    # Opens the journal in dir (the session directory), creating it when it
-    # does not exist. clock returns the core's wall clock as a Time; it is
-    # recorded in `at` only, never compared by replay.
+    # Opens the journal in dir (the project's directory), creating it when it
+    # does not exist. clock returns the host's wall clock as a Time; it is
+    # recorded in `at` only.
     #
-    # anchor: nil, or an object with #read -> [n, sum] or nil and
-    # #write(n, sum) (Rax::Vault::Anchor). faults: a test hook called as
-    # faults.call(point, n) at :before_write, :after_write, :fsync,
-    # :after_fsync and :anchor; returning :torn at :before_write writes half
-    # the line and calls it again with :torn.
-    def self.open(dir, sid:, keys:, clock: -> { Time.now }, anchor: nil, faults: nil)
-      new(dir, sid: sid, keys: keys, clock: clock, anchor: anchor, faults: faults)
+    # faults: a test hook called as faults.call(point, n) at :before_write,
+    # :after_write, :fsync and :after_fsync; returning :torn at :before_write
+    # writes half the line and calls it again with :torn.
+    def self.open(dir, clock: -> { Time.now }, faults: nil)
+      new(dir, clock: clock, faults: faults)
     end
 
-    def initialize(dir, sid:, keys:, clock:, anchor: nil, faults: nil)
+    def initialize(dir, clock:, faults: nil)
       unless File.directory?(dir)
         FileUtils.mkdir_p(dir, mode: 0o700)
         File.open(File.dirname(dir), File::RDONLY) { |d| d.fsync }
       end
-      @sid = sid
       @clock = clock
-      @anchor = anchor
       @faults = faults
       @failed = nil
       @path = File.join(dir, FILE)
-      @blobs = BlobStore.new(File.join(dir, "blobs"), keys)
+      @blobs = BlobStore.new(File.join(dir, "blobs"))
       existing, torn = scan
-      check_anchor(existing)
       created = !File.exist?(@path)
       File.truncate(@path, File.size(@path) - torn.bytesize) if torn
       @next_n = existing.length
@@ -83,16 +74,15 @@ module Rax
       record
     end
 
-    # Appends a record, fsyncs the journal and writes the anchor before
-    # returning (design 7.3).
+    # Appends a record and fsyncs the journal before returning.
     def append_durable(type, **fields)
       record = append(type, **fields)
       durable!(record)
       record
     end
 
-    # Every blob a record names exists and matches its name (recovery,
-    # design 7.5 step 1). Raises JournalCorrupt.
+    # Every blob a record names exists and matches its name. Raises
+    # JournalCorrupt.
     def verify_blobs!
       records.each do |record|
         record.each do |field, value|
@@ -136,15 +126,6 @@ module Rax
         raise JournalFailure, "fsync of the journal failed (#{e.class}); the session must stop"
       end
       @faults&.call(:after_fsync, record["n"])
-      return unless @anchor
-
-      begin
-        @faults&.call(:anchor, record["n"])
-        @anchor.write(record["n"], record["sum"])
-      rescue SystemCallError, IOError => e
-        @failed = "anchor: #{e.class}"
-        raise JournalFailure, "writing the journal's anchor failed (#{e.class}); the session must stop"
-      end
     end
 
     # The complete records and a torn last line (bytes without a newline),
@@ -157,18 +138,6 @@ module Rax
       [lines.each_with_index.map { |line, index| parse_line(line, index) }, torn]
     end
 
-    def check_anchor(existing)
-      anchored = @anchor&.read
-      return unless anchored
-
-      n, sum = anchored
-      if existing.length <= n
-        raise JournalCorrupt, "the journal has #{existing.length} records but its anchor names record #{n}: it was " \
-                              "rolled back or cut"
-      end
-      raise JournalCorrupt, "record #{n} does not match the anchor: the journal was rewritten" unless existing[n]["sum"] == sum
-    end
-
     def build(type, fields)
       record = {}
       fields.each do |key, value|
@@ -178,7 +147,7 @@ module Rax
         record[name] = value
       end
       record.merge!(
-        "v" => VERSION, "n" => @next_n, "sid" => @sid, "t" => type.to_s,
+        "v" => VERSION, "n" => @next_n, "t" => type.to_s,
         "at" => @clock.call.utc.strftime("%Y-%m-%dT%H:%M:%S.%LZ"),
       )
       record["sum"] = self.class.sum(record)

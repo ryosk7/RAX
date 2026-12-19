@@ -4,7 +4,7 @@ require "json"
 require "rax/canonical_json"
 
 module Rax
-  # What the loop sends a model (design 6.1). system is a String; messages
+  # What the standalone loop sends a model (design C8). system is a String; messages
   # are {"role" => "user" | "assistant", "content" => String}; stop is an
   # Array of Strings; options are adapter options (JSON values), such as
   # temperature.
@@ -19,7 +19,7 @@ module Rax
     end
 
     # The canonical text of the request: what the journal keeps and what a
-    # rebuilt conversation must equal byte for byte (S8 acceptance 2).
+    # rebuilt conversation must equal byte for byte.
     def canonical
       CanonicalJSON.generate({ "system" => system, "messages" => messages, "max_output_tokens" => max_output_tokens,
                                "stop" => stop, "options" => options })
@@ -84,7 +84,7 @@ module Rax
     end
 
     # Returns the responses a session's journal recorded, in order; used by
-    # recovery and audit (design 6.1, 7.6).
+    # restoring the standalone loop's conversation.
     class Replay
       def initialize(records, blobs)
         @responses = records.select { |r| r["t"] == "model_response" }.map do |record|

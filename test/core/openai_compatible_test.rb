@@ -5,7 +5,7 @@ require "support/fake_http_server"
 require "rax/model"
 
 module Rax
-  # core/S8 acceptance 3: the adapter against streams recorded from a local
+  # The adapter against streams recorded from a local
   # server (test/fixtures/openai_compatible), served from 127.0.0.1.
   class OpenAICompatibleTest < Minitest::Test
     FIXTURES = File.expand_path("../fixtures/openai_compatible", __dir__)

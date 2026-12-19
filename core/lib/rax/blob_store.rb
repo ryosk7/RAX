@@ -1,25 +1,24 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
-require "rax/keyed"
 
 module Rax
-  # The journal is corrupt or a blob does not match its name (design §7.2).
+  # The journal is corrupt or a blob does not match its name (design 8.2).
   class JournalCorrupt < StandardError; end
 
-  # Content-addressed value bodies of one session (design §4.10, §7.1). A
-  # blob's name is Keyed.blob_name of its bytes, so an edited blob is
-  # detected on read. Writes follow design §7.3 step 1: temp file, fsync,
-  # rename, fsync of the blob directory, so a record that references a
+  # Content-addressed bodies of a project's session (design 8.1): code,
+  # output, values, errors and changes. A blob's name is the SHA-256 of its
+  # bytes, so an edited blob is detected on read. Writes are atomic (temp
+  # file, fsync, rename, fsync of the directory), so a record that names a
   # blob is only appended after the blob is durable.
   class BlobStore
     NAME = /\A[0-9a-f]{64}\z/
 
     attr_reader :dir
 
-    def initialize(dir, keys)
+    def initialize(dir)
       @dir = dir
-      @keys = keys
       return if File.directory?(dir)
 
       FileUtils.mkdir_p(dir, mode: 0o700)
@@ -29,7 +28,7 @@ module Rax
     # Stores the bytes and returns their name. Storing the same bytes again
     # is a no-op returning the same name.
     def put(bytes)
-      name = Keyed.blob_name(@keys, bytes)
+      name = Digest::SHA256.hexdigest(bytes)
       path = File.join(@dir, name)
       return name if File.exist?(path)
 
@@ -52,7 +51,7 @@ module Rax
       raise JournalCorrupt, "missing blob #{name}" unless File.file?(path)
 
       bytes = File.binread(path)
-      raise JournalCorrupt, "blob #{name} does not match its name" unless Keyed.blob_name(@keys, bytes) == name
+      raise JournalCorrupt, "blob #{name} does not match its name" unless Digest::SHA256.hexdigest(bytes) == name
 
       bytes
     end

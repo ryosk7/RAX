@@ -1,10 +1,9 @@
 # frozen_string_literal: true
 
 module Rax
-  # Canonical JSON for the trusted core.
+  # Canonical JSON for the host.
   #
-  # The core hashes, MACs and compares values across replays (payload_mac,
-  # idem_key, the journal record checksums, replay matching; design §7.4), so the
+  # The host checksums journal records and model requests (design 8.2), so the
   # same value must always produce the same bytes, independent of the Ruby
   # or json gem version. This module therefore implements the
   # serialisation itself and never delegates to JSON.generate, to_json or

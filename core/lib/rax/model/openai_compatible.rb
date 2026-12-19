@@ -7,7 +7,7 @@ require "rax/sse"
 module Rax
   module Model
     # Chat Completions, streamed, from a local server (llama.cpp, vLLM,
-    # Ollama) over Rax::HTTPTransport and Rax::SSE (design 6.1). The
+    # Ollama) over Rax::HTTPTransport and Rax::SSE (design C8). The
     # transport allows plain http only to loopback. No credential is sent
     # unless the configuration names a local token.
     class OpenAICompatible

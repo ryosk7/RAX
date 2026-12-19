@@ -6,11 +6,11 @@ require "uri"
 
 module Rax
   # The connection failed, broke or timed out before a complete response
-  # arrived. Never retried here: the caller decides (design §4.3.4).
+  # arrived. Never retried here: the caller decides.
   class TransportError < StandardError; end
 
-  # The one HTTP transport every provider adapter sits on (design §4.3.3,
-  # D-0003): Net::HTTP from the standard library, TLS with certificate
+  # The one HTTP transport the local model adapter sits on (design C8,
+  # D-0007): Net::HTTP from the standard library, TLS with certificate
   # verification, a JSON request body, the response body read as a stream.
   #
   # It never retries on its own (Net::HTTP's retry of idempotent requests is

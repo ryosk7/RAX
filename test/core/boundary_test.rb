@@ -12,7 +12,7 @@ module Rax
 
     def core_files
       files = Dir[File.join(CORE_LIB, "**", "*.rb")].sort
-      assert files.length >= 7, "expected the core's files under #{CORE_LIB}"
+      assert files.length >= 5, "expected the core's files under #{CORE_LIB}"
       files
     end
 
@@ -31,9 +31,9 @@ module Rax
       assert_equal "", out, "the core must not load a provider SDK"
     end
 
-    # D-0008: the LLM's Ruby is never evaluated as Ruby. The core contains no
-    # call to the evaluating or reflective-dispatch methods (design 5.1); the
-    # interpreter calls core methods through bind_call tables instead.
+    # The host never evaluates or reflectively dispatches anything: what the
+    # guest produces is data (design 3.2, 11 T5). The guest's driver, which
+    # does evaluate the LLM's code, lives outside core/lib.
     FORBIDDEN = /\b(?:eval|instance_eval|class_eval|module_eval|instance_exec|class_exec|send|__send__|public_send|
                    define_method|const_get|binding)\b/x
 

@@ -1,4 +1,4 @@
-# Single verification entrypoint (design §16, stage S0): check the pinned
+# Single verification entrypoint (design 13): check the pinned
 # Ruby version, then run every test under test/ in one process with
 # warnings enabled.
 #

@@ -3,6 +3,9 @@
 Measured on 2026-12-18 under `PROTOCOL.md`; raw lines are in `results/*.jsonl` (the session journals are not kept in
 the repository). Each cell shows: success / model calls / input tokens / output tokens.
 
+The subset interpreter these runs measured was removed with the CRuby redesign; `run.rb` and `world.rb` need
+commit b9db1f8 to run again.
+
 - `run1-rax`: the conventions as designed.
 - `run2-rax`: the same, with an example reply added to the conventions (send-back criterion 2, class "output format").
 - `run3-rax`: the full stack after S12 (session budgets) and with `sort!`, `sort_by!` and `reverse!` added to Array.
