@@ -111,6 +111,16 @@ module Rax
       assert_equal "no turn has writes left to undo", s.undo.text
     end
 
+    def test_kept_notes_survive_a_restart_and_reach_the_hook
+      s = open_session
+      s.run("keep 'the parser lives in lib/p.rb'; keep 'drop me'; keep 'drop me', drop: true")
+      s = reopen(s)
+      assert_equal '["the parser lives in lib/p.rb"]', value(s.run("keep"))
+      require "rax/hook"
+      summary = Hook.summary(JSON.parse(File.read(File.join(s.store.dir, "index.json"))))
+      assert_includes summary, "Notes kept with `keep`:\n- the parser lives in lib/p.rb\n"
+    end
+
     def test_writes_of_a_killed_turn_can_be_undone
       s = open_session(soft_ms: 200, hard_extra_ms: 500)
       r = s.run("File.write('a.txt', 'changed')\nloop { begin; sleep; rescue Exception; end }")

@@ -47,6 +47,9 @@ module Rax
       lines << list("methods", index["methods"]) { |m| "#{m['name']}/#{m['arity']}#{m['at'] ? " #{m['at']}" : ''}" }
       lines << list("classes and modules", index["modules"]) { |m| "#{m['kind']} #{m['name']}" }
       lines << list("not kept across restarts", index["losses"]) { |l| l["name"].to_s }
+      kept = Array(index["kept"]).grep(String).first(MAX_ITEMS)
+      lines << "Notes kept with `keep`:" unless kept.empty?
+      kept.each { lines << "- #{clean(_1)}" }
       lines << "These are still defined in the session; use them from the ruby tool instead of recomputing them."
       lines.compact.first(MAX_LINES).join("\n") + "\n"
     end

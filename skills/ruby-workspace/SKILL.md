@@ -33,4 +33,6 @@ of a session you are told what it already holds.
   says which values will not be kept.
 - A turn that raises keeps what it did before the error. A turn that is killed (time, memory) loses its
   changes, and the session is restored to the end of the previous turn.
+- `keep "note"` keeps a short note (a decision, where something is) that the next session and a compacted
+  context are told; `keep` lists the notes, `keep "note", drop: true` removes one.
 - `ruby_reset` discards the session (it is archived) when you want a clean start.

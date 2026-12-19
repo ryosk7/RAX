@@ -1,0 +1,7 @@
+{
+  "name": "rax",
+  "owner": { "name": "ryosk7" },
+  "plugins": [
+    { "name": "rax", "source": { "source": "local", "path": "./" }, "description": "A persistent CRuby session per project, as one ruby tool" }
+  ]
+}

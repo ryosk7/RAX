@@ -138,6 +138,7 @@ module Rax
       @snapshot_bytes = nil
       @inventory = nil
       @edit_turns = []
+      @kept = []
       blobs = @journal ? @journal.blobs : (@store.exist? ? BlobStore.new(@store.path("blobs")) : nil)
       records.each do |r|
         case r["t"]
@@ -152,6 +153,7 @@ module Rax
           end
           @locals = Array(r["locals"])
           @losses = Array(r["losses"])
+          @kept = Array(r["kept"]).grep(String) if r.key?("kept")
           @snapshot_turn = r["snapshot"] if r["snapshot"]
         when "turn_killed"
           @turns = [@turns, r["turn"].to_i].max
@@ -247,12 +249,12 @@ module Rax
 
     def restore(reason)
       boot_ms = @guest.boot["boot_ms"]
-      if @definitions.empty? && @snapshot_bytes.nil?
+      if @definitions.empty? && @snapshot_bytes.nil? && @kept.empty?
         journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: 0, failed_definitions: [], dropped: [])
         return
       end
 
-      frame = { "t" => "restore", "definitions" => @definitions,
+      frame = { "t" => "restore", "definitions" => @definitions, "kept" => @kept,
                 "snapshot" => @snapshot_bytes && [@snapshot_bytes].pack("m0") }
       reply = @guest.request(frame, timeout_ms: @limits.boot_ms)
       raise Guest::Killed.new("broken_frame", "expected restored") unless reply["t"] == "restored"
@@ -366,6 +368,7 @@ module Rax
       end
       snapshot = reply["snapshot"].is_a?(String) ? reply["snapshot"].unpack1("m0") : nil
       @locals = Array(reply["locals"]).grep(String)
+      @kept = Array(reply["kept"]).grep(String).first(30).map { _1.scrub[0, 300] }
       previous_losses = @losses.map { _1["name"] }
       @losses = Array(reply["losses"]).select { _1.is_a?(Hash) }
       new_losses = @losses.reject { previous_losses.include?(_1["name"]) }
@@ -380,7 +383,7 @@ module Rax
                      value_ref: blob(JSON.generate(reply["value"])), output_ref: blob(output_blob(output)),
                      error_ref: error && blob(JSON.generate(error)), changes_ref: blob(JSON.generate(reply["changes"])),
                      code_ref: blob(code), definitions: definitions, snapshot: snapshot ? turn : nil,
-                     locals: @locals, losses: @losses, ms: json_ms(reply["ms"]), allocated: reply["allocated"].is_a?(Integer) ? reply["allocated"] : 0,
+                     locals: @locals, losses: @losses, kept: @kept, ms: json_ms(reply["ms"]), allocated: reply["allocated"].is_a?(Integer) ? reply["allocated"] : 0,
         )
         write_index(reply["inventory"])
       end
@@ -421,6 +424,7 @@ module Rax
         "methods" => clean_list(inventory["methods"], %w[name arity at]),
         "modules" => clean_list(inventory["modules"], %w[name kind at]),
         "losses" => clean_list(@losses, %w[name reason]),
+        "kept" => @kept,
       )
     end
 

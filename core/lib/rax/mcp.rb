@@ -42,7 +42,8 @@ module Rax
     INSTRUCTIONS = "The ruby tool runs Ruby in this project's persistent CRuby session. Prefer it over Bash, Grep " \
                    "and Read when a task reads or aggregates many files, counts, ranks or lists things across them, " \
                    "or takes several steps over the same data: do the work in Ruby and bring back only the result. " \
-                   "Values and methods stay for later calls and sessions; reusable knowledge goes in .rax/<topic>.rb."
+                   "Values and methods stay for later calls and sessions; reusable knowledge goes in .rax/<topic>.rb; " \
+                   "keep 'note' keeps a note through compaction."
 
     UNDO_TOOL = {
       "name" => "ruby_undo",

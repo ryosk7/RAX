@@ -26,6 +26,13 @@ In Claude Code:
 /plugin install rax@rax
 ```
 
+In Codex, from a checkout of this repository:
+
+```
+codex plugin marketplace add /path/to/RAX
+codex plugin add rax@rax
+```
+
 Then check the host:
 
 ```
@@ -39,6 +46,8 @@ To let Claude use the tool without a prompt each time, allow `mcp__plugin_rax_ra
 
 - `rax doctor`: checks the requirements and runs a contained test turn.
 - `rax undo [dir]`: puts back the files the latest call with writes changed; again goes one call further back.
+- Notes: `keep "note"` in the session keeps a short note that the next session, and the context after a
+  compaction, are told by the SessionStart hook.
 - `rax reset [dir]`: archives the project's session and starts an empty one; the project's files stay.
 - Knowledge: the model keeps reusable knowledge in `.rax/<topic>.rb` (methods, classes, constants, data), and every
   session loads them at the start. They are ordinary files you can read, edit and commit.
