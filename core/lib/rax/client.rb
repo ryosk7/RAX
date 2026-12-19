@@ -59,36 +59,50 @@ module Rax
       socket&.close
     end
 
+    SANDBOX_HINT = "if an agent's sandbox runs `rax ruby`, let it run outside the sandbox (for Codex: rax setup codex)"
+
     # Connects, starting the host first when none is listening. A host that is starting, or one another client
-    # started at the same moment, is waited for.
+    # started at the same moment, is waited for. A host that exits without listening has failed, or left the project
+    # to a host that is listening by now: after a moment, its log says which.
     def connect
       UNIXSocket.new(@path)
     rescue Errno::EPERM, Errno::EACCES => e
-      raise HostUnavailable, "cannot reach the project's host (#{e.message}): an agent's sandbox is in the way; " \
-                             "let `rax ruby` run outside it (for Codex: rax setup codex)"
+      raise HostUnavailable, "cannot reach the project's host (#{e.message}): #{SANDBOX_HINT}"
     rescue Errno::ENOENT, Errno::ECONNREFUSED
-      start_host
-      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + START_WAIT_S
+      host = start_host
+      deadline = now + START_WAIT_S
       begin
         UNIXSocket.new(@path)
       rescue Errno::ENOENT, Errno::ECONNREFUSED
-        raise HostUnavailable, "the project's host did not start; see #{File.join(@home, 'host.log')}" if
-          Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        deadline = [deadline, now + 1].min unless host.alive?
+        raise HostUnavailable, "the project's host did not start: #{host_log_tail}; #{SANDBOX_HINT}" if now > deadline
 
         sleep 0.05
         retry
       end
     end
 
+    def now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
     def start_host
       FileUtils.mkdir_p(@home, mode: 0o700) # another entry may be starting the host at the same moment
-      log = File.open(File.join(@home, "host.log"), File::WRONLY | File::APPEND | File::CREAT, 0o600)
+      log = File.open(log_path, File::WRONLY | File::APPEND | File::CREAT, 0o600)
       env = { "RUBY_BOX" => "1", "RAX_HOME" => @home }.merge(@env)
       pid = Process.spawn(env, RbConfig.ruby, "-W:no-experimental", "-E", "UTF-8", "-I", LIB, CLI, "host", @project,
                           in: File::NULL, out: log, err: log, pgroup: true, chdir: @project)
       Process.detach(pid)
+    rescue SystemCallError => e
+      raise HostUnavailable, "cannot start the project's host (#{e.message}): #{SANDBOX_HINT}"
     ensure
       log&.close
+    end
+
+    def log_path = File.join(@home, "host.log")
+
+    def host_log_tail
+      File.readlines(log_path).last(1).join.strip[0, 300].then { _1.empty? ? "see #{log_path}" : _1 }
+    rescue SystemCallError
+      "see #{log_path}"
     end
   end
 end

@@ -76,10 +76,16 @@ module Rax
       assert journal, "the host wrote no journal outside the project: the rule did not take rax ruby out of the sandbox"
     end
 
+    def codex_sandbox_works?
+      system({ "CODEX_HOME" => @codex_home }, "codex", "sandbox", "-P", ":workspace", "-C", @project, "--", "true",
+             out: File::NULL, err: File::NULL)
+    end
+
     def test_without_the_rule_rax_ruby_says_what_to_do
+      skip "Codex's own sandbox cannot start here (bwrap needs user namespaces)" unless codex_sandbox_works?
       File.delete(File.join(@codex_home, "rules", "rax.rules"))
       out, = codex_runs("rax ruby -e 1")
-      assert_match(/rax: cannot reach the project's host .*rax setup codex/, out)
+      assert_match(/rax: (cannot reach|cannot start|the project's host did not start).*rax setup codex/, out)
       refute_match(/from .*client\.rb/, out)
     end
 
