@@ -168,7 +168,7 @@ module Rax
 
     def test_bundled_gems_load
       reply = run_in_guest("require 'csv'; require 'bigdecimal'; require 'set'; [CSV.parse_line('a,b'), BigDecimal('1.5').to_s]")
-      assert_equal '[["a", "b"], "0.15e1"]', value_of(reply)
+      assert_equal '[["a", "b"], "0.15e1"]', value_of(reply), reply["error"].inspect
     end
 
     # The image holds the code with the values: nothing is run again from the turns.
