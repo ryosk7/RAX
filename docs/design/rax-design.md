@@ -23,6 +23,7 @@ Fiber effect handler as the trusted centre). It follows D-0010, D-0011, D-0012, 
 | D-0012 | macOS is supported, verified on macOS, not inferred from Linux. |
 | D-0015 | The guest runs without a JIT. The time spent running Ruby is recorded every turn. |
 | D-0016 | macOS is verified on GitHub Actions macOS runners. |
+| D-0019 | RAX's own loop is the harness again; Claude is one of its models, through `claude -p` with no tools (no API key). The plugin stays as a way in from Claude Code. G5 is measured as RAX with Claude against Claude Code alone. Supersedes D-0010's "the front is Claude Code". |
 | D-0017 | A failed turn keeps its changes. The guest reads the project read-only, writes only its scratch directory, has no network. Values Marshal refuses are reported and dropped on restore; definitions are restored by running their code again; no full replay. One session per project. Exact replay verification is dropped. |
 
 Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
@@ -59,8 +60,8 @@ first, then success rate (D-0009).
 | G2 | The guest reads the project, writes only its scratch directory, reaches no network, starts no process, and is bounded in time, memory and disk, on Linux and macOS. When containment cannot be set up, nothing runs. | C2, C3 |
 | G3 | The session survives the guest, the MCP server and Claude Code: definitions always, values whenever Marshal can dump them. Every loss is reported to Claude, never silent. | C6 |
 | G4 | Every turn returns a compact observation: data stays in Ruby, and only what Claude asks for reaches its context. | C5 |
-| G5 | **The central claim, measured:** the same tasks cost fewer tokens in Claude Code with the plugin than without, at no worse success rate. The local-model comparison of S9 is repeated on CRuby. | C8, C9 |
-| G6 | A standalone front: RAX's own loop drives a local model over the same guest and session store (D-0010). | C8 |
+| G5 | **The central claim, measured:** with Ruby as the harness (the model acts only by writing Ruby), the same tasks cost fewer tokens than with JSON tool calling or with Claude Code alone, at no worse success rate (D-0019). | C8, C10 |
+| G6 | RAX's own loop drives a model over the same guest and session store: a local model through an OpenAI-compatible server, or Claude through `claude -p` (D-0010, D-0019). | C8, C10 |
 
 ### 1.3 Non-goals
 
@@ -739,6 +740,19 @@ task set, the number of runs and the cost estimate are shown to the person first
 Result (`experiments/c9/results.md`): 33/33 successes in both arms and 6.0% more tokens with the plugin, but Claude
 never called the ruby tool in the 22 counted runs, so G5 is neither shown nor refuted in Claude Code. What makes
 Claude choose the tool (10.1-10.4) is sent back first [measured: C9, Opus 5.5, 66 runs].
+
+### C10: Ruby as the harness, with Claude as the model
+
+`Rax::Model::ClaudeCode` runs one long-lived `claude -p` with `--tools ""`, RAX's own `--system-prompt`, no MCP
+servers and no settings, in an empty directory, over stream-json; each call sends only the messages that are new
+since the last reply, and a request that does not continue the conversation is refused. `rax run --claude MODEL` uses
+it. C9's tasks run through it and are compared with C9's plain runs (`experiments/c10/PROTOCOL.md`). Checked before
+the run: the process reports no tools and no MCP servers, and its fixed prompt overhead was about 600 tokens against
+about 35,000 for Claude Code [measured: C10 V1]; a three-call conversation stayed in one process with cache reads
+[measured: C10 V2].
+
+Open: the guest cannot write the project (D-0017), so in this front the task's files live in SCRATCH. Bringing results
+back into the project needs a decision (an approved apply step, or a capability, 6.4).
 
 ## 17. Later
 

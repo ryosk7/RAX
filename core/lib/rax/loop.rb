@@ -68,30 +68,41 @@ module Rax
 
     def event(kind, text) = @on_event&.call(kind, text)
 
-    # rax run --base-url http://127.0.0.1:8080/v1 --model NAME "task"
+    # rax run --base-url http://127.0.0.1:8080/v1 --model NAME "task"   (a local OpenAI-compatible server)
+    # rax run --claude opus "task"                                     (claude -p as the model, D-0019)
     def self.cli(argv)
       opts = { base_url: ENV["RAX_BASE_URL"], model: ENV["RAX_MODEL"], max_calls: 10, max_output_tokens: 1024 }
       parser = OptionParser.new do |o|
-        o.banner = "usage: rax run --base-url URL --model NAME [options] TASK"
+        o.banner = "usage: rax run (--base-url URL --model NAME | --claude MODEL) [options] TASK"
         o.on("--base-url URL", "an OpenAI-compatible server (http only on loopback)") { opts[:base_url] = _1 }
         o.on("--model NAME", "the server's model id") { opts[:model] = _1 }
+        o.on("--claude MODEL", "use claude -p, on your Claude Code login, as the model") { opts[:claude] = _1 }
         o.on("--max-calls N", Integer) { opts[:max_calls] = _1 }
         o.on("--max-output-tokens N", Integer) { opts[:max_output_tokens] = _1 }
       end
       task = parser.parse(argv).join(" ")
-      if opts[:base_url].nil? || opts[:model].nil? || task.empty?
+      if (opts[:claude].nil? && (opts[:base_url].nil? || opts[:model].nil?)) || task.empty?
         warn parser.help
         return 2
       end
-      require "rax/model/openai_compatible"
-      model = Model::OpenAICompatible.new(base_url: opts[:base_url], model: opts[:model])
+      if opts[:claude]
+        require "rax/model/claude_code"
+        model = Model::ClaudeCode.new(model: opts[:claude])
+      else
+        require "rax/model/openai_compatible"
+        model = Model::OpenAICompatible.new(base_url: opts[:base_url], model: opts[:model])
+      end
       session = Session.new(project: Store.project_root(Dir.pwd))
       show = ->(kind, text) { $stderr.puts("#{kind == :reply ? '--- model' : '--- ruby'}\n#{Terminal.sanitize(text)}") }
       result = new(session: session, model: model, max_calls: opts[:max_calls],
                    max_output_tokens: opts[:max_output_tokens], on_event: show).run(task)
+      cost = model.respond_to?(:cost_usd) ? format(", %.4f USD reported", model.cost_usd) : ""
+      $stderr.puts("--- #{result.stop}: #{result.model_calls} model calls, #{result.usage['input']} input " \
+                   "(#{result.usage['cached_input']} cached) and #{result.usage['output']} output tokens#{cost}")
       puts Terminal.sanitize(result.answer.to_s)
       result.stop == "finished" ? 0 : 1
     ensure
+      model.close if model.respond_to?(:close)
       session&.close
     end
   end

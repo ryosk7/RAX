@@ -39,3 +39,7 @@ purpose: rax run with a local model over the same guest; S9's tasks again on CRu
 ### C9: The measurement in Claude Code
 status: done
 purpose: Tokens and success with and without the plugin through claude -p, run only after the person's OK on the task set, runs and cost. Acceptance criteria: design, Plan, C9.
+
+### C10: Ruby as the harness, with Claude as the model
+status: in_progress
+purpose: rax run with claude -p as a tools-free model (D-0019); C9's tasks through it against C9's plain runs. Acceptance criteria: design, Plan, C10.
