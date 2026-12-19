@@ -82,26 +82,6 @@ module Rax
         entry.is_a?(ModelResponse) ? entry : ModelResponse.new(text: entry, finish_reason: "stop")
       end
     end
-
-    # Returns the responses a session's journal recorded, in order; used by
-    # restoring the standalone loop's conversation.
-    class Replay
-      def initialize(records, blobs)
-        @responses = records.select { |r| r["t"] == "model_response" }.map do |record|
-          ModelResponse.from_record(JSON.parse(blobs.get(record["response_ref"]).dup.force_encoding(Encoding::UTF_8)))
-        end
-      end
-
-      def name
-        "replay"
-      end
-
-      def complete(_request)
-        raise ModelError.new("the journal has no more model responses", kind: :invalid) if @responses.empty?
-
-        @responses.shift
-      end
-    end
   end
 end
 

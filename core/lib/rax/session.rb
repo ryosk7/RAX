@@ -5,6 +5,7 @@ require "tmpdir"
 require "fileutils"
 require "rax/analysis"
 require "rax/guest"
+require "rax/iseq_cache"
 require "rax/journal"
 require "rax/limits"
 require "rax/observation"
@@ -140,7 +141,15 @@ module Rax
 
     # ---------------------------------------------------------------- the guest
 
-    def spec = Guest::Spec.new(ruby: @ruby, project: @store.project, scratch: @scratch, limits: @limits)
+    def spec
+      base = Guest::Spec.new(ruby: @ruby, project: @store.project, scratch: @scratch, limits: @limits)
+      if @iseq.nil?
+        launcher = @launcher || Guest.launcher
+        @iseq = ISeqCache.ensure(@store.home, @ruby, boot_libs: Guest::BOOT_LIBS,
+                                                     guest_path: ->(path) { launcher.guest_path(base, path) }) || false
+      end
+      @iseq ? base.with(iseq: @iseq) : base
+    end
 
     def ensure_guest(reason)
       return @guest if @guest&.alive?

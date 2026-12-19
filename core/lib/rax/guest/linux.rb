@@ -100,6 +100,7 @@ module Rax
         shared_libs(spec.ruby).each { |src, dst| a += ["--ro-bind", src, dst] }
         a += ["--ro-bind", spec.ruby.prefix, GUEST_PREFIX, "--ro-bind", File.dirname(DRIVER), GUEST_DRIVER_DIR]
         a += ["--ro-bind", ZONEINFO, ZONEINFO] if File.directory?(ZONEINFO)
+        a += ["--ro-bind", spec.iseq, spec.iseq] if spec.iseq
         a += ["--ro-bind", spec.project, spec.project, "--bind", spec.scratch, spec.scratch]
         a += ["--dev", "/dev", "--proc", "/proc"]
         guest_env(spec).each { |k, v| a += ["--setenv", k, v] }

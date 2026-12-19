@@ -34,8 +34,14 @@ module Rax
     # per-turn cap were dropped.
     Output = Data.define(:stdout, :stderr, :dropped)
 
-    # What the guest gets: the Ruby install, the project (read-only), scratch (read-write), the limits.
-    Spec = Data.define(:ruby, :project, :scratch, :limits)
+    # What the guest gets: the Ruby install, the project (read-only), scratch (read-write), the limits, and the
+    # ISeq cache directory (read-only), when there is one.
+    Spec = Data.define(:ruby, :project, :scratch, :limits, :iseq) do
+      def initialize(ruby:, project:, scratch:, limits:, iseq: nil) = super
+    end
+
+    # What the driver requires at boot (design 6.1); the ISeq cache holds these and what they load.
+    BOOT_LIBS = %w[json set date time pp stringio strscan digest pathname did_you_mean].freeze
 
     def self.launcher
       case RUBY_PLATFORM
@@ -180,7 +186,7 @@ module Rax
     # The driver's command line, without the interpreter: the launcher maps host paths to the guest's view.
     def driver_args
       ["--disable-gems", "--disable=error_highlight", *@spec.ruby.gem_paths.flat_map { ["-I", _1] }, DRIVER,
-       @spec.project, @spec.scratch]
+       @spec.project, @spec.scratch, @spec.iseq || "-"]
     end
 
     def write_frame(frame)

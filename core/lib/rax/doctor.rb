@@ -3,6 +3,7 @@
 require "tmpdir"
 require "fileutils"
 require "rax/guest"
+require "rax/iseq_cache"
 require "rax/store"
 
 module Rax
@@ -30,7 +31,7 @@ module Rax
         check.call("containment", false, e.message)
         return 1
       end
-      test_turn(check, launcher)
+      test_turn(check, launcher, env)
       ok ? 0 : 1
     end
 
@@ -41,13 +42,17 @@ module Rax
       false
     end
 
-    def test_turn(check, launcher)
+    def test_turn(check, launcher, env)
       root = File.realpath(Dir.mktmpdir("rax-doctor-"))
       project = File.join(root, "project")
       scratch = File.join(root, "scratch")
       [project, scratch].each { Dir.mkdir(_1, 0o700) }
       File.write(File.join(project, "probe.txt"), "ok")
       spec = Guest::Spec.new(ruby: RubyInstall.current, project: project, scratch: scratch, limits: Limits.default)
+      iseq = ISeqCache.ensure(Store.home(env), spec.ruby, boot_libs: Guest::BOOT_LIBS,
+                                               guest_path: ->(path) { launcher.guest_path(spec, path) })
+      check.call("ISeq cache", !iseq.nil?, iseq || "could not be built; the guest compiles at boot")
+      spec = spec.with(iseq: iseq) if iseq
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       guest = Guest.start(spec, launcher: launcher)
       boot_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round

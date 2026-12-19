@@ -102,6 +102,8 @@ module Rax
         Launch.new(argv: argv, env: env, fds: {}, handle: Handle.new)
       end
 
+      def self.guest_path(_spec, path) = path
+
       def self.sb_str(path)
         raise ContainmentUnavailable, "a path with a double quote or backslash: #{path}" if path.match?(/["\\]/)
 
@@ -117,11 +119,12 @@ module Rax
       # and each linked dylib, symlinks included), and read access to the directories of linked dylibs.
       def self.profile(spec)
         dirs, linked = dylibs(spec.ruby)
-        roots = [spec.ruby.prefix, File.dirname(DRIVER), spec.project, spec.scratch] + dirs
+        roots = [spec.ruby.prefix, File.dirname(DRIVER), spec.project, spec.scratch, spec.iseq].compact + dirs
         meta = (roots.flat_map { ancestors(_1) } + linked.flat_map { ancestors(_1) + [_1] }).uniq - ["/"]
         extra = []
         extra << "(allow file-read-metadata #{meta.map { "(literal #{sb_str(_1)})" }.join(' ')})" unless meta.empty?
         extra << "(allow file-read* file-map-executable #{dirs.map { "(subpath #{sb_str(_1)})" }.join(' ')})" unless dirs.empty?
+        extra << "(allow file-read* (subpath #{sb_str(spec.iseq)}))" if spec.iseq
         PROFILE + extra.join("\n") + "\n" + PROFILE_TAIL
       end
 

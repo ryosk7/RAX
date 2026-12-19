@@ -83,7 +83,7 @@ module Rax
 
     def self.boot(project, scratch)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      %w[json set date time pp stringio strscan digest pathname did_you_mean].each { require _1 }
+      %w[json set date time pp stringio strscan digest pathname did_you_mean].each { require _1 } # Guest::BOOT_LIBS
       const_set(:JSON_GENERATE, JSON.method(:generate))
       const_set(:JSON_PARSE, JSON.method(:parse))
       Regexp.timeout = 10.0
@@ -582,4 +582,17 @@ module Rax
   end
 end
 
-Rax::Driver.main(*ARGV.shift(2))
+# The ISeq cache (design 6.1): files the host compiled, found by path, size and mtime; anything else compiles.
+if (Rax::Driver::ISEQ = ARGV[2]) != "-"
+  class << RubyVM::InstructionSequence
+    def load_iseq(path)
+      st = File.stat(path)
+      file = File.join(Rax::Driver::ISEQ, "#{path.tr('/', '%')}-#{st.size}-#{st.mtime.to_i}.bin")
+      File.exist?(file) ? load_from_binary(File.binread(file)) : nil
+    rescue StandardError
+      nil
+    end
+  end
+end
+
+Rax::Driver.main(*ARGV.shift(3).first(2))

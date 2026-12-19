@@ -164,6 +164,24 @@ module Rax
       assert_equal '[["a", "b"], "0.15e1", nil]', value_of(reply)
     end
 
+    def test_the_iseq_cache_is_built_and_loaded
+      require "rax/iseq_cache"
+      launcher = Guest.launcher
+      base = spec
+      dir = ISeqCache.ensure(File.join(@root, "home"), base.ruby, boot_libs: Guest::BOOT_LIBS,
+                                                               guest_path: ->(path) { launcher.guest_path(base, path) })
+      assert dir, "the cache was not built"
+      assert Dir.children(dir).size > 10
+      g = Guest.start(base.with(iseq: dir))
+      (@guests ||= []) << g
+      reply = run_in_guest("[JSON.generate({a: 1}), Date.new(2026, 1, 2).yday, " \
+                           "RubyVM::InstructionSequence.respond_to?(:load_iseq)]", guest: g)
+      assert_equal '["{\"a\":1}", 2, true]', value_of(reply)
+      assert_equal "allowed", g.boot.dig("containment", "write_scratch")
+      denied = value_of(run_in_guest(attempt("File.write(File.join(#{dir.inspect}, 'x.bin'), 'x')"), guest: g, turn: 2))
+      refute_match(/ALLOWED/, denied, "the guest can write the ISeq cache")
+    end
+
     def test_restore_runs_definitions_and_loads_the_snapshot
       g = start_guest
       reply = run_in_guest("Point = Struct.new(:x, :y)\npts = [Point.new(1, 2)]\nfn = -> { 1 }", guest: g)

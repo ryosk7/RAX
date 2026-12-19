@@ -292,7 +292,11 @@ anything. error_highlight is off in the guest because the host draws the caret (
 
 The `-I` list holds the bundled gems scripts commonly require: csv, bigdecimal, base64, rexml, matrix, prime,
 ostruct, benchmark and logger. Fiddle is left out because it makes native calls. The ISeq cache lives under
-`$RAX_HOME/iseq`; the host writes it at install, and the guest can only read it.
+`$RAX_HOME/iseq/<version>-<platform>`; the host builds it before its first guest (and `rax doctor` does), and the
+guest can only read it. The host compiles each file under the path the guest sees (`/opt/ruby/...` on Linux), so
+`__FILE__` and `require_relative` inside them stay right, and names each entry by that path, the file's size and
+its mtime; the driver's `load_iseq` hook loads an entry only when all three match. It cut the guest's boot from
+about 11.7 ms to 7.3 ms [measured: Linux, 3 boots each].
 
 ### 6.2 Frames
 
