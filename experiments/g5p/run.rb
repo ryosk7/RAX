@@ -1,0 +1,144 @@
+# frozen_string_literal: true
+
+# Runs the G5' tasks (PROTOCOL.md) through Claude Code (claude -p) or Codex (codex exec), with or without the RAX
+# plugin, and appends one JSON line per run to results/<label>.jsonl. Usage, from the repository root:
+#   ruby experiments/g5p/run.rb claude|codex plain|rax LABEL MODEL REPEATS [task ids...]
+# MODEL "-" leaves Codex on its default model.
+
+require "json"
+require "open3"
+require "tmpdir"
+require "fileutils"
+require_relative "tasks"
+
+module G5P
+  REPO = File.expand_path("../..", __dir__)
+  TIMEOUT = 1800
+  BUDGET_USD = Float(ENV.fetch("G5P_BUDGET_USD", "30"))
+  CLAUDE_TOOLS = %w[Read Write Edit Glob Grep Bash].freeze
+  CLAUDE_RAX_TOOLS = %w[mcp__plugin_rax_rax__ruby mcp__plugin_rax_rax__ruby_undo].freeze
+  # The person's own MCP servers are hidden (--strict-mcp-config would also drop the plugin's server).
+  DISALLOWED_MCP = ENV.fetch("G5P_DISALLOWED_MCP", "")
+
+  def self.materialize(project, files)
+    files.each do |rel, text|
+      path = File.join(project, rel)
+      FileUtils.mkdir_p(File.dirname(path))
+      File.binwrite(path, text)
+    end
+  end
+
+  def self.read_project(project)
+    Dir.glob("**/*", File::FNM_DOTMATCH, base: project).reject { _1 == ".git" || _1.start_with?(".git/") }
+       .select { File.file?(File.join(project, _1)) && !File.symlink?(File.join(project, _1)) }
+       .to_h { [_1, File.binread(File.join(project, _1)).force_encoding("UTF-8")] }
+  end
+
+  def self.claude(arm, model, prompt, _root)
+    tools = CLAUDE_TOOLS + (arm == "rax" ? CLAUDE_RAX_TOOLS : [])
+    cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--setting-sources", "project",
+           "--no-session-persistence",
+           "--settings", JSON.generate("autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true),
+           "--disallowedTools", DISALLOWED_MCP, "--allowedTools", tools.join(",")]
+    cmd += ["--plugin-dir", REPO] if arm == "rax"
+    cmd.reject(&:empty?)
+  end
+
+  # A Codex home per run: the person's login, no config, hooks, skills or MCP servers of theirs; in the rax arm the
+  # repository is added as a marketplace and the plugin installed, as README says.
+  def self.codex_home(arm, root)
+    home = File.join(root, "codex-home")
+    FileUtils.mkdir_p(home)
+    FileUtils.cp(File.expand_path("~/.codex/auth.json"), home)
+    File.chmod(0o600, File.join(home, "auth.json"))
+    if arm == "rax"
+      env = { "CODEX_HOME" => home }
+      system(env, "codex", "plugin", "marketplace", "add", REPO, out: File::NULL, err: File::NULL, exception: true)
+      system(env, "codex", "plugin", "add", "rax@rax", out: File::NULL, err: File::NULL, exception: true)
+    end
+    home
+  end
+
+  def self.codex(_arm, model, prompt, _root)
+    cmd = %w[codex exec --json --ephemeral --skip-git-repo-check --sandbox workspace-write]
+    cmd += ["--model", model] unless model == "-"
+    cmd + [prompt]
+  end
+
+  # Claude Code prints one JSON object; Codex prints JSONL events, whose turn.completed events carry the usage.
+  def self.parse(tool, out, err)
+    if tool == "claude"
+      r = JSON.parse(out)
+      u = r["usage"].is_a?(Hash) ? r["usage"] : {}
+      { answer: r["result"].to_s, is_error: r["is_error"], turns: r["num_turns"], cost_usd: r["total_cost_usd"],
+        input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
+        cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i, ruby_calls: nil }
+    else
+      events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
+      usage = events.select { _1["type"] == "turn.completed" }.map { _1["usage"] || {} }
+      items = events.select { _1["type"] == "item.completed" }.map { _1["item"] || {} }
+      { answer: items.select { _1["type"] == "agent_message" }.map { _1["text"].to_s }.last.to_s,
+        is_error: events.any? { %w[turn.failed error].include?(_1["type"]) }, turns: items.count { _1["type"] != "agent_message" },
+        cost_usd: nil, input: usage.sum { _1["input_tokens"].to_i }, cached: usage.sum { _1["cached_input_tokens"].to_i },
+        output: usage.sum { _1["output_tokens"].to_i },
+        ruby_calls: items.count { _1["type"] == "mcp_tool_call" && _1["server"].to_s == "rax" } }
+    end
+  rescue JSON::ParserError
+    { answer: "", is_error: true, error: "unparsable output: #{out[0, 300]} #{err[0, 300]}" }
+  end
+
+  def self.run_one(tool, arm, model, task)
+    root = File.realpath(Dir.mktmpdir("rax-g5p-"))
+    project = File.join(root, "project")
+    FileUtils.mkdir_p(project)
+    system("git", "init", "-q", project, exception: true)
+    materialize(project, task.fetch("files"))
+    system("git", "-C", project, "add", "-A", exception: true)
+    system("git", "-C", project, "-c", "user.name=g5p", "-c", "user.email=g5p@invalid", "commit", "-qm", "fixture",
+           exception: true)
+    env = { "RAX_HOME" => File.join(root, "rax-home") }
+    env["CODEX_HOME"] = codex_home(arm, root) if tool == "codex"
+    cmd = send(tool, arm, model, task.fetch("prompt"), root)
+    out, err, status = Open3.capture3(env, "timeout", TIMEOUT.to_s, *cmd, chdir: project)
+    reply = parse(tool, out, err)
+    # Ruby turns as RAX's journal counts them, where the server got RAX_HOME.
+    journals = Dir.glob(File.join(root, "rax-home", "projects", "*", "journal.jsonl"))
+    reply[:ruby_turns] = journals.sum { |j| File.readlines(j).count { _1.match?(/"t":"turn_(end|killed)"/) } }
+    [reply, read_project(project), status.exitstatus]
+  ensure
+    FileUtils.rm_rf(root) if root
+  end
+
+  def self.main(argv)
+    tool, arm, label, model, repeats, *ids = argv
+    unless %w[claude codex].include?(tool) && %w[plain rax].include?(arm) && repeats
+      raise ArgumentError, "usage: run.rb claude|codex plain|rax LABEL MODEL REPEATS [ids]"
+    end
+
+    tasks = G5P.tasks
+    tasks = tasks.select { ids.include?(_1["id"]) } unless ids.empty?
+    results = File.join(__dir__, "results")
+    FileUtils.mkdir_p(results)
+    out = File.join(results, "#{label}.jsonl")
+    spent = File.exist?(out) ? File.readlines(out).sum { JSON.parse(_1)["cost_usd"].to_f } : 0.0
+    Integer(repeats).times do |rep|
+      tasks.each do |task|
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        reply, files, exit_status = run_one(tool, arm, model, task)
+        checks = task["check"].call(files, reply[:answer])
+        line = { task: task["id"], tool:, arm:, model:, rep:, exit: exit_status,
+                 success: checks.all?(&:first) && !reply[:is_error], failed_checks: checks.reject(&:first).map(&:last),
+                 **reply.except(:answer), answer: reply[:answer][0, 500],
+                 seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round }
+        File.open(out, "a") { |f| f.puts(JSON.generate(line)) }
+        puts JSON.generate(line.slice(:task, :tool, :arm, :rep, :success, :turns, :ruby_turns, :ruby_calls, :input,
+                                      :cached, :output, :cost_usd))
+        $stdout.flush
+        spent += line[:cost_usd].to_f
+        abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
+      end
+    end
+  end
+end
+
+G5P.main(ARGV) if $PROGRAM_NAME == __FILE__
