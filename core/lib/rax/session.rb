@@ -127,11 +127,10 @@ module Rax
 
     # ---------------------------------------------------------------- state from the journal
 
-    # The turns so far, the definition statements to restore, the latest snapshot and the session's locals.
+    # The turns so far, the latest image of the session and the session's locals.
     def load_state(records)
       @turns = 0
       @codes = {}
-      @definitions = []
       @locals = []
       @losses = []
       @snapshot_turn = nil
@@ -148,9 +147,6 @@ module Rax
           turn = r["turn"].to_i
           code = blobs.get(r["code_ref"]).force_encoding(Encoding::UTF_8)
           @codes[turn] = code
-          Array(r["definitions"]).each do |d|
-            @definitions << { "turn" => turn, "line" => d["line"], "code" => code.byteslice(d["from"], d["to"] - d["from"]) }
-          end
           @locals = Array(r["locals"])
           @losses = Array(r["losses"])
           @kept = Array(r["kept"]).grep(String) if r.key?("kept")
@@ -164,6 +160,9 @@ module Rax
         end
       end
       @snapshot_bytes = @store.read_snapshot(@snapshot_turn) if @snapshot_turn
+      if @snapshot_turn && @snapshot_bytes.nil?
+        @notes << "the image of turn #{@snapshot_turn} is missing: nothing from the session's turns was restored"
+      end
       @restore_pending = @turns.positive?
     end
 
@@ -249,25 +248,23 @@ module Rax
 
     def restore(reason)
       boot_ms = @guest.boot["boot_ms"]
-      if @definitions.empty? && @snapshot_bytes.nil? && @kept.empty?
-        journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: 0, failed_definitions: [], dropped: [])
+      if @snapshot_bytes.nil? && @kept.empty?
+        journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: 0, failed: [])
         return
       end
 
-      frame = { "t" => "restore", "definitions" => @definitions, "kept" => @kept,
-                "snapshot" => @snapshot_bytes && [@snapshot_bytes].pack("m0") }
+      frame = { "t" => "restore", "kept" => @kept, "snapshot" => @snapshot_bytes && [@snapshot_bytes].pack("m0") }
       reply = @guest.request(frame, timeout_ms: @limits.boot_ms)
       raise Guest::Killed.new("broken_frame", "expected restored") unless reply["t"] == "restored"
 
       @guest.take_output
-      failed = Array(reply["failed_definitions"]).select { _1.is_a?(Hash) }
-      dropped = Array(reply["dropped"]).select { _1.is_a?(Hash) }
+      failed = Array(reply["failed"]).select { _1.is_a?(Hash) }
       @locals = Array(reply["locals"]).grep(String)
-      journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: reply["ms"], failed_definitions: failed,
-                            dropped: dropped)
-      values = Array(reply.dig("inventory", "values")).size
-      @notes << Observation.restored(turns: @turns, definitions: @definitions.size, values: values,
-                                     ms: reply["ms"], failed: failed, dropped: dropped, losses: @losses)
+      journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: reply["ms"], failed: failed)
+      inventory = reply["inventory"].is_a?(Hash) ? reply["inventory"] : {}
+      @notes << Observation.restored(turns: @turns, methods: Array(inventory["methods"]).size,
+                                     modules: Array(inventory["modules"]).size, values: Array(inventory["values"]).size,
+                                     ms: reply["ms"], failed: failed, losses: @losses)
     end
 
     def journal(type, **fields)
@@ -357,15 +354,6 @@ module Rax
       @notes.concat(edit_notes(turn))
       error = reply["error"].is_a?(Hash) ? reply["error"] : nil
       caret = error && caret_for(error)
-      defined_lines = Array(reply.dig("changes", "defined")).filter_map do |d|
-        d.is_a?(Hash) && d["at"].is_a?(String) && d["at"].start_with?(format("turn-%04d.rb:", turn)) && d["at"].split(":").last.to_i
-      end
-      error_line = error && this_turn_line(error, turn)
-      statements = Analysis.definitions(code, @locals, defined_lines: defined_lines, error_line: error_line)
-      definitions = statements.map { { "line" => _1.line, "last_line" => _1.last_line, "from" => _1.from, "to" => _1.to } }
-      definitions.each do |d|
-        @definitions << { "turn" => turn, "line" => d["line"], "code" => code.byteslice(d["from"], d["to"] - d["from"]) }
-      end
       snapshot = reply["snapshot"].is_a?(String) ? reply["snapshot"].unpack1("m0") : nil
       @locals = Array(reply["locals"]).grep(String)
       @kept = Array(reply["kept"]).grep(String).first(30).map { _1.scrub[0, 300] }
@@ -382,7 +370,7 @@ module Rax
           :turn_end, turn: turn, status: reply["status"],
                      value_ref: blob(JSON.generate(reply["value"])), output_ref: blob(output_blob(output)),
                      error_ref: error && blob(JSON.generate(error)), changes_ref: blob(JSON.generate(reply["changes"])),
-                     code_ref: blob(code), definitions: definitions, snapshot: snapshot ? turn : nil,
+                     code_ref: blob(code), snapshot: snapshot ? turn : nil,
                      locals: @locals, losses: @losses, kept: @kept, ms: json_ms(reply["ms"]), allocated: reply["allocated"].is_a?(Integer) ? reply["allocated"] : 0,
         )
         write_index(reply["inventory"])
@@ -401,13 +389,6 @@ module Rax
     def output_blob(output) = JSON.generate("stdout" => output.stdout.dup.force_encoding("UTF-8").scrub,
                                             "stderr" => output.stderr.dup.force_encoding("UTF-8").scrub,
                                             "dropped" => output.dropped)
-
-    # The innermost frame in this turn's file.
-    def this_turn_line(error, turn)
-      prefix = format("turn-%04d.rb:", turn)
-      frame = Array(error["frames"]).grep(String).find { _1.start_with?(prefix) }
-      frame && frame.delete_prefix(prefix).to_i
-    end
 
     def caret_for(error)
       turn = error["turn"]

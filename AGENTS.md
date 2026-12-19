@@ -18,7 +18,7 @@ per-project store (journal, blobs, snapshots, index, lock, edits) and one guest.
 the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
 evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.
 The trust boundary is the box, its gates in C (rax-next 5): the guest, the driver included once LLM code has run, is
-untrusted. Restore runs the turns' definition statements again and loads a Marshal snapshot inside a new box.
+untrusted. Restore loads the session's last box image (`Ruby::Box::Image`) into a new box; no turn is run again.
 
 What good work looks like here:
 - Ruby 4.0.x as pinned in `.ruby-version`; standard library and bundled gems only unless the spec adds a dependency.

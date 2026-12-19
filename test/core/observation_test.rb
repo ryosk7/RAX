@@ -145,12 +145,10 @@ module Rax
     end
 
     def test_the_restore_line
-      text = Observation.restored(turns: 41, definitions: 12, values: 9, ms: 412, losses: [{ "name" => "index" }],
-                                  dropped: [{ "name" => "t", "reason" => "ArgumentError: undefined class/module Thing" }],
-                                  failed: [{ "error" => "turn-0030.rb:4: NameError: uninitialized constant Foo" }])
-      assert_equal "restored session: 41 turns, 12 definitions, 9 values (412 ms)\n" \
-                   "not restored: index (not dumpable), t (ArgumentError: undefined class/module Thing), " \
-                   "turn-0030.rb:4: NameError: uninitialized constant Foo", text
+      text = Observation.restored(turns: 41, methods: 12, modules: 3, values: 9, ms: 412, losses: [{ "name" => "index" }],
+                                  failed: [{ "what" => "Report#render", "error" => "NameError: uninitialized constant Foo" }])
+      assert_equal "restored session: 41 turns, 12 methods, 3 modules, 9 values (412 ms)\n" \
+                   "not restored: index (not kept), Report#render (NameError: uninitialized constant Foo)", text
     end
 
     def test_malformed_guest_fields_do_not_break_rendering

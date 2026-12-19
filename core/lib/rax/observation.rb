@@ -153,11 +153,10 @@ module Rax
     end
 
     # The line after a restore (design 8.5).
-    def restored(turns:, definitions:, values:, ms:, failed:, dropped:, losses:)
-      lines = ["restored session: #{turns} turns, #{definitions} definitions, #{values} values (#{ms(ms)})"]
-      missing = Array(losses).map { "#{clean(_1['name'])} (not dumpable)" } +
-                Array(dropped).map { "#{clean(_1['name'])} (#{clean(_1['reason'])})" } +
-                Array(failed).map { clean(_1["error"]) }
+    def restored(turns:, methods:, modules:, values:, ms:, failed:, losses:)
+      lines = ["restored session: #{turns} turns, #{methods} methods, #{modules} modules, #{values} values (#{ms(ms)})"]
+      missing = Array(losses).map { "#{clean(_1['name'])} (not kept)" } +
+                Array(failed).map { "#{clean(_1['what'])} (#{clean(_1['error'])})" }
       lines << "not restored: #{missing.join(', ')}" unless missing.empty?
       lines.join("\n")
     end

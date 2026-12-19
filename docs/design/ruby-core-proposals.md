@@ -95,6 +95,22 @@ each useful alone:
 Where each hook sits is in commits `e5c332e` (B1, B2) and `9f1137c` (B4). Not proposed: B3 (copy-only crossing),
 B5 (budgets and an uncatchable stop) and the journal, which are policy rather than mechanism.
 
+## 7. Feature: what a session image needs from the VM (B7)
+
+`Ruby::Box::Image` (commit `9af949a`, a library of about 700 lines over 100 lines of C) dumps a box's session (top-level
+locals, main's ivars, the classes, methods, constants and values its code made, procs with the environments they
+close over) into one String and loads it into a new box. It runs on three small things the VM could offer on its
+own, each useful to a REPL, a notebook or a debugger that wants to save a session:
+
+- Source lines kept per box: a restricted box's code keeps its `script_lines` without the process-wide
+  `RubyVM.keep_script_lines`, so a method or proc's source can be found by its node id.
+- The locals of each environment level of a binding, with an identity for each level, so procs that share an
+  environment are seen to share it.
+- A method's kind and lexical nesting (`iseq` with its cref chain, `attr_reader`, `bmethod`, `alias`), and a proc's
+  nesting.
+
+Not proposed: the image format and its rules for what is the box's own code, which are RAX's policy.
+
 ## What is not ready
 
 - macOS: the file gate uses `openat2`, which is Linux-only; a portable form (walking the path with `openat` and

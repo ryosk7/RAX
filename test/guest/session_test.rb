@@ -111,15 +111,16 @@ module Rax
       assert_equal "no turn has writes left to undo", s.undo.text
     end
 
-    def test_procs_over_the_top_level_and_default_procs_survive_a_restart
+    # Procs keep the locals they close over, shared as before: the top level's, a block's, a method's.
+    def test_procs_and_default_procs_survive_a_restart
       s = open_session
       first = s.run("rate = 2\ndouble = ->(x) { x * rate }\ngroups = Hash.new { |h, k| h[k] = [] }\ngroups[:a] << 1\n" \
-                    "[1].each { |i| @inner = -> { i } }\nnil")
-      lost = first.text[/^not kept across restarts: (.*)$/, 1]
-      assert_match(/@inner/, lost) # a proc over a block's locals is still a loss
-      refute_match(/double|groups/, lost)
+                    "[1].each { |i| @inner = -> { i } }\ndef counter = (n = 0; [-> { n += 1 }, -> { n }])\n" \
+                    "inc, get = counter\ninc.()\nnil")
+      refute_match(/not kept across restarts/, first.text)
       s = reopen(s)
-      assert_equal "[6, [1], [], 3]", value(s.run("rate = 3\n[double.(2), groups[:a], groups[:b], double.(1)]"))
+      assert_equal "[6, [1], [], 3, 1, 2, 2]",
+                   value(s.run("rate = 3\n[double.(2), groups[:a], groups[:b], double.(1), @inner.(), inc.(), get.()]"))
     end
 
     def test_kept_notes_survive_a_restart_and_reach_the_hook
@@ -183,10 +184,10 @@ module Rax
       s = open_session
       refute s.run(DEFINITIONS).error
       r = s.run(VALUES)
-      assert_match(/^not kept across restarts: io \(TypeError: can't dump IO\)$/, r.text)
+      assert_match(/^not kept across restarts: io \(IO cannot be kept\)$/, r.text)
       s = reopen(s)
       r = s.run(CHECK)
-      assert_match(/\Arestored session: 2 turns, 11 definitions, \d+ values \([\d.]+ ms\)\nnot restored: io \(not dumpable\)\nturn 3 ok/, r.text)
+      assert_match(/\Arestored session: 2 turns, \d+ methods, \d+ modules, \d+ values \([\d.]+ ms\)\nnot restored: io \(not kept\)\nturn 3 ok/, r.text)
       assert_equal EXPECTED, value(r)
     end
 
@@ -196,7 +197,7 @@ module Rax
       r = s.run("lost = 1\ndef gone = 1\na = []; loop { a << ('x' * 10_000_000) }")
       assert r.error
       assert_match(/\Aturn 2 killed: it allocated past the memory limit\nthe turn's changes are lost; the session was restored to the end of turn 1/, r.text)
-      assert_match(/restored session: 2 turns, 1 definitions, 1 values/, r.text)
+      assert_match(/restored session: 2 turns, 1 methods, 0 modules, 1 values/, r.text)
       assert_equal '[:kept, [1], nil, nil]', value(s.run("[keep, kept, defined?(lost), defined?(gone)]"))
     end
 
@@ -207,15 +208,16 @@ module Rax
       assert_equal "1", value(s.run("x"))
     end
 
-    def test_a_failing_definition_is_reported_and_not_fatal
-      File.write(File.join(@project, "lib.rb"), "def from_lib = :lib\n")
+    # The image holds the code of the project's files the session loaded, as it was when they were loaded.
+    def test_code_from_a_project_file_is_kept_with_the_session
+      File.write(File.join(@project, "lib.rb"), "class Lib; def self.name_of = :lib; end\n")
       s = open_session
       s.run("require_relative File.join(PROJECT, 'lib.rb')\ndef ok = 1")
       File.delete(File.join(@project, "lib.rb"))
       s = reopen(s)
-      r = s.run("[ok, defined?(from_lib)]")
-      assert_match(/not restored: turn-0001\.rb:1: LoadError/, r.text)
-      assert_equal "[1, nil]", value(r)
+      r = s.run("[ok, Lib.name_of]")
+      refute_match(/not restored/, r.text)
+      assert_equal "[1, :lib]", value(r)
     end
 
     def test_a_definition_that_needs_a_value_is_retried_after_the_snapshot
@@ -228,14 +230,16 @@ module Rax
       assert_equal "20", value(r)
     end
 
-    def test_a_missing_snapshot_restores_definitions_only
+    def test_a_missing_image_is_reported_and_the_session_starts_empty
       s = open_session
       s.run("def f = 1\nv = 2")
       s.close
       @sessions.delete(s)
       Dir.glob(File.join(Store.new(@home, @project).dir, "snapshots", "*")).each { File.delete(_1) }
       s = open_session
-      assert_equal "[1, nil]", value(s.run("[f, defined?(v)]"))
+      r = s.run("[defined?(f), defined?(v)]")
+      assert_match(/^the image of turn 1 is missing: nothing from the session's turns was restored$/, r.text)
+      assert_equal "[nil, nil]", value(r)
     end
 
     def test_a_torn_journal_line_is_cut_and_the_session_opens

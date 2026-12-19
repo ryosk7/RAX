@@ -22,51 +22,6 @@ module Rax
       assert_equal :[], tree.name
     end
 
-    def test_definition_statements_are_picked_by_kind
-      code = <<~RUBY
-        require "json"
-        def helper(x) = x * 2
-        class Box; end
-        module M; end
-        class << self; def s = 1; end
-        alias_method :h2, :helper
-        LIMIT = 3
-        A, B = 1, 2
-        Point = Struct.new(:x)
-        attr_accessor :thing
-        private def hidden = 1
-        data = [1, 2]
-        puts data.sum
-        Box.define_method(:dyn) { 1 }
-        include Comparable
-      RUBY
-      lines = Analysis.definitions(code, []).map(&:line)
-      assert_equal [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15], lines
-    end
-
-    def test_a_statement_holding_a_reported_definition_is_kept
-      code = "x = 1\n[:a, :b].each do |n|\n  define_method(n) { n }\nend\ny = 2"
-      assert_equal [2], Analysis.definitions(code, [], defined_lines: [3]).map(&:line)
-    end
-
-    def test_statements_after_the_error_line_never_ran
-      code = "def a = 1\nraise 'x'\ndef b = 2"
-      assert_equal [1], Analysis.definitions(code, [], error_line: 2).map(&:line)
-    end
-
-    def test_offsets_slice_the_statement_exactly
-      code = "x = 1; def f = 2\n"
-      s = Analysis.definitions(code, []).first
-      assert_equal "def f = 2", code.byteslice(s.from, s.to - s.from)
-      assert_equal "def f = 2", s.code
-    end
-
-    def test_offsets_are_bytes_in_multibyte_source
-      code = "s = 'é'; def f = 'ü'\n"
-      s = Analysis.definitions(code, []).first
-      assert_equal "def f = 'ü'", code.byteslice(s.from, s.to - s.from).force_encoding("UTF-8")
-    end
-
     # As Ruby's own error_highlight does: the dot and the name.
     def test_the_caret_points_at_the_method_name
       code = "name = 'a'\ntotal = name.lenght"

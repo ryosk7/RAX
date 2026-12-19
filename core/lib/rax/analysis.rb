@@ -4,26 +4,10 @@ require "prism"
 require "error_highlight"
 
 module Rax
-  # What the host learns from a turn's source with Prism (design 3.3, 7.5, 8.4): the syntax check, the caret
-  # line of an error, and the definition statements restore runs again. The source is the code the host
+  # What the host learns from a turn's source with Prism (design 3.3, 7.5): the syntax check and the caret line
+  # of an error. The source is the code the host
   # journaled; the guest only names a node id and a line, which are looked up here as data.
   module Analysis
-    # Top-level calls that define code (design 8.4), with or without a receiver.
-    DEFINING_CALLS = %i[
-      require require_relative load include extend prepend using private public protected module_function
-      private_constant public_constant private_class_method public_class_method attr attr_reader attr_writer
-      attr_accessor define_method alias_method remove_method undef_method
-    ].freeze
-
-    DEFINING_NODES = [
-      Prism::DefNode, Prism::ClassNode, Prism::ModuleNode, Prism::SingletonClassNode, Prism::AliasMethodNode,
-      Prism::UndefNode, Prism::ConstantWriteNode, Prism::ConstantOrWriteNode, Prism::ConstantAndWriteNode,
-      Prism::ConstantOperatorWriteNode, Prism::ConstantPathWriteNode, Prism::ConstantPathOrWriteNode,
-      Prism::ConstantPathAndWriteNode, Prism::ConstantPathOperatorWriteNode,
-    ].freeze
-
-    Statement = Data.define(:line, :last_line, :from, :to, :code)
-
     # The session's locals are the eval's outer scope, so the host parses as the guest compiles.
     def self.parse(code, locals)
       Prism.parse(code, scopes: [locals.map(&:to_sym)], line: 1)
@@ -60,35 +44,6 @@ module Rax
       "    #{src}\n    #{' ' * spot[:first_column]}#{'^' * width}"
     rescue StandardError
       nil
-    end
-
-    # The top-level statements that define code (design 8.4). defined_lines are the lines of this turn where
-    # the guest reported a definition; error_line, when the turn raised, is the line it raised at in this
-    # turn: statements after it never ran.
-    def self.definitions(code, locals, defined_lines: [], error_line: nil)
-      result = parse(code, locals)
-      return [] unless result.errors.empty?
-
-      result.value.statements.body.filter_map do |node|
-        loc = node.location
-        next if error_line && loc.start_line > error_line
-        next unless defining?(node) || defined_lines.any? { (loc.start_line..loc.end_line).cover?(_1) }
-
-        Statement.new(line: loc.start_line, last_line: loc.end_line, from: loc.start_offset, to: loc.end_offset,
-                      code: node.slice)
-      end
-    end
-
-    def self.defining?(node)
-      return true if DEFINING_NODES.any? { node.is_a?(_1) }
-      return DEFINING_CALLS.include?(node.name) if node.is_a?(Prism::CallNode)
-      return node.lefts.any? { constant_target?(_1) } || constant_target?(node.rest) if node.is_a?(Prism::MultiWriteNode)
-
-      false
-    end
-
-    def self.constant_target?(node)
-      node.is_a?(Prism::ConstantTargetNode) || node.is_a?(Prism::ConstantPathTargetNode)
     end
   end
 end

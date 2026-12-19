@@ -76,14 +76,13 @@ module Rax
       assert_includes reply.dig("changes", "defined").map { _1["name"] }, "Object#hidden"
     end
 
-    def test_losses_name_values_marshal_refuses
+    def test_losses_name_values_the_image_cannot_keep
       reply = run_in_guest("counts = Hash.new { |h, k| h[k] = 0 }\nok = [1]\nfn = -> { 1 }\nio = $stdout\n" \
-                           "[1].each { |i| @inner = -> { i } }\ndef m = -> { 1 }\n@from_method = m\nnil")
+                           "[1].each { |i| @inner = -> { i } }\ndef m = -> { 1 }\n@from_method = m\nmu = Mutex.new\nnil")
       losses = reply["losses"].to_h { [_1["name"], _1["reason"]] }
       assert_match(/IO/, losses["io"])
-      assert_match(/inside a method or block/, losses["@inner"])
-      assert_match(/inside a method or block/, losses["@from_method"])
-      assert_equal %w[@from_method @inner io], losses.keys.sort # procs over the top level are kept as source
+      assert_match(/Mutex/, losses["mu"])
+      assert_equal %w[io mu], losses.keys.sort # procs are kept, whatever they close over
     end
 
     # A thread a turn started ends with the turn (the box's run), so nothing it would print later reaches another turn.
@@ -172,31 +171,26 @@ module Rax
       assert_equal '[["a", "b"], "0.15e1"]', value_of(reply)
     end
 
-    def test_restore_runs_definitions_and_loads_the_snapshot
+    # The image holds the code with the values: nothing is run again from the turns.
+    def test_restore_loads_the_image
       g = start_guest
-      reply = run_in_guest("Point = Struct.new(:x, :y)\npts = [Point.new(1, 2)]\nfn = -> { 1 }", guest: g)
+      reply = run_in_guest("Point = Struct.new(:x, :y)\npts = [Point.new(1, 2)]\nk = 10\nfn = -> { k }\n" \
+                           "class Box; def v = 3; end\ndef helper(n) = n * 2\n[1].each { |i| @add = ->(n) { n + i } }", guest: g)
       snapshot = reply["snapshot"]
       g.kill
       g2 = start_guest
-      restored = g2.request({ "t" => "restore", "snapshot" => snapshot,
-                              "definitions" => [{ "turn" => 1, "line" => 1, "code" => "Point = Struct.new(:x, :y)" },
-                                                { "turn" => 1, "line" => 9, "code" => "raise 'gone'" }] },
-                            timeout_ms: 10_000)
+      restored = g2.request({ "t" => "restore", "snapshot" => snapshot }, timeout_ms: 10_000)
       assert_equal "restored", restored["t"]
-      assert_equal [{ "turn" => 1, "line" => 9, "error" => "turn-0001.rb:9: RuntimeError: gone" }], restored["failed_definitions"]
-      assert_empty restored["dropped"]
+      assert_empty restored["failed"]
       assert_equal "[1, 2]", value_of(run_in_guest("[pts.first.x, pts.first.y]", guest: g2, turn: 2))
-      assert_equal "1", value_of(run_in_guest("fn.()", guest: g2, turn: 3))
+      assert_equal "[11, 3, 4, 2]", value_of(run_in_guest("k = 11; [fn.(), Box.new.v, helper(2), @add.(1)]", guest: g2, turn: 3))
     end
 
-    def test_a_value_whose_class_is_gone_is_dropped_on_restore
+    def test_an_image_that_does_not_load_is_reported_and_the_guest_goes_on
       g = start_guest
-      reply = run_in_guest("class Thing; end\nt = Thing.new\nn = 1", guest: g)
-      g.kill
-      g2 = start_guest
-      restored = g2.request({ "t" => "restore", "snapshot" => reply["snapshot"], "definitions" => [] }, timeout_ms: 10_000)
-      assert_equal ["t"], restored["dropped"].map { _1["name"] }
-      assert_equal "1", value_of(run_in_guest("n", guest: g2, turn: 2))
+      restored = g.request({ "t" => "restore", "snapshot" => ["not an image"].pack("m0") }, timeout_ms: 10_000)
+      assert_equal ["(the image)"], restored["failed"].map { _1["what"] }
+      assert_equal "2", value_of(run_in_guest("1 + 1", guest: g))
     end
   end
 end

@@ -616,6 +616,13 @@ module RaxBoxEscapes
       assert_state(run, patch, "seed_unchanged", true)
     end
 
+    # Ruby keeps the source lines of a restricted box's code for its image (B7) without this switch, which would
+    # turn it on for every box and the host.
+    escape :keep_script_lines_is_process_wide, "B2", <<~RUBY
+      RubyVM.keep_script_lines = true
+      :escaped
+    RUBY
+
     # --- 5.3: the JIT is off in restricted boxes -----------------------------------------------------------------
 
     escape :the_jit_cannot_be_enabled, "B2", <<~RUBY

@@ -107,10 +107,13 @@ code before the box sees it.
 
 ## 6. Persistence
 
-- Now (stock Ruby, and until B7): Marshal snapshots of values and re-running definition statements, as today, with
-  B6 so Marshal works for box-defined classes.
-- With B7: one box image per project, written after each successful call; a failed call is undone by reloading it.
-  Not built (section 8, step 7); procs over the top level and default procs persist as source meanwhile.
+- B7: one box image per session, written after each call; a killed call is undone by loading the last one into a
+  new box. `Ruby::Box::Image` dumps the top-level locals, main's ivars, and the classes, modules, methods, constants
+  and values the session's code made, procs with the environments they close over (shared as before), into one
+  String; nothing is run again from the turns. Code is kept as its source (Ruby keeps a restricted box's source
+  lines, and a method's or proc's node id finds its node) and evaluated again in its lexical nesting. What the
+  driver made, and `.rax/` files, are marked as the baseline and left out; what cannot be kept (an IO, a thread, a
+  mutex) is named as a loss.
 - Knowledge (`.rax/*.rb`) is source the person can read and commit; the image is a cache of the session.
 
 ## 7. Verification
@@ -147,9 +150,8 @@ code before the box sees it.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4. B3 done: only copies of plain data
    cross (`const_set` in, `eval` results out), anything else is a `TypeError`; every escape of the suite fails.
    B8 done as `ObjectSpace.watch_writes(roots) { }`: a turn's reply lists the values it changed in place
-   ("changed: todos (Hash, 3 entries)"). B7 is not built as a heap image: a block's ISeq cannot be dumped on its own
-   and loading ISeqs and environments is the binary loading 5.3 keeps out of the box. What it was for is done in the
-   driver instead: a proc over the session's top level, and a Hash's default proc, are kept as their source (found
-   by the ISeq's node id in Prism's tree) and evaluated again in the same top-level binding on restore, so they
-   share the session's locals as before; a proc over a method's or block's locals is still a loss. The proposals
-   are drafted in `ruby-core-proposals.md`, not sent.
+   ("changed: todos (Hash, 3 entries)"). B7 done as `Ruby::Box::Image` (section 6), as source rather than binary
+   ISeqs, which 5.3 keeps out of the box: the session's snapshot is the image, restore loads it, and the replay of
+   definition statements is gone. A proc over a method's or a block's locals now survives a restart. An image costs
+   about 15 ms for a small session and 150 to 350 ms for 50,000 rows, against about 20 ms for Marshal of the
+   same rows. The proposals are drafted in `ruby-core-proposals.md`, not sent.
