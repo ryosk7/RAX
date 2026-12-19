@@ -1,5 +1,8 @@
 # S9 protocol (fixed before the first run)
 
+The loop and model clients this ran were removed with `rax run` (D-0024). To run it again, check out commit
+`9a429c8`.
+
 S9 measures design goal G6 with a local model: on the same model and tools, does a task cost fewer tokens through
 RAX's Ruby than through ordinary JSON tool calling, at no worse success rate?
 

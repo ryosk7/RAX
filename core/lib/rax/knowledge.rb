@@ -3,7 +3,7 @@
 require "rax/terminal"
 
 module Rax
-  # The project's knowledge files, .rax/*.rb (D-0021), as the model is told about them before it starts: each name
+  # The project's knowledge files, .rax/*.rb (D-0021), as the model is told about them at session start: each name
   # with the file's first comment line, so it uses what is there instead of redoing it.
   module Knowledge
     MAX_FILES = 20
@@ -40,7 +40,7 @@ module Rax
         "- .rax/#{Terminal.sanitize(name)}#{about ? ": #{about}" : ''}"
       end
       lines << "- and #{names.size - MAX_FILES} more" if names.size > MAX_FILES
-      "This project's .rax already holds Ruby knowledge, loaded into the session before your first block:\n" \
+      "This project's .rax already holds Ruby knowledge, loaded into the ruby tool's session:\n" \
         "#{lines.join("\n")}\nUse it where it fits instead of redoing the work."
     end
   end

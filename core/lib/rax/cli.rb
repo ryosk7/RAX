@@ -11,7 +11,6 @@ module Rax
         hook session-start    print the project's session summary (Claude Code's SessionStart hook)
         doctor                check the requirements and run a contained test turn
         reset [dir]           archive the session of the project at dir (default: here) and start empty
-        run [options]         RAX's own loop with a local model (rax run --help)
         version               print the version
     TEXT
 
@@ -34,9 +33,6 @@ module Rax
         Doctor.run
       when "reset"
         reset(rest.first || Dir.pwd)
-      when "run"
-        require "rax/loop"
-        Loop.cli(rest)
       when "version", "--version"
         require "rax/session"
         puts "rax #{VERSION} (Ruby #{RUBY_VERSION})"

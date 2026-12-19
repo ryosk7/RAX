@@ -1,5 +1,8 @@
 # C8 protocol (fixed before the first run)
 
+The loop and model clients this ran were removed with `rax run` (D-0024). To run it again, check out commit
+`9a429c8`.
+
 C8 repeats S9 (`experiments/s9/PROTOCOL.md`) with the Ruby running on CRuby 4.0.10 in the contained guest instead
 of the subset interpreter: on the same local model and the same tasks, does a task cost fewer tokens through RAX's
 own loop than through ordinary JSON tool calling, at no worse success rate? This is the local half of design goal G5.

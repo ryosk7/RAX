@@ -27,7 +27,7 @@ module Rax
       File.write(File.join(dir, "notes.md"), "# not Ruby\n")
       File.symlink(File.join(dir, "bare.rb"), File.join(dir, "link.rb"))
       note = Knowledge.note(@project)
-      assert_equal "This project's .rax already holds Ruby knowledge, loaded into the session before your first block:\n" \
+      assert_equal "This project's .rax already holds Ruby knowledge, loaded into the ruby tool's session:\n" \
                    "- .rax/bare.rb\n- .rax/evil.rb: \\e[31mred\\e[0m title\n" \
                    "- .rax/sales.rb: Monthly sales totals. Usage: Sales.by_item(path)\n" \
                    "Use it where it fits instead of redoing the work.", note

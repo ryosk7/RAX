@@ -1,5 +1,8 @@
 # C10 protocol (fixed before the first run; D-0019)
 
+The loop and model clients this ran were removed with `rax run` (D-0024). To run it again, check out commit
+`9a429c8`.
+
 C10 measures G5 with Ruby as the harness: the C9 tasks through RAX's own loop (`rax run`) with Claude as the model,
 against Claude Code alone. Does RAX with Claude finish the same tasks with fewer tokens, at no worse success rate?
 

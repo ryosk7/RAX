@@ -24,6 +24,7 @@ Fiber effect handler as the trusted centre). It follows D-0010, D-0011, D-0012, 
 | D-0015 | The guest runs without a JIT. The time spent running Ruby is recorded every turn. |
 | D-0016 | macOS is verified on GitHub Actions macOS runners. |
 | D-0019 | RAX's own loop is the harness again; Claude is one of its models, through `claude -p` with no tools (no API key). The plugin stays as a way in from Claude Code. G5 is measured as RAX with Claude against Claude Code alone. Supersedes D-0010's "the front is Claude Code". |
+| D-0024 | The LLM's Ruby may edit project files (journaled, undoable); `Ruby::Box`, patched where needed, is to be the boundary; `rax run` and its model clients are removed; MCP is not the direction. The next design is `rax-next.md`; this document describes what is built until it replaces it. |
 | D-0021 | The LLM's knowledge lives in the project as Ruby: `.rax/*.rb`, the one place in the project the guest can write, loaded in name order into every new guest. Replaces D-0020's apply step. C7 is accepted by a real `claude -p --plugin-dir` session (D-0020). |
 | D-0017 | A failed turn keeps its changes. The guest reads the project read-only, writes only its scratch directory, has no network. Values Marshal refuses are reported and dropped on restore; definitions are restored by running their code again; no full replay. One session per project. Exact replay verification is dropped. |
 

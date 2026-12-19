@@ -26,25 +26,19 @@ module Rax
         dir = input.is_a?(Hash) && input["cwd"].is_a?(String) ? input["cwd"] : (env["CLAUDE_PROJECT_DIR"] || Dir.pwd)
         project = Store.project_root(dir)
         index = Store.new(home, project).read_index
-        stdout.write(summary(index, knowledge_files(project)))
+        stdout.write(summary(index, Knowledge.note(project)))
       rescue StandardError => e
         log(home, e)
       end
       0
     end
 
-    def knowledge_files(project) = Knowledge.files(project)
-
-    def summary(index, knowledge = [])
+    # knowledge: Knowledge.note for the project, or nil.
+    def summary(index, knowledge = nil)
       session = index.is_a?(Hash) && index["turns"].is_a?(Integer) && index["turns"].positive?
-      return "" unless session || knowledge.any?
+      return "" unless session || knowledge
 
-      lines = []
-      if knowledge.any?
-        shown = knowledge.first(MAX_ITEMS).map { clean(_1) }.join(", ")
-        more = knowledge.size > MAX_ITEMS ? ", and #{knowledge.size - MAX_ITEMS} more" : ""
-        lines << "This project keeps Ruby knowledge in .rax, loaded into the ruby tool's session: #{shown}#{more}."
-      end
+      lines = [knowledge].compact
       return lines.join("\n") + "\n" unless session
 
       lines << "This project has a persistent Ruby session (the ruby tool): #{index['turns']} turns so far, " \
