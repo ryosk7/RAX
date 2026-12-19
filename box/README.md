@@ -46,8 +46,9 @@ With the patches applied (Linux x86_64): every escape fails closed and all 16 ch
 
 What B4 gives a restricted box: its working directory is its project, and relative paths resolve there. It reads
 and writes below the project except `.git/`, which it only reads, and reads below the standard library's roots
-(the root box's load path when the first restricted box is made). Every path is opened with
-`openat2(RESOLVE_BENEATH)` from the root's descriptor, so `..` and links that lead out fail with `EXDEV` or
+(the root box's load path when the first restricted box is made). Every path is walked one
+component at a time from the root's descriptor with `O_NOFOLLOW`, following a link only while it stays below the
+root (as `RESOLVE_BENEATH` does, with calls macOS has too), so `..` and links that lead out fail with `EXDEV` or
 `EACCES`. It also reads, never writes, the gem directories of RubyGems (`Gem.path`). `ENV` in the box is an
 environment of its own that starts empty. It loads Ruby from the standard library, the installed gems and the
 project, and extensions only from an allowlist (the standard library's own, bigdecimal, nkf, prism, racc), also

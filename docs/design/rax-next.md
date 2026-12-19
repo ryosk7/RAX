@@ -140,8 +140,9 @@ code before the box sees it.
    resolves class paths in its caller's box and a top-level ISeq is bound to the first box that evaluates it (B6);
    the guest is a restricted box of the MCP server's process, the session's snapshots and restore run in it, and
    the box journals its writes, which `ruby_undo` and `rax undo` put back. The OS guest (bwrap, seccomp,
-   sandbox-exec) is gone. Not yet on macOS: the file gate uses Linux's `openat2(RESOLVE_BENEATH)` and needs a
-   macOS form, and the CI workflow needs the `rax-box` branch published to build the box Ruby.
+   sandbox-exec) is gone. For macOS: the file gate walks paths component by component with `openat` and
+   `O_NOFOLLOW` instead of Linux's `openat2`, and CPU budgets read Mach's `thread_info`; neither has been built or
+   run on macOS yet, and the CI workflow needs the `rax-box` branch published to build the box Ruby.
 6. The Codex plugin; hooks; the G5' measurement.
    Done: the Codex plugin (the skill; README adds the server and the hook, see section 2), the SessionStart hook as
    JSON context, `keep "note"` for notes that survive compaction. G5' (`experiments/g5p/results.md`): in Claude

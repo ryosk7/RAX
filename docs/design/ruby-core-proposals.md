@@ -88,7 +88,7 @@ each useful alone:
 - **Audit hooks at the points that change process-wide state or reach the system (B2, B4)**, in the spirit of
   Python's PEP 578: a C callback with an event name, called before `Regexp.timeout=`, `srand`, GC and JIT settings,
   `trap`, `at_exit`, `exit!`, `Warning[]=`, default encodings, `ObjectSpace.each_object`, `_id2ref`, TracePoint
-  outside the caller's frames, file opens (with the path resolved beneath a root by `openat2(RESOLVE_BENEATH)` on
+  outside the caller's frames, file opens (with the path resolved beneath a root, as `openat2(RESOLVE_BENEATH)` does on
   Linux), file mutators, `chdir`, `IO.for_fd`, `ioctl`, `syscall`, process creation, sockets, name lookup and
   extension loading. RAX's box policy is one such callback; a sandboxing gem or an embedder would be others.
 
@@ -113,7 +113,7 @@ Not proposed: the image format and its rules for what is the box's own code, whi
 
 ## What is not ready
 
-- macOS: the file gate uses `openat2`, which is Linux-only; a portable form (walking the path with `openat` and
-  `O_NOFOLLOW` component by component) is needed before any of section 6 can be proposed.
+- macOS: the file gate now walks paths with `openat` and `O_NOFOLLOW` component by component (commit `47d2ec8`) and
+  CPU budgets read Mach's `thread_info` there (`bf01e23`), but neither has been built or run on macOS yet.
 - A memory-safety bug in CRuby becomes an escape from a restricted box; ruby-core should hear that stated plainly
   with section 6, as it was the reason `$SAFE` was removed.
