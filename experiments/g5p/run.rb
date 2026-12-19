@@ -12,6 +12,7 @@ require "open3"
 require "tmpdir"
 require "fileutils"
 require_relative "tasks"
+require_relative "../../core/lib/rax/setup"
 
 module G5P
   REPO = File.expand_path("../..", __dir__)
@@ -38,11 +39,16 @@ module G5P
 
   def self.claude(arm, model, prompt, _root)
     tools = CLAUDE_TOOLS + (arm == "rax" ? CLAUDE_RAX_TOOLS : [])
+    settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
+    # rax-shell: what `rax setup claude` writes, the settings here and its CLAUDE.md lines as system prompt (D-0026).
+    Rax::Setup.claude_settings!(settings) if arm == "rax-shell"
     cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--setting-sources", "project",
-           "--no-session-persistence",
-           "--settings", JSON.generate("autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true),
-           "--disallowedTools", DISALLOWED_MCP, "--allowedTools", tools.join(",")]
+           "--no-session-persistence", "--settings", JSON.generate(settings),
+           "--allowedTools", tools.join(",")]
+    # Without a value the flag would take the next argument, and the tools meant to be allowed would be disallowed.
+    cmd += ["--disallowedTools", DISALLOWED_MCP] unless DISALLOWED_MCP.empty?
     cmd += ["--plugin-dir", REPO] if arm == "rax"
+    cmd += ["--append-system-prompt", Rax::Setup::GUIDE] if arm == "rax-shell"
     cmd.reject(&:empty?)
   end
 
@@ -160,7 +166,7 @@ module G5P
 
   def self.main(argv)
     tool, arm, label, model, repeats, *ids = argv
-    arms = tool == "codex" ? %w[plain rax rax-noskill rax-onecall rax-shell] : %w[plain rax]
+    arms = tool == "codex" ? %w[plain rax rax-noskill rax-onecall rax-shell] : %w[plain rax rax-shell]
     unless %w[claude codex].include?(tool) && arms.include?(arm) && repeats
       raise ArgumentError, "usage: run.rb claude|codex plain|rax|rax-noskill|rax-onecall|rax-shell LABEL MODEL REPEATS [ids]"
     end

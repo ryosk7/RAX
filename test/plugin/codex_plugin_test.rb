@@ -51,6 +51,21 @@ module Rax
       end
     end
 
+    def test_setup_for_claude_code_keeps_the_persons_settings
+      require "rax/setup"
+      require "tmpdir"
+      require "stringio"
+      Dir.mktmpdir do |home|
+        File.write(File.join(home, "settings.json"), JSON.generate("model" => "x", "permissions" => { "allow" => ["Read"] }))
+        2.times { assert_equal 0, Setup.claude(home: home, out: StringIO.new) }
+        settings = JSON.parse(File.read(File.join(home, "settings.json")))
+        assert_equal "x", settings["model"]
+        assert_equal ["Read", "Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
+        assert_equal ["rax ruby *", "rax undo *"], settings.dig("sandbox", "excludedCommands")
+        assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
+      end
+    end
+
     # Codex shows the server's instructions on their own; the first 512 characters must stand alone (rax-next 2).
     def test_the_instructions_fit_codex
       require "rax/mcp"

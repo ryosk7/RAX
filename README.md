@@ -44,6 +44,10 @@ rax setup codex
   { "type": "command", "command": "/path/to/RAX/bin/rax hook session-start", "timeout": 10 } ] } ] } }
 ```
 
+In Claude Code the plugin's ruby tool is the entry. To reach the same session from Claude Code's shell as well,
+run `rax setup claude`: it allows `rax ruby` and `rax undo` in `~/.claude/settings.json`, excludes them from the
+Bash sandbox, and adds the same short section to `~/.claude/CLAUDE.md`.
+
 Then check the host:
 
 ```

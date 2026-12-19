@@ -10,7 +10,7 @@ module Rax
         ruby [-e CODE] [--timeout S]
                               run Ruby in this project's persistent session (CODE, or stdin) and print what it did
         mcp                   the MCP server Claude Code starts (stdio)
-        setup codex           let Codex run `rax ruby` (a rule) and tell it what for (AGENTS.md)
+        setup codex|claude    let the agent run `rax ruby` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
         host PROJECT          the process that owns a project's session; entries start it when it is not running
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (Claude Code's SessionStart hook)
@@ -36,10 +36,10 @@ module Rax
         require "rax/host"
         Host.serve(project: rest.first, idle_s: (ENV["RAX_HOST_IDLE_S"] || Host::IDLE_S).to_f)
       when "setup"
-        return usage unless rest == ["codex"]
+        return usage unless rest == ["codex"] || rest == ["claude"]
 
         require "rax/setup"
-        Setup.codex
+        rest.first == "codex" ? Setup.codex : Setup.claude
       when "hook"
         return usage unless rest == ["session-start"]
 
