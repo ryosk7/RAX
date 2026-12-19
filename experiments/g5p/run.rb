@@ -111,7 +111,8 @@ module G5P
       usage = events.select { _1["type"] == "turn.completed" }.map { _1["usage"] || {} }
       items = events.select { _1["type"] == "item.completed" }.map { _1["item"] || {} }
       { answer: items.select { _1["type"] == "agent_message" }.map { _1["text"].to_s }.last.to_s,
-        is_error: events.any? { %w[turn.failed error].include?(_1["type"]) }, turns: items.count { _1["type"] != "agent_message" },
+        is_error: events.any? { %w[turn.failed error].include?(_1["type"]) },
+        error: events.select { _1["type"] == "error" }.map { _1["message"].to_s }.last, turns: items.count { _1["type"] != "agent_message" },
         cost_usd: nil, input: usage.sum { _1["input_tokens"].to_i }, cached: usage.sum { _1["cached_input_tokens"].to_i },
         output: usage.sum { _1["output_tokens"].to_i },
         ruby_calls: items.count do
@@ -174,6 +175,8 @@ module G5P
       tasks.each do |task|
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         reply, files, exit_status = run_one(tool, arm, model, task)
+        # A plan's usage limit is not a result: stop before recording it, and rerun the rest later.
+        abort "stopped before #{task['id']} rep #{rep}: #{reply[:error]}" if reply[:error].to_s.include?("usage limit")
         checks = task["check"].call(files, reply[:answer])
         line = { task: task["id"], tool:, arm:, model:, rep:, exit: exit_status,
                  success: checks.all?(&:first) && !reply[:is_error], failed_checks: checks.reject(&:first).map(&:last),
