@@ -8,7 +8,8 @@ notes and intermediate data as Ruby values and bring back only what it needs. Th
 `Ruby::Box` of RAX's own process, on a CRuby built with RAX's patches (box/): it reads and edits the project except
 `.git/`, has no network and starts no process, and every write is journaled so a call's edits can be undone.
 
-Status: the box guest passes its containment and escape suites on Linux and is not yet tested on macOS. There is no
+Status: the box guest passes its containment and escape suites on Linux (x86_64) and on macOS 15 and 26 (arm64), in
+CI with the box Ruby built from the `rax-box` branch of github.com/ryosk7/ruby. There is no
 second wall under the box: a memory-safety bug in CRuby becomes an escape into your account. Do not use it on
 projects you care about yet.
 

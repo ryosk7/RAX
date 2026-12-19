@@ -113,7 +113,8 @@ Not proposed: the image format and its rules for what is the box's own code, whi
 
 ## What is not ready
 
-- macOS: the file gate now walks paths with `openat` and `O_NOFOLLOW` component by component (commit `47d2ec8`) and
-  CPU budgets read Mach's `thread_info` there (`bf01e23`), but neither has been built or run on macOS yet.
+- Portability beyond Linux and macOS: the file gate walks paths with `openat` and `O_NOFOLLOW` (commit `47d2ec8`,
+  `56aafd4`) and CPU budgets read Mach's `thread_info` on macOS (`bf01e23`); RAX's suites pass on Linux and macOS 15
+  and 26, but the BSDs and Windows are not built or tested.
 - A memory-safety bug in CRuby becomes an escape from a restricted box; ruby-core should hear that stated plainly
   with section 6, as it was the reason `$SAFE` was removed.

@@ -33,7 +33,8 @@ its requires, threads and their locals, a box inside the box, boxes made after a
 standard library, code in `.rax/`, Marshal of its own classes, an environment of its own, plain data passed in). On the unpatched branch every escape failed; each probe was also checked to escape a plain
 `Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
 
-With the patches applied (Linux x86_64): every escape fails closed and all 16 checks pass.
+With the patches applied (Linux x86_64, and macOS 15 and 26 on arm64 in CI): every escape fails closed and all 16
+checks pass.
 
 | patch | escapes | what they cover |
 |---|---|---|
