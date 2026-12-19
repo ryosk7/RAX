@@ -25,7 +25,7 @@ module Rax
     EPHEMERAL_NOTE = "ephemeral session: another Claude Code session owns this project's Ruby session; " \
                      "nothing from this one is kept"
 
-    attr_reader :store, :limits, :turns
+    attr_reader :store, :limits, :turns, :scratch
 
     def initialize(project:, home: Store.home, limits: nil, launcher: nil, clock: -> { Time.now })
       @store = Store.new(home, project)

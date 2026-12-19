@@ -24,6 +24,7 @@ Fiber effect handler as the trusted centre). It follows D-0010, D-0011, D-0012, 
 | D-0015 | The guest runs without a JIT. The time spent running Ruby is recorded every turn. |
 | D-0016 | macOS is verified on GitHub Actions macOS runners. |
 | D-0019 | RAX's own loop is the harness again; Claude is one of its models, through `claude -p` with no tools (no API key). The plugin stays as a way in from Claude Code. G5 is measured as RAX with Claude against Claude Code alone. Supersedes D-0010's "the front is Claude Code". |
+| D-0020 | `rax run` stages project changes in `SCRATCH/out` and `SCRATCH/out.delete`; the host checks the paths, shows the changes and writes them only after the person approves. C7 is accepted by a real `claude -p --plugin-dir` session. |
 | D-0017 | A failed turn keeps its changes. The guest reads the project read-only, writes only its scratch directory, has no network. Values Marshal refuses are reported and dropped on restore; definitions are restored by running their code again; no full replay. One session per project. Exact replay verification is dropped. |
 
 Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
@@ -721,7 +722,8 @@ platforms.
 
 `rax mcp` (stdio JSON-RPC, at the MCP revision Claude Code negotiates, checked against the specification), the tools
 (10.2), the hook (10.3), the skill (10.4), the marketplace and `rax doctor` (10.5). Accepted when the scripted MCP
-client passes, and the person has installed the plugin and used it in a real Claude Code session.
+client passes, and a real Claude Code session (`claude -p --plugin-dir`) has called the ruby tool and answered right
+(D-0020; done on 2026-12-19).
 
 ### C8: The standalone loop on CRuby
 
@@ -755,8 +757,11 @@ Result (`experiments/c10/results.md`): 33/33 against Claude Code alone's 33/33, 
 against 2,096,647) and 74.6% lower reported cost [measured: C10 run 2, Opus 5.5, 33 runs each]. Run 1 found a defect
 (reply frames over 64 KB were cut on a non-blocking pipe), fixed before run 2.
 
-Open: the guest cannot write the project (D-0017), so in this front the task's files live in SCRATCH. Bringing results
-back into the project needs a decision (an approved apply step, or a capability, 6.4).
+The guest cannot write the project (D-0017), so in C10 the task's files lived in SCRATCH. Results come back into the
+project by an approved apply step (D-0020, `core/lib/rax/apply.rb`): the model stages files under `SCRATCH/out/<path>`
+and deletions in `SCRATCH/out.delete`; after the run the host refuses any path that leaves the project, goes through a
+link or touches `.git`, shows the changes, and writes them, each atomically, only after the person approves on the
+terminal or with `--yes`; then the staged files are cleared.
 
 ## 17. Later
 

@@ -4,6 +4,7 @@ require "optparse"
 require "rax/model"
 require "rax/session"
 require "rax/terminal"
+require "rax/apply"
 
 module Rax
   # `rax run` (design C8, D-0010): RAX's own loop. A local model writes Ruby in ```ruby blocks; each reply's
@@ -16,6 +17,9 @@ module Rax
       last expression (as inspect, cut at 2000 characters), the output, what the code defined, and errors with
       their line. Locals, methods and classes stay for your next blocks. The working directory is the project
       (read-only); write files only under SCRATCH. There is no network and no subprocess.
+      To change the project, write each new or changed file to SCRATCH.join("out", path) (path relative to the
+      project) and put each path to delete on its own line in SCRATCH.join("out.delete"); the person reviews these
+      after you finish and applies them.
       Keep data in Ruby and look at summaries (sizes, the first few items) instead of printing everything.
       When the task is done, reply with your final answer and no ruby block.
     TEXT
@@ -79,6 +83,7 @@ module Rax
         o.on("--claude MODEL", "use claude -p, on your Claude Code login, as the model") { opts[:claude] = _1 }
         o.on("--max-calls N", Integer) { opts[:max_calls] = _1 }
         o.on("--max-output-tokens N", Integer) { opts[:max_output_tokens] = _1 }
+        o.on("--yes", "apply the changes the run stages without asking") { opts[:yes] = true }
       end
       task = parser.parse(argv).join(" ")
       if (opts[:claude].nil? && (opts[:base_url].nil? || opts[:model].nil?)) || task.empty?
@@ -100,6 +105,7 @@ module Rax
       $stderr.puts("--- #{result.stop}: #{result.model_calls} model calls, #{result.usage['input']} input " \
                    "(#{result.usage['cached_input']} cached) and #{result.usage['output']} output tokens#{cost}")
       puts Terminal.sanitize(result.answer.to_s)
+      Apply.confirm_and_apply(project: session.store.project, scratch: session.scratch, yes: opts[:yes])
       result.stop == "finished" ? 0 : 1
     ensure
       model.close if model.respond_to?(:close)

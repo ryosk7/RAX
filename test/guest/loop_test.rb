@@ -3,6 +3,7 @@
 require "test_helper"
 require "support/guest_helper"
 require "rax/loop"
+require "stringio"
 
 module Rax
   # RAX's own loop (design C8) with a scripted model over a real guest.
@@ -34,6 +35,21 @@ module Rax
       assert_equal "user", second.last["role"]
       assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> 1 \(Integer\)/, second.last["content"])
       assert_match(/=> "HELLO"/, model.requests[2].messages.last["content"])
+    end
+
+    # The guest stages a change in SCRATCH/out; the project is untouched until the host applies it (D-0020).
+    def test_a_staged_change_reaches_the_project_only_through_apply
+      model = Model::Scripted.new([
+        "```ruby\nFile.write('a.txt', 'x') rescue (e = $!.class)\n" \
+        "SCRATCH.join('out').mkpath\nSCRATCH.join('out', 'a.txt').write(File.read('a.txt').upcase)\ne\n```",
+        "Staged.",
+      ])
+      result = Loop.new(session: @session, model: model).run("Uppercase a.txt.")
+      assert_equal "finished", result.stop
+      assert_match(/=> Errno::E(ROFS|ACCES|PERM)/, model.requests[1].messages.last["content"])
+      assert_equal "hello\n", File.read(File.join(@project, "a.txt"))
+      assert Apply.confirm_and_apply(project: @project, scratch: @session.scratch, yes: true, output: StringIO.new)
+      assert_equal "HELLO\n", File.read(File.join(@project, "a.txt"))
     end
 
     def test_several_blocks_in_one_reply_are_one_turn

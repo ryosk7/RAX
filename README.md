@@ -35,7 +35,10 @@ To let Claude use the tool without a prompt each time, allow `mcp__plugin_rax_ra
 
 - `rax doctor`: checks the requirements and runs a contained test turn.
 - `rax reset [dir]`: archives the project's session and starts an empty one.
-- `rax run`: RAX's own loop with a local model through an OpenAI-compatible server.
+- `rax run --claude opus "task"`: RAX's own loop, where the model acts only by writing Ruby. `--claude MODEL` uses
+  `claude -p` on your Claude Code login as a tools-free model (no API key); `--base-url URL --model NAME` uses a local
+  OpenAI-compatible server. The guest cannot write the project: the model stages changes under `SCRATCH/out`, and
+  they are written into the project only after you approve them (or with `--yes`).
 
 ## Development
 
