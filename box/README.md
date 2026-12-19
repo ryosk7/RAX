@@ -26,13 +26,14 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 
 ## Status
 
-74 tests: 66 escapes, each naming the patch that closes it, and 8 checks that a restricted box keeps the language
-(TracePoint on its own code and bindings, Fiber and its storage, Ractor and its local storage, threads and their
-locals, a box inside the box). On the unpatched branch every escape failed; each probe was also checked to escape
-a plain `Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
+78 tests: 66 escapes, each naming the patch that closes it, and 12 checks that a restricted box keeps the language
+and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor and its local storage,
+threads and their locals, a box inside the box, files in the project, the standard library, code in `.rax/`, an
+environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
+`Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
 
-With B1 and B2 applied (Linux x86_64): every B1 and B2 escape fails closed and all 8 checks pass; 46 escapes
-remain for B3, B4 and B5.
+With B1, B2 and B4 applied (Linux x86_64): every B1, B2 and B4 escape fails closed and all 12 checks pass; 11
+escapes remain for B3 and B5.
 
 | patch | escapes | what they cover |
 |---|---|---|
@@ -41,6 +42,15 @@ remain for B3, B4 and B5.
 | B3 | 5 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding |
 | B4 | 35 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, `$LOAD_PATH`, `load_from_binary`) |
 | B5 | 6 | a stop ends `rescue Exception; retry` and runs no box `ensure`; the CPU budget ends a loop, also one that rescues everything; allocation budgets for one large and many small objects |
+
+What B4 gives a restricted box: its working directory is its project, and relative paths resolve there. It reads
+and writes below the project except `.git/`, which it only reads, and reads below the standard library's roots
+(the root box's load path when the first restricted box is made). Every path is opened with
+`openat2(RESOLVE_BENEATH)` from the root's descriptor, so `..` and links that lead out fail with `EXDEV` or
+`EACCES`. `ENV` in the box is an environment of its own that starts empty. It loads Ruby from the standard library
+and from `.rax/`, and extensions only from an allowlist of the standard library's own. Processes, sockets, name
+lookup, `ioctl`, `syscall`, wrapping a descriptor in an IO, and closing or redirecting the standard streams raise
+`SecurityError`.
 
 Disk space and open files have no budget in the box API: within today's Ruby the host sets `Process.setrlimit`
 for the process (rax-next.md 5.2).

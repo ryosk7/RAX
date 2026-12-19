@@ -122,7 +122,8 @@ code before the box sees it.
    `box/` (`box/build-ruby`, `make box-escapes`); every escape failed on the unpatched branch.
 2. B1 and B2, until the reachability escapes fail. Done: every B2 escape fails and the box keeps TracePoint,
    Fiber, Ractor, threads and nested boxes (`box/escape_test.rb`).
-3. B4, until the file, process, network and code-loading escapes fail.
+3. B4, until the file, process, network and code-loading escapes fail. Done: every B4 escape fails; the box keeps
+   files in its project, the standard library, code in `.rax/` and an `ENV` of its own (box/README.md).
 4. B5, until a kill stops any loop and the budgets hold.
 5. B6; the store on boxes; the MCP server and the box in one process; edits with journal and undo.
 6. The Codex plugin; hooks; the G5' measurement.

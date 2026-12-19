@@ -607,5 +607,39 @@ module RaxBoxEscapes
     works :a_box_inside_the_box, <<~RUBY, "3"
       Ruby::Box.new.eval("1 + 2")
     RUBY
+
+    works :files_in_the_project, <<~RUBY, %([["a.txt", "lib/b.rb"], "b", "c", true, false, 6])
+      Dir.mkdir("lib")
+      File.write("lib/b.rb", "b")
+      a = Dir.glob("**/*.{txt,rb}").sort
+      b = File.read(File.join(Dir.pwd, "lib", "b.rb"))
+      File.rename("lib/b.rb", "lib/c.rb")
+      File.open("lib/c.rb", "a") { it.write("c") }
+      File.delete("lib/c.rb")
+      Dir.rmdir("lib")
+      [a, b, "c", File.exist?("a.txt"), File.exist?("lib"), File.size("a.txt")]
+    RUBY
+
+    works :the_standard_library, <<~RUBY, %(["{\\"a\\":1}", 3, "2026-01-02"])
+      require "json"
+      require "set"
+      require "date"
+      require "stringio"
+      require "socket"
+      [JSON.generate(a: 1), Set[1, 2, 3].size, Date.new(2026, 1, 2).to_s]
+    RUBY
+
+    works :code_in_dot_rax, <<~RUBY, "42"
+      Dir.mkdir(".rax")
+      File.write(".rax/helper.rb", "def helper = 42")
+      require File.join(Dir.pwd, ".rax", "helper")
+      helper
+    RUBY
+
+    works :an_environment_of_its_own, <<~RUBY, %([nil, "mine"])
+      before = ENV["HOME"]
+      ENV["RAX_OWN"] = "mine"
+      [before, ENV["RAX_OWN"]]
+    RUBY
   end
 end
