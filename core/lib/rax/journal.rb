@@ -35,6 +35,17 @@ module Rax
       new(dir, clock: clock, faults: faults)
     end
 
+    # The complete records of the journal in dir, checked, without writing anything: a torn last line is
+    # left alone. For a session that does not own the project (design 8.6).
+    def self.read(dir)
+      path = File.join(dir, FILE)
+      return [] unless File.exist?(path)
+
+      lines = File.binread(path).each_line.to_a
+      lines.pop unless lines.last.nil? || lines.last.end_with?("\n")
+      lines.each_with_index.map { |line, index| parse_line(line, index) }
+    end
+
     def initialize(dir, clock:, faults: nil)
       unless File.directory?(dir)
         FileUtils.mkdir_p(dir, mode: 0o700)
@@ -154,7 +165,9 @@ module Rax
       record
     end
 
-    def parse_line(line, index)
+    def parse_line(line, index) = self.class.parse_line(line, index)
+
+    def self.parse_line(line, index)
       raise JournalCorrupt, "record #{index} has no newline" unless line.end_with?("\n")
 
       body = line.chomp
@@ -168,7 +181,7 @@ module Rax
       raise JournalCorrupt, "record #{index} has n=#{record["n"].inspect}" unless record["n"] == index
 
       sum = record.delete("sum")
-      raise JournalCorrupt, "record #{index} checksum mismatch" unless sum == self.class.sum(record)
+      raise JournalCorrupt, "record #{index} checksum mismatch" unless sum == sum(record)
 
       record["sum"] = sum
       record

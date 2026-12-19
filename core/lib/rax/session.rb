@@ -1,0 +1,346 @@
+# frozen_string_literal: true
+
+require "json"
+require "tmpdir"
+require "fileutils"
+require "rax/analysis"
+require "rax/guest"
+require "rax/journal"
+require "rax/limits"
+require "rax/observation"
+require "rax/ruby_install"
+require "rax/store"
+
+module Rax
+  VERSION = "0.1.0"
+
+  # A project's Ruby session (design 3.3, 8): the guest, its record in the store, and the turns. The session
+  # that holds the project's lock owns it and journals every turn; any other is ephemeral and writes nothing
+  # to the store (design 8.6).
+  class Session
+    # What one call of the ruby tool returns: the observation and whether it is an error for the client.
+    Reply = Data.define(:text, :error)
+
+    EPHEMERAL_NOTE = "ephemeral session: another Claude Code session owns this project's Ruby session; " \
+                     "nothing from this one is kept"
+
+    attr_reader :store, :limits, :turns
+
+    def initialize(project:, home: Store.home, limits: nil, launcher: nil, clock: -> { Time.now })
+      @store = Store.new(home, project)
+      @limits = limits || Limits.load(File.join(home, "config.json"))
+      @launcher = launcher
+      @clock = clock
+      @ruby = RubyInstall.current
+      @mutex = Mutex.new
+      @notes = []
+      @guest = nil
+      @ephemeral = !@store.lock!
+      if @ephemeral
+        @scratch = Dir.mktmpdir("rax-ephemeral-")
+        records = @store.exist? ? Journal.read(@store.dir) : []
+        @journal = nil
+      else
+        @store.create!
+        @scratch = @store.scratch
+        @journal = Journal.open(@store.dir, clock: @clock)
+        records = @journal.records
+      end
+      load_state(records)
+      if @journal && records.none? { _1["t"] == "session_open" }
+        @journal.append_durable(:session_open, project: project, ruby: @ruby.version, platform: RUBY_PLATFORM,
+                                               rax_version: VERSION)
+      end
+    end
+
+    def ephemeral? = @ephemeral
+
+    # Starts and restores the guest now, so that the first call seldom waits (design 8.5). Errors are kept
+    # for the first call to report.
+    def warm_up
+      @mutex.synchronize { ensure_guest("new") }
+    rescue ContainmentUnavailable, Guest::Killed => e
+      @warm_error = e
+      nil
+    end
+
+    # One call of the ruby tool (design 3.3).
+    def run(code, timeout_s: nil)
+      @mutex.synchronize { run_locked(code.to_s, timeout_s) }
+    end
+
+    # Kills the guest, archives the project's directory, and starts empty (design 8.7).
+    def reset
+      @mutex.synchronize do
+        stop_guest
+        return Reply.new(text: "#{EPHEMERAL_NOTE}; reset only works in the owning session", error: true) if @ephemeral
+
+        @journal.close
+        @store.unlock
+        archive = @store.archive!
+        @store.lock!
+        @store.create!
+        @journal = Journal.open(@store.dir, clock: @clock)
+        @journal.append_durable(:session_open, project: @store.project, ruby: @ruby.version, platform: RUBY_PLATFORM,
+                                               rax_version: VERSION)
+        @journal.append_durable(:session_reset, archive: archive)
+        load_state([])
+        Reply.new(text: "the session was reset; the old one is in #{archive}", error: false)
+      end
+    end
+
+    def close
+      @mutex.synchronize do
+        stop_guest
+        @journal&.close
+        @store.unlock
+        FileUtils.rm_rf(@scratch) if @ephemeral
+      end
+    end
+
+    # The guest's pid, for tests.
+    def guest_pid = @guest&.pid
+
+    private
+
+    # ---------------------------------------------------------------- state from the journal
+
+    # The turns so far, the definition statements to restore, the latest snapshot and the session's locals.
+    def load_state(records)
+      @turns = 0
+      @codes = {}
+      @definitions = []
+      @locals = []
+      @losses = []
+      @snapshot_turn = nil
+      @snapshot_bytes = nil
+      @inventory = nil
+      blobs = @journal ? @journal.blobs : (@store.exist? ? BlobStore.new(@store.path("blobs")) : nil)
+      records.each do |r|
+        case r["t"]
+        when "turn_begin"
+          @turns = [@turns, r["turn"].to_i].max
+        when "turn_end"
+          turn = r["turn"].to_i
+          code = blobs.get(r["code_ref"]).force_encoding(Encoding::UTF_8)
+          @codes[turn] = code
+          Array(r["definitions"]).each do |d|
+            @definitions << { "turn" => turn, "line" => d["line"], "code" => code.byteslice(d["from"], d["to"] - d["from"]) }
+          end
+          @locals = Array(r["locals"])
+          @losses = Array(r["losses"])
+          @snapshot_turn = r["snapshot"] if r["snapshot"]
+        when "turn_killed"
+          @turns = [@turns, r["turn"].to_i].max
+        end
+      end
+      @snapshot_bytes = @store.read_snapshot(@snapshot_turn) if @snapshot_turn
+      @restore_pending = @turns.positive?
+    end
+
+    # ---------------------------------------------------------------- the guest
+
+    def spec = Guest::Spec.new(ruby: @ruby, project: @store.project, scratch: @scratch, limits: @limits)
+
+    def ensure_guest(reason)
+      return @guest if @guest&.alive?
+
+      if @warm_error
+        error = @warm_error
+        @warm_error = nil
+        raise error
+      end
+      @guest = @launcher ? Guest.start(spec, launcher: @launcher) : Guest.start(spec)
+      restore(reason)
+      @guest
+    end
+
+    def stop_guest
+      @guest&.kill
+      @guest = nil
+    end
+
+    def restore(reason)
+      boot_ms = @guest.boot["boot_ms"]
+      if @definitions.empty? && @snapshot_bytes.nil?
+        journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: 0, failed_definitions: [], dropped: [])
+        return
+      end
+
+      frame = { "t" => "restore", "definitions" => @definitions,
+                "snapshot" => @snapshot_bytes && [@snapshot_bytes].pack("m0") }
+      reply = @guest.request(frame, timeout_ms: @limits.boot_ms)
+      raise Guest::Killed.new("broken_frame", "expected restored") unless reply["t"] == "restored"
+
+      @guest.take_output
+      failed = Array(reply["failed_definitions"]).select { _1.is_a?(Hash) }
+      dropped = Array(reply["dropped"]).select { _1.is_a?(Hash) }
+      @locals = Array(reply["locals"]).grep(String)
+      journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: reply["ms"], failed_definitions: failed,
+                            dropped: dropped)
+      values = Array(reply.dig("inventory", "values")).size
+      @notes << Observation.restored(turns: @turns, definitions: @definitions.size, values: values,
+                                     ms: reply["ms"], failed: failed, dropped: dropped, losses: @losses)
+    end
+
+    def journal(type, **fields)
+      @journal&.append_durable(type, **fields)
+    end
+
+    def blob(bytes)
+      @journal ? @journal.blobs.put(bytes.b) : nil
+    end
+
+    # ---------------------------------------------------------------- a turn
+
+    def take_notes
+      notes = @notes
+      notes = [EPHEMERAL_NOTE, *notes] if @ephemeral
+      @notes = []
+      notes
+    end
+
+    def run_locked(code, timeout_s)
+      turn = @turns + 1
+      file = format("turn-%04d.rb", turn)
+      if (error = Analysis.syntax_error(code, @locals, file))
+        return Reply.new(text: Observation.syntax_error(turn: turn, text: error, notes: take_notes), error: true)
+      end
+
+      begin
+        ensure_guest(@restore_pending ? "restore" : "new")
+      rescue ContainmentUnavailable => e
+        return Reply.new(text: "the ruby tool cannot run: #{e.message}", error: true)
+      rescue Guest::Killed => e
+        stop_guest
+        return Reply.new(text: "the Ruby guest could not start or restore the session (#{e.message}); if this " \
+                               "keeps happening, ruby_reset starts a new session and archives this one", error: true)
+      end
+      @restore_pending = false
+      background = @guest.take_output
+      background = nil if background.stdout.empty? && background.stderr.empty?
+      soft = soft_ms(timeout_s)
+      @turns = turn
+      @codes[turn] = code
+      journal(:turn_begin, turn: turn, code_ref: blob(code))
+      frame = { "t" => "run", "turn" => turn, "code" => code, "soft_ms" => soft, "value_chars" => @limits.value_chars,
+                "snapshot_ms" => [@limits.hard_extra_ms / 2, 1000].max, "snapshot_bytes" => @limits.snapshot_bytes }
+      reply = begin
+        @guest.request(frame, timeout_ms: soft + @limits.hard_extra_ms)
+      rescue Guest::Killed => e
+        return killed(turn, e.limit)
+      end
+      unless reply["t"] == "result" && reply["turn"] == turn && %w[ok error timeout].include?(reply["status"])
+        @guest.kill
+        return killed(turn, "broken_frame")
+      end
+      finish(turn, code, reply, background)
+    end
+
+    def soft_ms(timeout_s)
+      return @limits.soft_ms unless timeout_s.is_a?(Integer) && timeout_s.positive?
+
+      [timeout_s * 1000, @limits.soft_ms].min
+    end
+
+    def finish(turn, code, reply, background)
+      output = @guest.take_output
+      error = reply["error"].is_a?(Hash) ? reply["error"] : nil
+      caret = error && caret_for(error)
+      defined_lines = Array(reply.dig("changes", "defined")).filter_map do |d|
+        d.is_a?(Hash) && d["at"].is_a?(String) && d["at"].start_with?(format("turn-%04d.rb:", turn)) && d["at"].split(":").last.to_i
+      end
+      error_line = error && this_turn_line(error, turn)
+      statements = Analysis.definitions(code, @locals, defined_lines: defined_lines, error_line: error_line)
+      definitions = statements.map { { "line" => _1.line, "last_line" => _1.last_line, "from" => _1.from, "to" => _1.to } }
+      definitions.each do |d|
+        @definitions << { "turn" => turn, "line" => d["line"], "code" => code.byteslice(d["from"], d["to"] - d["from"]) }
+      end
+      snapshot = reply["snapshot"].is_a?(String) ? reply["snapshot"].unpack1("m0") : nil
+      @locals = Array(reply["locals"]).grep(String)
+      previous_losses = @losses.map { _1["name"] }
+      @losses = Array(reply["losses"]).select { _1.is_a?(Hash) }
+      new_losses = @losses.reject { previous_losses.include?(_1["name"]) }
+      if snapshot
+        @snapshot_bytes = snapshot
+        @snapshot_turn = turn
+        @store.write_snapshot(turn, snapshot) unless @ephemeral
+      end
+      unless @ephemeral
+        @journal.append_durable(
+          :turn_end, turn: turn, status: reply["status"],
+                     value_ref: blob(JSON.generate(reply["value"])), output_ref: blob(output_blob(output)),
+                     error_ref: error && blob(JSON.generate(error)), changes_ref: blob(JSON.generate(reply["changes"])),
+                     code_ref: blob(code), definitions: definitions, snapshot: snapshot ? turn : nil,
+                     locals: @locals, losses: @losses, ms: json_ms(reply["ms"]), allocated: reply["allocated"].is_a?(Integer) ? reply["allocated"] : 0,
+        )
+        write_index(reply["inventory"])
+      end
+      text = Observation.turn(reply: reply.merge("losses" => new_losses), output: output, caret: caret, limits: @limits, notes: take_notes,
+                              background: background)
+      Reply.new(text: text, error: reply["status"] != "ok")
+    end
+
+    def json_ms(ms)
+      return {} unless ms.is_a?(Hash)
+
+      ms.slice("ruby", "snapshot").select { |_, v| v.is_a?(Numeric) }.transform_values(&:to_f)
+    end
+
+    def output_blob(output) = JSON.generate("stdout" => output.stdout.dup.force_encoding("UTF-8").scrub,
+                                            "stderr" => output.stderr.dup.force_encoding("UTF-8").scrub,
+                                            "dropped" => output.dropped)
+
+    # The innermost frame in this turn's file.
+    def this_turn_line(error, turn)
+      prefix = format("turn-%04d.rb:", turn)
+      frame = Array(error["frames"]).grep(String).find { _1.start_with?(prefix) }
+      frame && frame.delete_prefix(prefix).to_i
+    end
+
+    def caret_for(error)
+      turn = error["turn"]
+      return nil unless turn.is_a?(Integer) && @codes[turn]
+
+      Analysis.caret(@codes[turn], @locals, error["node_id"], error["class"])
+    end
+
+    def write_index(inventory)
+      inventory = {} unless inventory.is_a?(Hash)
+      @store.write_index(
+        "turns" => @turns, "updated_at" => @clock.call.utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "values" => clean_list(inventory["values"], %w[name class size]),
+        "methods" => clean_list(inventory["methods"], %w[name arity at]),
+        "modules" => clean_list(inventory["modules"], %w[name kind at]),
+        "losses" => clean_list(@losses, %w[name reason]),
+      )
+    end
+
+    # Guest data reduced to the named string and integer fields, for CanonicalJSON.
+    def clean_list(list, keys)
+      Array(list).first(500).filter_map do |item|
+        next unless item.is_a?(Hash)
+
+        item.slice(*keys).select { |_, v| v.is_a?(String) || v.is_a?(Integer) || v.nil? }
+            .transform_values { _1.is_a?(String) ? _1.scrub[0, 300] : _1 }
+      end
+    end
+
+    def killed(turn, limit)
+      output = @guest ? @guest.take_output : Guest::Output.new(stdout: "", stderr: "", dropped: 0)
+      stop_guest
+      journal(:turn_killed, turn: turn, limit: limit, output_ref: blob(output_blob(output)))
+      notes = take_notes
+      begin
+        ensure_guest("kill")
+      rescue ContainmentUnavailable, Guest::Killed => e
+        stop_guest
+        notes << "the guest could not be restarted: #{e.message}"
+      end
+      text = Observation.killed(turn: turn, limit: limit, output: output, limits: @limits,
+                                previous: turn - 1, notes: notes)
+      text += "\n#{take_notes.join("\n")}" unless @notes.empty?
+      Reply.new(text: text, error: true)
+    end
+  end
+end

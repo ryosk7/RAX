@@ -52,6 +52,8 @@ module Rax
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
     MAX_FRAME = 64 * 1024 * 1024
     MAIN = TOPLEVEL_BINDING.receiver
+    # The driver's mutable state; the module itself is frozen after boot.
+    S = Struct.new(:input, :output, :warnings, :recording, :baseline).new
     BIND = TOPLEVEL_BINDING
 
     def self.call(name, receiver, *args, **kw, &blk) = M.fetch(name).bind_call(receiver, *args, **kw, &blk)
@@ -59,19 +61,19 @@ module Rax
     # ---------------------------------------------------------------- wire
 
     def self.wire_setup
-      @in = IO.for_fd(3, "rb", autoclose: false)
-      @out = IO.for_fd(4, "wb", autoclose: false)
-      @in.sync = true
-      @out.sync = true
+      S.input = IO.for_fd(3, "rb", autoclose: false)
+      S.output = IO.for_fd(4, "wb", autoclose: false)
+      S.input.sync = true
+      S.output.sync = true
     end
 
     def self.send_frame(frame)
       line = JSON_GENERATE.call(frame)
-      call(:syswrite, @out, line + "\n")
+      call(:syswrite, S.output, line + "\n")
     end
 
     def self.read_frame
-      line = call(:gets, @in, "\n", MAX_FRAME)
+      line = call(:gets, S.input, "\n", MAX_FRAME)
       exit!(0) if line.nil? # the host is gone (design 5.1)
       exit!(3) unless line.end_with?("\n")
       JSON_PARSE.call(line)
@@ -89,12 +91,15 @@ module Rax
       Signal.trap("XFSZ", "IGNORE")
       ::Object.const_set(:PROJECT, Pathname.new(project).freeze)
       ::Object.const_set(:SCRATCH, Pathname.new(scratch).freeze)
-      @warnings = nil
-      @recording = nil
+      S.warnings = nil
+      S.recording = nil
       install_warning_capture
       install_definition_hooks
-      @baseline_constants = call(:constants, ::Object).to_h { [_1, true] }
+      S.baseline = call(:constants, ::Object).to_h { [_1, true] }
       wire_setup
+      # The LLM's code cannot redefine the driver: a patch would also be a definition statement, run again on
+      # every restore, and would break every later guest of the session (design 8.4, 11 T8).
+      [self, singleton_class, Limited, Limited::Full].each(&:freeze)
       send_frame("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
                  "containment" => containment_report(project, scratch),
                  "boot_ms" => elapsed_ms(started), "locals" => [])
@@ -127,7 +132,7 @@ module Rax
       driver = self
       Warning.singleton_class.prepend(Module.new do
         define_method(:warn) do |message, category: nil, **|
-          list = driver.instance_variable_get(:@warnings)
+          list = S.warnings
           list ? (list << message.to_s if list.size < 100) : super(message, category: category)
           nil
         end
@@ -156,7 +161,7 @@ module Rax
     end
 
     def self.note(kind, mod, name)
-      list = @recording
+      list = S.recording
       list << [kind, mod, name] if list && list.size < 10_000
     end
 
@@ -166,7 +171,7 @@ module Rax
 
     def self.value_constants
       call(:constants, ::Object).filter_map do |name|
-        next if @baseline_constants.key?(name)
+        next if S.baseline.key?(name)
         next unless call(:const_defined, ::Object, name, false)
 
         value = call(:const_get, ::Object, name, false)
@@ -244,7 +249,7 @@ module Rax
         info if info && info["at"]
       end
       modules = call(:constants, ::Object).filter_map do |name|
-        next if @baseline_constants.key?(name)
+        next if S.baseline.key?(name)
         next unless call(:const_defined, ::Object, name, false)
 
         value = call(:const_get, ::Object, name, false)
@@ -309,7 +314,7 @@ module Rax
         a = after[space]
         a.each do |name, value|
           next if name == :_
-          next if space == :consts && (call(:is_a, value, ::Module) || @baseline_constants.key?(name))
+          next if space == :consts && (call(:is_a, value, ::Module) || S.baseline.key?(name))
           next if b.key?(name) && call(:equal, b[name], value)
 
           assigned << { "name" => name.to_s }.merge(describe(value))
@@ -448,16 +453,16 @@ module Rax
       value = nil
       error = nil
       events = []
-      @warnings = []
+      S.warnings = []
       before = state
       allocated = GC.stat(:total_allocated_objects)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Thread.handle_interrupt(Rax::TurnTimeout => :never) do
         begin
           with_soft_clock(soft) do
-            @recording = events
+            S.recording = events
             result = call(:eval, BIND, code, file, 1)
-            @recording = nil
+            S.recording = nil
             call(:local_set, BIND, :_, result)
             value = render(result, Integer(frame.fetch("value_chars")))
           end
@@ -468,13 +473,13 @@ module Rax
           status = "error"
           error = error_info(e)
         ensure
-          @recording = nil
+          S.recording = nil
         end
       end
       ruby_ms = elapsed_ms(started)
       flush_output
-      warnings = @warnings
-      @warnings = nil
+      warnings = S.warnings
+      S.warnings = nil
       changes = changes(before, state, events)
       snap_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       snapshot = nil
@@ -543,12 +548,12 @@ module Rax
 
     def self.restore(frame)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      @warnings = []
+      S.warnings = []
       definitions = Array(frame.fetch("definitions"))
       failed = definitions.filter_map { |d| (err = run_definition(d)) && [d, err] }
       dropped = load_snapshot(frame["snapshot"])
       failed = failed.filter_map { |d, _| (err = run_definition(d)) && [d, err] }
-      @warnings = nil
+      S.warnings = nil
       {
         "t" => "restored",
         "failed_definitions" => failed.map { |d, err| { "turn" => d["turn"], "line" => d["line"], "error" => err } },

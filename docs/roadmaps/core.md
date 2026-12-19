@@ -13,19 +13,19 @@ status: done
 purpose: bwrap, seccomp and a systemd scope around the guest, with the project read-only and scratch writable, a cgroup watchdog, failing closed and the guest's self-report. Acceptance criteria: design, Plan, C2.
 
 ### C3: macOS guest launcher
-status: todo
+status: done
 purpose: sandbox-exec with the deny-default profile, the memory, wall-clock and scratch watchdogs, checked on GitHub Actions macOS runners. Acceptance criteria: design, Plan, C3.
 
 ### C4: Driver, wire and turns
-status: todo
+status: done
 purpose: The guest driver, the JSON-lines wire, output attribution, the soft and hard budgets and kills. Acceptance criteria: design, Plan, C4.
 
 ### C5: Observations
-status: todo
+status: done
 purpose: Syntax check, changes and losses, value rendering and truncation, errors with carets. Acceptance criteria: design, Plan, C5.
 
 ### C6: Persistence
-status: todo
+status: done
 purpose: The per-project store, journal, snapshots, definition statements, restore, lock and ephemeral sessions, reset, the index. Acceptance criteria: design, Plan, C6.
 
 ### C7: MCP server and plugin

@@ -1,0 +1,221 @@
+# frozen_string_literal: true
+
+require "test_helper"
+require "support/guest_helper"
+require "rax/session"
+
+module Rax
+  # Persistence and restore (design 8, 13) through the session, with real guests and a temporary $RAX_HOME.
+  class SessionTest < Minitest::Test
+    include GuestHelper
+
+    def setup
+      make_dirs
+      @home = File.join(@root, "home")
+      @sessions = []
+    end
+
+    def teardown
+      @sessions.each(&:close)
+      remove_dirs
+    end
+
+    def open_session(**over)
+      s = Session.new(project: @project, home: @home, limits: test_limits(**over))
+      @sessions << s
+      s
+    end
+
+    def reopen(session)
+      session.close
+      @sessions.delete(session)
+      open_session
+    end
+
+    def value(reply) = reply.text[/^=> (.*?)(?: \([^()]*\))?$/, 1]
+
+    def test_a_turn_returns_its_observation
+      s = open_session
+      r = s.run("x = File.read('a.txt')\nx.upcase")
+      refute r.error
+      assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> "HELLO\\n" \(String, 6 B\)\nassigned: x \(String, 6 B\)\z/, r.text)
+    end
+
+    def test_a_syntax_error_does_not_reach_the_guest_or_use_a_turn
+      s = open_session
+      r = s.run("def f(")
+      assert r.error
+      assert_match(/\Aturn 1 not run: syntax error/, r.text)
+      assert_nil s.guest_pid
+      assert_match(/\Aturn 1 ok/, s.run("1").text)
+    end
+
+    DEFINITIONS = <<~RUBY
+      require "set"
+      def helper(x) = x * 2
+      class Box
+        attr_reader :v
+        def initialize(v) = @v = v
+      end
+      module Fmt; def self.show(b) = "<\#{b.v}>"; end
+      class << self; def on_main = :main; end
+      alias helper2 helper
+      LIMIT = 7
+      Point = Struct.new(:x, :y)
+      Pair = Data.define(:a, :b)
+      %i[one two].each { |n| define_method(n) { n } }
+    RUBY
+
+    VALUES = <<~RUBY
+      i = 1; f = 1.5; s = "str"; sym = :sym; arr = [1, [2]]; h = { "k" => [1] }; r = (1..3); rat = 3r; c = Complex(1, 2)
+      t = Time.at(0).utc; set = Set[1, 2]; box = Box.new(3); pt = Point.new(1, 2); pair = Pair.new(a: 1, b: 2)
+      big = 2**100; n = nil; yes = true; re = /ab+/i; @ivar = { a: 1 }; KEPT = [1, 2]
+      fn = -> { 1 }; counts = Hash.new { |hh, k| hh[k] = 0 }; io = $stdout
+      nil
+    RUBY
+
+    CHECK = "[helper(2), Fmt.show(box), on_main, helper2(3), LIMIT, pt.x, pair.b, one, two, i, f, s, sym, arr, h, r, " \
+            "rat, c, t.year, set.size, big, n, yes, re.source, @ivar, KEPT, defined?(fn), defined?(counts)]"
+    EXPECTED = '[4, "<3>", :main, 6, 7, 1, 2, :one, :two, 1, 1.5, "str", :sym, [1, [2]], {"k" => [1]}, 1..3, (3/1), ' \
+               '(1+2i), 1970, 2, 1267650600228229401496703205376, nil, true, "ab+", {a: 1}, [1, 2], nil, nil]'
+
+    def test_definitions_and_values_survive_a_restart
+      s = open_session
+      refute s.run(DEFINITIONS).error
+      r = s.run(VALUES)
+      assert_match(/not kept across restarts: .*fn \(.*counts \(.*io \(/, r.text)
+      s = reopen(s)
+      r = s.run(CHECK)
+      assert_match(/\Arestored session: 2 turns, 11 definitions, \d+ values \([\d.]+ ms\)\nnot restored: fn \(not dumpable\), counts \(not dumpable\), io \(not dumpable\)\nturn 3 ok/, r.text)
+      assert_equal EXPECTED, value(r)
+    end
+
+    def test_a_kill_restores_the_end_of_the_previous_turn
+      s = open_session(memory_bytes: 256 * MiB)
+      s.run("def keep = :kept\nkept = [1]")
+      r = s.run("lost = 1\ndef gone = 1\na = []; loop { a << ('x' * 10_000_000) }")
+      assert r.error
+      assert_match(/\Aturn 2 killed: it passed the memory limit\nthe turn's changes are lost; the session was restored to the end of turn 1/, r.text)
+      assert_match(/restored session: 2 turns, 1 definitions, 1 values/, r.text)
+      assert_equal '[:kept, [1], nil, nil]', value(s.run("[keep, kept, defined?(lost), defined?(gone)]"))
+    end
+
+    def test_the_driver_cannot_be_redefined
+      s = open_session
+      r = s.run("x = 1\nRax::Driver.define_singleton_method(:run) { |f| { 't' => 'result', 'turn' => 999 } }")
+      assert_match(/\Aturn 1 error.*\nFrozenError: /, r.text)
+      assert_equal "1", value(s.run("x"))
+    end
+
+    def test_a_forged_result_frame_kills_and_restores
+      s = open_session
+      s.run("x = 1")
+      forged = '{"t":"result","turn":999,"status":"ok"}'
+      r = s.run("IO.for_fd(4, autoclose: false).syswrite(#{(forged + "\n").inspect}); y = 2")
+      assert_match(/\Aturn 2 killed: the driver broke the protocol/, r.text)
+      assert_equal "[1, nil]", value(s.run("[x, defined?(y)]"))
+    end
+
+    def test_a_failing_definition_is_reported_and_not_fatal
+      File.write(File.join(@project, "lib.rb"), "def from_lib = :lib\n")
+      s = open_session
+      s.run("require_relative File.join(PROJECT, 'lib.rb')\ndef ok = 1")
+      File.delete(File.join(@project, "lib.rb"))
+      s = reopen(s)
+      r = s.run("[ok, defined?(from_lib)]")
+      assert_match(/not restored: turn-0001\.rb:1: LoadError/, r.text)
+      assert_equal "[1, nil]", value(r)
+    end
+
+    def test_a_definition_that_needs_a_value_is_retried_after_the_snapshot
+      s = open_session
+      s.run("base = 10")
+      s.run("SCALE = base * 2")
+      s = reopen(s)
+      r = s.run("SCALE")
+      refute_match(/not restored/, r.text)
+      assert_equal "20", value(r)
+    end
+
+    def test_a_missing_snapshot_restores_definitions_only
+      s = open_session
+      s.run("def f = 1\nv = 2")
+      s.close
+      @sessions.delete(s)
+      Dir.glob(File.join(Store.new(@home, @project).dir, "snapshots", "*")).each { File.delete(_1) }
+      s = open_session
+      assert_equal "[1, nil]", value(s.run("[f, defined?(v)]"))
+    end
+
+    def test_a_torn_journal_line_is_cut_and_the_session_opens
+      s = open_session
+      s.run("def f = 1")
+      s.close
+      @sessions.delete(s)
+      journal = File.join(Store.new(@home, @project).dir, "journal.jsonl")
+      File.open(journal, "ab") { _1.write('{"v":1,"n":') }
+      s = open_session
+      assert_equal "1", value(s.run("f"))
+      assert(Journal.read(Store.new(@home, @project).dir).any? { _1["t"] == "tail_truncated" })
+    end
+
+    def test_only_one_session_owns_the_project_and_the_other_is_ephemeral
+      owner = open_session
+      owner.run("x = 1")
+      other = open_session
+      assert other.ephemeral?
+      r = other.run("y = x + 1")
+      assert_match(/\Aephemeral session: /, r.text)
+      assert_match(/turn 2 ok/, r.text)
+      journal = Journal.read(owner.store.dir)
+      assert_equal 1, journal.count { _1["t"] == "turn_end" }, "the ephemeral session wrote to the store"
+      assert_equal "nil", value(owner.run("defined?(y)"))
+    end
+
+    def test_the_lock_passes_to_the_next_session_once_the_owner_exits
+      owner = open_session
+      owner.close
+      @sessions.delete(owner)
+      refute open_session.ephemeral?
+    end
+
+    def test_reset_archives_the_session_and_starts_empty
+      s = open_session
+      s.run("x = 1\nFile.write(File.join(SCRATCH, 'f'), 'y')")
+      r = s.reset
+      refute r.error
+      archive = r.text[/old one is in (.*)\z/, 1]
+      assert File.exist?(File.join(archive, "scratch", "f"))
+      r = s.run("defined?(x)")
+      assert_match(/\Aturn 1 ok/, r.text)
+      assert_equal "nil", value(r)
+    end
+
+    def test_the_index_summarises_the_session
+      s = open_session
+      s.run("def helper(a) = a\nclass Box; end\nitems = [1, 2]\nfn = -> {}")
+      index = JSON.parse(File.read(File.join(s.store.dir, "index.json")))
+      assert_equal 1, index["turns"]
+      assert_equal [{ "name" => "items", "class" => "Array", "size" => "2 items" }, { "name" => "fn", "class" => "Proc", "size" => nil }], index["values"]
+      assert_equal [{ "name" => "Object#helper", "arity" => 1, "at" => "turn-0001.rb:1" }], index["methods"]
+      assert_equal [{ "name" => "Box", "kind" => "class", "at" => "turn-0001.rb:2" }], index["modules"]
+      assert_equal ["fn"], index["losses"].map { _1["name"] }
+    end
+
+    def test_store_files_are_private
+      s = open_session
+      s.run("x = 1")
+      dir = s.store.dir
+      assert_equal 0o700, File.stat(dir).mode & 0o777
+      %w[journal.jsonl index.json project.json lock].each { assert_equal 0o600, File.stat(File.join(dir, _1)).mode & 0o777, _1 }
+      Dir.glob(File.join(dir, "{blobs,snapshots}", "*")).each { assert_equal 0o600, File.stat(_1).mode & 0o777, _1 }
+    end
+
+    def test_a_turn_timeout_lowers_but_never_raises_the_soft_budget
+      s = open_session(soft_ms: 400)
+      r = s.run("sleep 2", timeout_s: 30)
+      assert_match(/\Aturn 1 timeout/, r.text)
+      assert_match(/soft time budget of 400 ms/, r.text)
+    end
+  end
+end
