@@ -33,16 +33,17 @@ module Rax
 
     def close = nil
 
-    # Asks the project's host, if one is running, to close the session and exit, and waits until it has.
+    # Asks the project's host, if one is running, to close the session and exit, and waits until it has. True when
+    # one was running.
     def stop(wait_s: 10)
       socket = UNIXSocket.new(@path)
       socket.write(JSON.generate("op" => "stop") + "\n")
       socket.gets
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + wait_s
       sleep 0.02 while File.exist?(@path) && Process.clock_gettime(Process::CLOCK_MONOTONIC) < deadline
-      nil
+      true
     rescue Errno::ENOENT, Errno::ECONNREFUSED
-      nil
+      false
     ensure
       socket&.close
     end

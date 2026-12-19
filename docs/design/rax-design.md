@@ -385,8 +385,10 @@ host keeps nothing that depends on the box's object ids, hash seeds or addresses
 rax ruby [-e CODE] [--timeout S]    run CODE (or stdin) in the project's session and print the observation
 rax undo [dir]                      put back the latest turn's writes
 rax reset [dir]                     archive the session and start empty
+rax stop [dir]                      stop the project's host; the next call starts one with the current code
 rax hook session-start              the SessionStart hook: what the session holds (reads index.json; starts nothing)
-rax setup codex|claude              install RAX for an agent
+rax setup codex|claude              install RAX for an agent, for every project
+rax setup claude --project [dir]    install RAX for Claude Code in one project only
 rax doctor                          check the requirements and run a contained test turn
 rax host PROJECT                    the host; entries start it
 ```
@@ -411,6 +413,10 @@ the same entries in place and keeps everything else:
 | run without a prompt, outside the sandbox | `settings.json`: `permissions.allow` `Bash(rax ruby *)`, `Bash(rax undo *)`; `sandbox.excludedCommands` `rax ruby *`, `rax undo *` | `rules/rax.rules`: `prefix_rule` for `rax ruby` and `rax undo` with `decision = "allow"` |
 | the session summary | `settings.json`: a SessionStart hook running `rax hook session-start` | `hooks.json`: the same hook (Codex asks the person once to trust it) |
 | what it is for | a marked section of `CLAUDE.md` | a marked section of `AGENTS.md` |
+
+`rax setup claude --project` writes the same entries into the project's `.claude/settings.local.json`, which git
+ignores (it names this checkout's path), and the guide into the project's `CLAUDE.md`. Codex has no per-project
+rules.
 
 Codex's sandbox denies `connect()` on Unix sockets unless the whole network is opened, so `rax ruby` must run outside
 it; the box is the boundary either way [measured: Codex 0.174, `codex sandbox`]. Another agent needs the same three

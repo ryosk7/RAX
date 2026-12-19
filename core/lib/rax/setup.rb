@@ -2,6 +2,7 @@
 
 require "fileutils"
 require "json"
+require "open3"
 
 module Rax
   # `rax setup codex|claude` (D-0026, D-0027): all an agent needs, and the only way RAX is installed. One setting lets
@@ -62,6 +63,34 @@ module Rax
       0
     end
 
+    # Claude Code in one project only: the same entries in the project's .claude/settings.local.json (the person's
+    # own settings for the project, which Claude Code keeps out of git) and the guide in the project's CLAUDE.md.
+    def claude_project(project, out: $stdout)
+      settings_path = File.join(project, ".claude", "settings.local.json")
+      FileUtils.mkdir_p(File.dirname(settings_path))
+      settings = File.exist?(settings_path) ? JSON.parse(File.read(settings_path)) : {}
+      File.write(settings_path, JSON.pretty_generate(claude_settings!(settings)) + "\n")
+      guide = File.join(project, "CLAUDE.md")
+      write_guide(guide)
+      ignore_local_settings(project)
+      out.puts("wrote the RAX entries of #{settings_path}\nwrote the RAX section of #{guide}")
+      out.puts("put #{File.dirname(BIN)} on PATH so that `rax` is found") unless on_path?
+      0
+    end
+
+    # settings.local.json names this checkout's path: it stays out of git through the repository's own exclude file.
+    # Asks git for the file, so a worktree's shared one is found.
+    def ignore_local_settings(project)
+      out, status = Open3.capture2("git", "-C", project, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude",
+                                   err: File::NULL)
+      return unless status.success?
+
+      exclude = out.chomp
+      FileUtils.mkdir_p(File.dirname(exclude))
+      lines = File.exist?(exclude) ? File.readlines(exclude, chomp: true) : []
+      File.write(exclude, [*lines, ".claude/settings.local.json"].join("\n") + "\n") unless lines.include?(".claude/settings.local.json")
+    end
+
     def claude_settings!(settings)
       allow = ((settings["permissions"] ||= {})["allow"] ||= [])
       CLAUDE_COMMANDS.each { |c| allow << "Bash(#{c} *)" unless allow.include?("Bash(#{c} *)") }
@@ -89,8 +118,15 @@ module Rax
       File.write(path, text)
     end
 
+    # True when `rax` on PATH is this checkout's, directly or through a link.
     def on_path?
-      ENV["PATH"].to_s.split(File::PATH_SEPARATOR).any? { File.expand_path(_1) == File.dirname(BIN) }
+      bin = File.realpath(BIN)
+      ENV["PATH"].to_s.split(File::PATH_SEPARATOR).any? do |dir|
+        candidate = File.join(File.expand_path(dir), "rax")
+        File.executable?(candidate) && File.realpath(candidate) == bin
+      rescue SystemCallError
+        false
+      end
     end
   end
 end

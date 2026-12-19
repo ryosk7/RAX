@@ -59,6 +59,21 @@ module Rax
       refute File.exist?(File.join(@project, "b.txt"))
     end
 
+    # After a change to RAX's own code, `rax stop` ends the host, so the next call starts one with the new code; the
+    # session's image keeps what it held.
+    def test_stop_ends_the_host_and_the_session_stays
+      rax_ruby("-e", "kept = 41")
+      out, err, status = Open3.capture3(env, BIN, "stop", chdir: @project)
+      assert status.success?, err
+      assert_equal "stopped the host of #{@project}\n", out
+      refute File.exist?(Host.socket_path(@home, @project))
+      out, = Open3.capture3(env, BIN, "stop", chdir: @project)
+      assert_equal "no host was running for #{@project}\n", out
+      out, err, status = rax_ruby("-e", "kept + 1")
+      assert_equal 0, status, err
+      assert_match(/^=> 42 \(Integer\)$/, out)
+    end
+
     def test_entries_that_start_at_once_find_one_host
       replies = Array.new(4) { |i| Thread.new { rax_ruby("-e", "#{i}") } }.map(&:value)
       assert(replies.all? { _3.zero? }, replies.inspect)

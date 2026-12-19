@@ -35,7 +35,9 @@ sandbox (the box contains them), adds the SessionStart hook that tells each sess
 and adds a short section on what `rax ruby` is for to `~/.claude/CLAUDE.md`. `rax setup codex` writes
 `~/.codex/rules/rax.rules`, which lets `rax ruby` run outside Codex's sandbox, the same hook in `~/.codex/hooks.json`
 (Codex asks you once to trust it) and the same section in `~/.codex/AGENTS.md`. Running it again rewrites them in
-place and keeps your other settings. Another agent needs the same three things: `rax ruby` and `rax undo` run without
+place and keeps your other settings. To try RAX in one project first, run `rax setup claude --project` in it: the
+entries go into that project's `.claude/settings.local.json` (kept out of git) and the section into its `CLAUDE.md`.
+A link to `bin/rax` on PATH works too (`ln -s /path/to/RAX/bin/rax ~/.local/bin/rax`). Another agent needs the same three things: `rax ruby` and `rax undo` run without
 a prompt and outside its sandbox, `rax hook session-start` at session start, and the section in its instructions.
 
 There is no MCP server (D-0027): with the same tasks, agents spent fewer tokens through `rax ruby` than through an MCP
@@ -47,6 +49,8 @@ tool (experiments/g5p/results.md).
 - `rax undo [dir]`: puts back the files the latest call with writes changed; again goes one call further back.
 - Notes: `keep "note"` in the session keeps a short note that the next session, and the context after a
   compaction, are told by the SessionStart hook.
+- `rax stop [dir]`: stops the project's host; the next call starts one. After changing RAX's own code, this makes the
+  next call run it. The session stays.
 - `rax reset [dir]`: archives the project's session and starts an empty one; the project's files stay.
 - Knowledge: the model keeps reusable knowledge in `.rax/<topic>.rb` (methods, classes, constants, data), and every
   session loads them at the start. They are ordinary files you can read, edit and commit.

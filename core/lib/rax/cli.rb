@@ -10,7 +10,10 @@ module Rax
         ruby [-e CODE] [--timeout S]
                               run Ruby in this project's persistent session (CODE, or stdin) and print what it did
         setup codex|claude    let the agent run `rax ruby` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
+        setup claude --project [dir]
+                              the same for Claude Code in one project only (.claude/settings.local.json, CLAUDE.md)
         host PROJECT          the process that owns a project's session; entries start it when it is not running
+        stop [dir]            stop the host of the project at dir, so the next call starts one with the current code
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (the agents' SessionStart hook)
         doctor                check the requirements and run a contained test turn
@@ -31,10 +34,14 @@ module Rax
         require "rax/host"
         Host.serve(project: rest.first, idle_s: (ENV["RAX_HOST_IDLE_S"] || Host::IDLE_S).to_f)
       when "setup"
-        return usage unless rest == ["codex"] || rest == ["claude"]
-
         require "rax/setup"
-        rest.first == "codex" ? Setup.codex : Setup.claude
+        require "rax/store"
+        case rest
+        in ["codex"] then Setup.codex
+        in ["claude"] then Setup.claude
+        in ["claude", "--project", *dir] if dir.size <= 1 then Setup.claude_project(Store.project_root(dir.first || Dir.pwd))
+        else usage
+        end
       when "hook"
         return usage unless rest == ["session-start"]
 
@@ -47,6 +54,10 @@ module Rax
         reset(rest.first || Dir.pwd)
       when "undo"
         undo(rest.first || Dir.pwd)
+      when "stop"
+        return usage if rest.size > 1
+
+        stop(rest.first || Dir.pwd)
       when "version", "--version"
         require "rax/session"
         puts "rax #{VERSION} (Ruby #{RUBY_VERSION})"
@@ -77,6 +88,14 @@ module Rax
     end
 
     def undo(dir) = print_reply { client(dir).undo }
+
+    def stop(dir)
+      require "rax/client"
+      project = Store.project_root(dir)
+      running = Client.new(project: project).stop
+      puts(running ? "stopped the host of #{project}" : "no host was running for #{project}")
+      0
+    end
     def reset(dir) = print_reply { client(dir).reset }
 
     def client(dir)

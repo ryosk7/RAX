@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "json"
+require "open3"
 
 module Rax
   # `rax setup codex|claude` (D-0026, D-0027): the only way RAX is installed. It writes what lets `rax ruby` run
@@ -55,6 +56,40 @@ module Rax
         assert_equal ["rax ruby *", "rax undo *"], settings.dig("sandbox", "excludedCommands")
         assert_equal HOOK, settings.dig("hooks", "SessionStart")
         assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
+      end
+    end
+
+    def test_setup_for_one_project_keeps_the_entries_out_of_git
+      require "rax/setup"
+      require "tmpdir"
+      require "stringio"
+      Dir.mktmpdir do |dir|
+        project = File.realpath(dir)
+        system("git", "init", "-q", project, exception: true)
+        File.write(File.join(project, "CLAUDE.md"), "# project\n")
+        2.times { assert_equal 0, Setup.claude_project(project, out: StringIO.new) }
+        settings = JSON.parse(File.read(File.join(project, ".claude", "settings.local.json")))
+        assert_equal ["Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
+        assert_equal HOOK, settings.dig("hooks", "SessionStart")
+        guide = File.read(File.join(project, "CLAUDE.md"))
+        assert guide.start_with?("# project\n\n")
+        assert_equal 1, guide.scan(Setup::BEGIN_MARK).size
+        exclude = File.readlines(File.join(project, ".git", "info", "exclude"), chomp: true)
+        assert_equal 1, exclude.count(".claude/settings.local.json")
+        status, = Open3.capture2("git", "-C", project, "status", "--porcelain")
+        assert_equal ["?? CLAUDE.md"], status.lines.map(&:chomp)
+      end
+    end
+
+    # The command on PATH is usually a link to bin/rax; it must still find its checkout.
+    def test_a_link_to_bin_rax_finds_its_checkout
+      require "tmpdir"
+      Dir.mktmpdir do |dir|
+        link = File.join(dir, "rax")
+        File.symlink(File.join(ROOT, "bin", "rax"), link)
+        out, err, status = Open3.capture3({ "RAX_RUBY" => RbConfig.ruby }, link, "version")
+        assert status.success?, err
+        assert_match(/\Arax \d/, out)
       end
     end
   end

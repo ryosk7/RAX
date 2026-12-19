@@ -1,9 +1,14 @@
 #!/bin/sh
-# Finds Ruby 4.0.10 (D-0008) and runs the rax command (design 10.5) with Ruby::Box on (rax-next 4).
+# Finds Ruby 4.0.10 (D-0008) and runs the rax command (design 10.1) with Ruby::Box on (rax-next 4).
 # Order: $RAX_RUBY, the box Ruby box/build-ruby installs, ruby on PATH, then rv's and rbenv's default locations. A
-# Ruby without the restricted box runs rax, and the ruby tool says it cannot run and how to fix it.
+# Ruby without the restricted box runs rax, and `rax ruby` says it cannot run and how to fix it.
 PIN=4.0.10
-ROOT=$(cd "$(dirname "$0")/.." && pwd)
+SELF=$0 # follow links, so that a link to this file on PATH finds the checkout
+while [ -L "$SELF" ]; do
+  LINK=$(readlink "$SELF")
+  case $LINK in /*) SELF=$LINK ;; *) SELF=$(dirname "$SELF")/$LINK ;; esac
+done
+ROOT=$(cd "$(dirname "$SELF")/.." && pwd)
 is_pin() { [ -x "$1" ] && [ "$("$1" -e 'print RUBY_VERSION' 2>/dev/null)" = "$PIN" ]; }
 for candidate in "${RAX_RUBY:-}" "$HOME/dev/cruby/install/bin/ruby" "$(command -v ruby 2>/dev/null)" \
     "$HOME/.local/share/rv/rubies/ruby-$PIN/bin/ruby" "$HOME/.rbenv/versions/$PIN/bin/ruby" \
