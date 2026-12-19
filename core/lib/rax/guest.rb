@@ -52,18 +52,19 @@ module Rax
 
     # Starts a contained guest and waits for its boot frame. Raises ContainmentUnavailable when containment
     # cannot be set up or the guest's self-report is wrong, and Killed when it dies or does not boot in time.
-    def self.start(spec, launcher: self.launcher)
+    def self.start(spec, launcher: self.launcher, max_frame: MAX_FRAME)
       launcher.check!
-      new(spec, launcher)
+      new(spec, launcher, max_frame: max_frame)
     end
 
     attr_reader :boot, :pid
 
-    def initialize(spec, launcher)
+    def initialize(spec, launcher, max_frame: MAX_FRAME)
       @spec = spec
+      @max_frame = max_frame
       @limits = spec.limits
       @launcher = launcher
-      @buffer = +""
+      @buffer = +"".b
       @out = { stdout: +"".b, stderr: +"".b }
       @dropped = 0
       @dead = false
@@ -139,7 +140,7 @@ module Rax
       @handle = launch.handle
       @pid = Process.spawn(
         launch.env, *launch.argv,
-        unsetenv_others: true, pgroup: true, in: File::NULL, out: out_w, err: err_w, 3 => to_r, 4 => from_w,
+        unsetenv_others: true, pgroup: true, chdir: @spec.project, close_others: true, in: File::NULL, out: out_w, err: err_w, 3 => to_r, 4 => from_w,
         **launch.fds,
         rlimit_nofile: @limits.nofile, rlimit_core: 0, rlimit_fsize: @limits.scratch_file_bytes,
       )
@@ -199,8 +200,10 @@ module Rax
     end
 
     def take_line
-      i = @buffer.index("\n")
+      i = @buffer.byteindex("\n")
       return nil unless i
+
+      raise Killed.new("broken_frame", "a frame passed #{@max_frame} bytes") if i > @max_frame
 
       line = @buffer.byteslice(0, i)
       @buffer = @buffer.byteslice(i + 1, @buffer.bytesize - i - 1)
@@ -209,7 +212,7 @@ module Rax
 
     def read_frame_bytes
       @buffer << @from_guest.read_nonblock(1 << 20)
-      raise Killed.new("broken_frame", "a frame passed #{MAX_FRAME} bytes") if @buffer.bytesize > MAX_FRAME + 1
+      raise Killed.new("broken_frame", "a frame passed #{@max_frame} bytes") if @buffer.bytesize > @max_frame + 1
     rescue IO::WaitReadable
       nil
     rescue EOFError

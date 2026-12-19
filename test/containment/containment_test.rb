@@ -123,12 +123,17 @@ module Rax
     def test_the_environment_is_fixed_and_only_the_wire_fds_are_open
       reply = run_in_guest(<<~RUBY)
         fds = (0..255).select { |fd| IO.for_fd(fd, autoclose: false).fileno rescue nil }
-        [ENV.keys.sort, fds]
+        about = fds.drop(5).map do |fd|
+          io = IO.for_fd(fd, autoclose: false)
+          path = (buf = "\0" * 1024; io.fcntl(50, buf); buf.delete("\0")) rescue "?"
+          [fd, (io.stat.ftype rescue "?"), path]
+        end
+        [ENV.keys.sort, fds, about]
       RUBY
-      keys, fds = JSON.parse(value_of(reply).gsub("=>", ":"))
+      keys, fds, about = JSON.parse(value_of(reply).gsub("=>", ":"))
       assert_empty keys - %w[HOME LANG PATH PWD TMPDIR TZ], keys.inspect
       assert_equal [0, 1, 2, 3, 4], fds.first(5)
-      assert fds.size <= 6, "unexpected open fds: #{fds.inspect}" # 5: Ruby's own timer pipe on some platforms
+      assert_empty about, "unexpected open fds"
     end
 
     def test_the_soft_clock_ends_a_turn_and_the_guest_lives
