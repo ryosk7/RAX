@@ -56,3 +56,6 @@ jobs:
         run: make verify BOX_RUBY="$BOX_PREFIX/bin/ruby"
       - name: make box-escapes
         run: make box-escapes RUBY="$(ruby -e 'print RbConfig.ruby')" BOX_RUBY="$BOX_PREFIX/bin/ruby"
+      - name: What a box sees of the gems (on failure)
+        if: failure()
+        run: RUBY_BOX=1 "$BOX_PREFIX/bin/ruby" -W:no-experimental experiments/macos/box-paths.rb
