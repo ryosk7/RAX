@@ -1,0 +1,38 @@
+name: verify
+
+# The whole suite, the containment tests included, on every macOS release RAX supports (D-0012, D-0016).
+# Linux runs it with make verify on the development host.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: .ruby-version
+      - name: Describe the runner
+        run: |
+          sw_vers
+          uname -m
+          ruby -v
+      - name: make verify
+        run: make verify RUBY="$(ruby -e 'print RbConfig.ruby')"
+      - name: Sandbox denials logged during the run
+        if: failure()
+        run: |
+          log show --last 15m --style compact --predicate 'eventMessage CONTAINS "Sandbox:"' 2>/dev/null \
+            | grep -i deny | sed -E 's/^[0-9-]+ [0-9:.]+ +//' | sort | uniq -c | sort -rn | head -80
