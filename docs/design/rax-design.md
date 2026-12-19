@@ -751,6 +751,10 @@ the run: the process reports no tools and no MCP servers, and its fixed prompt o
 about 35,000 for Claude Code [measured: C10 V1]; a three-call conversation stayed in one process with cache reads
 [measured: C10 V2].
 
+Result (`experiments/c10/results.md`): 33/33 against Claude Code alone's 33/33, with 92.7% fewer tokens (152,863
+against 2,096,647) and 74.6% lower reported cost [measured: C10 run 2, Opus 5.5, 33 runs each]. Run 1 found a defect
+(reply frames over 64 KB were cut on a non-blocking pipe), fixed before run 2.
+
 Open: the guest cannot write the project (D-0017), so in this front the task's files live in SCRATCH. Bringing results
 back into the project needs a decision (an approved apply step, or a capability, 6.4).
 
