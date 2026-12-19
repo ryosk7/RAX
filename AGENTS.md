@@ -9,8 +9,9 @@ guest.
 
 Design: docs/design/rax-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
 under experiments/. Read the sections your task names before writing code.
-Decisions: docs/decisions (one file each). They are fixed constraints: never contradict one; a change of scope or of
-a decision needs the person's OK first. The current work is section 8 of docs/design/rax-next.md;
+Decisions: `.rax/decisions.rb`, loaded into this project's Ruby session (`rax ruby -e 'Decisions.list'`,
+`Decisions["D-0026"].text`, `Decisions.search(/MCP/)`). They are fixed constraints: never contradict one; a change of
+scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file. The current work is section 8 of docs/design/rax-next.md;
 docs/roadmaps/core.md is the earlier plan (C1-C11), done, and the design's section 15 sums it up.
 
 Architecture in one paragraph: the host (`rax host`, trusted Ruby) is one process per project, which every entry

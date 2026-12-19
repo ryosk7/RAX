@@ -15,7 +15,7 @@ D-0021), which git history keeps.
 
 ## 0. Decisions and evidence
 
-### 0.1 Binding decisions (the files in `docs/decisions/` are authoritative)
+### 0.1 Binding decisions (`.rax/decisions.rb` is authoritative)
 
 | Decision | What it fixes here |
 |---|---|
