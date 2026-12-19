@@ -1,0 +1,103 @@
+# Proposals to ruby-core from the rax-box branch
+
+Status: drafts, not sent. Each comes from a patch on the `rax-box` branch of CRuby v4.0.10 (`box/build-ruby`) and
+from the tests that patch added (`test/ruby/test_box.rb`, `test/ruby/test_objectspace.rb`). The order is the order
+to send them: plain bug fixes first, then the features they make room for. Everything here was checked against the
+released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
+
+## 1. Bug: Marshal cannot load user classes when boxes are on (B6)
+
+`Marshal.load` is a builtin written in Ruby, so it runs in the root box and resolves class paths there. With
+`RUBY_BOX=1` it fails for every class defined outside the root box, the main box included:
+
+```ruby
+class Point; def initialize(x) = @x = x; end
+Marshal.load(Marshal.dump(Point.new(1)))  # ArgumentError: undefined class/module Point
+Ruby::Box.new.eval("class Q; end; Marshal.load(Marshal.dump(Q.new))")  # same
+```
+
+Fix (commit `3f8b279`, about 100 lines): `rb_box_of_caller()` finds the box of the Ruby frame that called the
+builtin, skipping C frames and builtins written in Ruby, and `Marshal.dump`/`load` run in that box. The same commit
+binds a top-level ISeq to the first box that evaluates it: its inline caches hold that box's constants and methods,
+so evaluating it in another box raises instead of reading the first box's values.
+
+## 2. Bug: `p`, `puts` and `warn` in a box ignore the box's `$stdout` and `$stderr`
+
+```ruby
+b = Ruby::Box.new
+b.require("stringio")
+b.eval('$stdout = StringIO.new; p :x; puts "y"; $stdout.string')  # prints x and y to the process, returns ""
+```
+
+`$stdout` is a per-box global, but Kernel output reads the ractor's copy. Fix (commits `260d6ac`, `00b1de6`): the
+ractor's standard streams are looked up in the box of the caller, through a box key on the `$stdout`/`$>` and
+`$stderr` variables.
+
+## 3. Bug: all boxes share the main object and `TOPLEVEL_BINDING`
+
+```ruby
+b = Ruby::Box.new
+b.eval("@x = 1")
+instance_variables                             # => [:@x], set by the box on main's main
+b.eval("TOPLEVEL_BINDING.receiver").equal?(self)  # => true
+```
+
+`vm_set_top_stack` uses the thread's top self for every box, and `TOPLEVEL_BINDING` is one constant. Fix (commits
+`c483f06`, `f409c8a`, `320cec9`, `3b58aa6`, `4477e43`): each box has its own top self, with main's methods
+(`define_method`, `include`, `public`, `private`, `using`), and its own `TOPLEVEL_BINDING`, labelled `<main>`.
+
+## 4. Bug: creating a Ractor breaks every later Ruby::Box
+
+```ruby
+Ractor.new { 1 }.value
+Ruby::Box.new  # NoMethodError: super: no superclass method 'require_relative' (from error_highlight)
+```
+
+The first ractor prepends `RactorRequire` to `Kernel`; boxes made afterwards copy a Kernel whose `require` chain no
+longer reaches the box loader. A ractor's `require` also ran in the main ractor's box rather than the asking box.
+Fix (commit `feb6ea1`): with boxes on, no prepend; the box loader sends a non-main ractor's `require` to the main
+ractor, which runs it in the box that asked.
+
+## 5. Feature: `ObjectSpace.watch_writes` (B8)
+
+```ruby
+ObjectSpace.watch_writes([todos, @log, LIMIT]) { run_user_code }  # => [true, false, true]
+```
+
+It says which roots had an object reachable from them written while the block ran: an element, an instance
+variable, a character of a string, at any depth. A REPL or notebook can list what a cell changed in place, a test
+runner can find tests that mutate shared fixtures, a snapshotting tool can skip values nothing wrote.
+
+How (commit `dabc757`, about 180 lines with tests): the objects reachable from the roots at the start get
+`RUBY_FL_WATCHED` (the unused bit 9); `rb_check_frozen`, which every mutation already calls, and the ivar fast path
+test it next to `FL_FREEZE`, record the write and clear the bit. The walk stops at classes, modules, internal
+objects and frozen objects' own state. Cost when unused: one more flag test on mutation paths that already test
+`FL_FREEZE`; strings fold it into the existing `STR_UNMODIFIABLE_MASK` test. Open questions for ruby-core: the
+name; whether extensions compiled against older headers (which inline the old `rb_check_frozen`) need a note;
+nesting (today a second watch raises).
+
+## 6. Feature: a restricted box (B1, B2, B4), as hooks first
+
+The full restricted box (`Ruby::Box.new(project:, cpu_seconds:, memory_bytes:)`, about 1,500 lines over B1, B2, B4
+and B5) is too large to propose at once. What ruby-core could take first is the two mechanisms it is built from,
+each useful alone:
+
+- **Authority by stack inspection (B1).** `rb_box_restricting()` returns the innermost box with a policy that has a
+  frame on the current stack, so builtins, C functions and other boxes' methods called from that box act with its
+  authority. This is the Java model; with no policy box on the stack it costs one flag test.
+- **Audit hooks at the points that change process-wide state or reach the system (B2, B4)**, in the spirit of
+  Python's PEP 578: a C callback with an event name, called before `Regexp.timeout=`, `srand`, GC and JIT settings,
+  `trap`, `at_exit`, `exit!`, `Warning[]=`, default encodings, `ObjectSpace.each_object`, `_id2ref`, TracePoint
+  outside the caller's frames, file opens (with the path resolved beneath a root by `openat2(RESOLVE_BENEATH)` on
+  Linux), file mutators, `chdir`, `IO.for_fd`, `ioctl`, `syscall`, process creation, sockets, name lookup and
+  extension loading. RAX's box policy is one such callback; a sandboxing gem or an embedder would be others.
+
+Where each hook sits is in commits `e5c332e` (B1, B2) and `9f1137c` (B4). Not proposed: B3 (copy-only crossing),
+B5 (budgets and an uncatchable stop) and the journal, which are policy rather than mechanism.
+
+## What is not ready
+
+- macOS: the file gate uses `openat2`, which is Linux-only; a portable form (walking the path with `openat` and
+  `O_NOFOLLOW` component by component) is needed before any of section 6 can be proposed.
+- A memory-safety bug in CRuby becomes an escape from a restricted box; ruby-core should hear that stated plainly
+  with section 6, as it was the reason `$SAFE` was removed.

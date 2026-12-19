@@ -58,6 +58,17 @@ module Rax
       assert_equal "Integer", assigned.dig("LIMIT", "class")
     end
 
+    def test_values_written_in_place_are_listed_as_changed
+      g = start_guest
+      run_in_guest("todos = { a: [1] }; @log = []; LIMIT = [1]; same = [0]", guest: g)
+      reply = run_in_guest("todos[:a] << 2; @log << 'x'; LIMIT.push(2); same.dup << 1; nil", guest: g, turn: 2)
+      changed = reply.dig("changes", "changed").to_h { [_1["name"], _1] }
+      assert_equal %w[@log LIMIT todos], changed.keys.sort
+      assert_equal "1 entry", changed.dig("todos", "size")
+      assert_equal [], reply.dig("changes", "assigned")
+      assert_equal [], run_in_guest("todos = { b: 1 }", guest: g, turn: 3).dig("changes", "changed")
+    end
+
     def test_a_definition_hidden_from_the_hooks_is_found_by_the_diff
       g = start_guest
       run_in_guest("class Module; def method_added(name) = nil; end", guest: g)
@@ -66,11 +77,13 @@ module Rax
     end
 
     def test_losses_name_values_marshal_refuses
-      reply = run_in_guest("counts = Hash.new { |h, k| h[k] = 0 }\nok = [1]\nfn = -> { 1 }\nnil")
+      reply = run_in_guest("counts = Hash.new { |h, k| h[k] = 0 }\nok = [1]\nfn = -> { 1 }\nio = $stdout\n" \
+                           "[1].each { |i| @inner = -> { i } }\ndef m = -> { 1 }\n@from_method = m\nnil")
       losses = reply["losses"].to_h { [_1["name"], _1["reason"]] }
-      assert_match(/default proc/, losses["counts"])
-      assert_match(/Proc/, losses["fn"])
-      refute losses.key?("ok")
+      assert_match(/IO/, losses["io"])
+      assert_match(/inside a method or block/, losses["@inner"])
+      assert_match(/inside a method or block/, losses["@from_method"])
+      assert_equal %w[@from_method @inner io], losses.keys.sort # procs over the top level are kept as source
     end
 
     # A thread a turn started ends with the turn (the box's run), so nothing it would print later reaches another turn.
@@ -173,7 +186,7 @@ module Rax
       assert_equal [{ "turn" => 1, "line" => 9, "error" => "turn-0001.rb:9: RuntimeError: gone" }], restored["failed_definitions"]
       assert_empty restored["dropped"]
       assert_equal "[1, 2]", value_of(run_in_guest("[pts.first.x, pts.first.y]", guest: g2, turn: 2))
-      assert_equal "nil", value_of(run_in_guest("defined?(fn)", guest: g2, turn: 3))
+      assert_equal "1", value_of(run_in_guest("fn.()", guest: g2, turn: 3))
     end
 
     def test_a_value_whose_class_is_gone_is_dropped_on_restore

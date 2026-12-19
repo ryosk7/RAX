@@ -111,6 +111,17 @@ module Rax
       assert_equal "no turn has writes left to undo", s.undo.text
     end
 
+    def test_procs_over_the_top_level_and_default_procs_survive_a_restart
+      s = open_session
+      first = s.run("rate = 2\ndouble = ->(x) { x * rate }\ngroups = Hash.new { |h, k| h[k] = [] }\ngroups[:a] << 1\n" \
+                    "[1].each { |i| @inner = -> { i } }\nnil")
+      lost = first.text[/^not kept across restarts: (.*)$/, 1]
+      assert_match(/@inner/, lost) # a proc over a block's locals is still a loss
+      refute_match(/double|groups/, lost)
+      s = reopen(s)
+      assert_equal "[6, [1], [], 3]", value(s.run("rate = 3\n[double.(2), groups[:a], groups[:b], double.(1)]"))
+    end
+
     def test_kept_notes_survive_a_restart_and_reach_the_hook
       s = open_session
       s.run("keep 'the parser lives in lib/p.rb'; keep 'drop me'; keep 'drop me', drop: true")
@@ -164,18 +175,18 @@ module Rax
     RUBY
 
     CHECK = "[helper(2), Fmt.show(box), on_main, helper2(3), LIMIT, pt.x, pair.b, one, two, i, f, s, sym, arr, h, r, " \
-            "rat, c, t.year, set.size, big, n, yes, re.source, @ivar, KEPT, defined?(fn), defined?(counts)]"
+            "rat, c, t.year, set.size, big, n, yes, re.source, @ivar, KEPT, fn.(), counts[:new], defined?(io)]"
     EXPECTED = '[4, "<3>", :main, 6, 7, 1, 2, :one, :two, 1, 1.5, "str", :sym, [1, [2]], {"k" => [1]}, 1..3, (3/1), ' \
-               '(1+2i), 1970, 2, 1267650600228229401496703205376, nil, true, "ab+", {a: 1}, [1, 2], nil, nil]'
+               '(1+2i), 1970, 2, 1267650600228229401496703205376, nil, true, "ab+", {a: 1}, [1, 2], 1, 0, nil]'
 
     def test_definitions_and_values_survive_a_restart
       s = open_session
       refute s.run(DEFINITIONS).error
       r = s.run(VALUES)
-      assert_match(/not kept across restarts: .*fn \(.*counts \(.*io \(/, r.text)
+      assert_match(/^not kept across restarts: io \(TypeError: can't dump IO\)$/, r.text)
       s = reopen(s)
       r = s.run(CHECK)
-      assert_match(/\Arestored session: 2 turns, 11 definitions, \d+ values \([\d.]+ ms\)\nnot restored: fn \(not dumpable\), counts \(not dumpable\), io \(not dumpable\)\nturn 3 ok/, r.text)
+      assert_match(/\Arestored session: 2 turns, 11 definitions, \d+ values \([\d.]+ ms\)\nnot restored: io \(not dumpable\)\nturn 3 ok/, r.text)
       assert_equal EXPECTED, value(r)
     end
 
@@ -274,13 +285,13 @@ module Rax
 
     def test_the_index_summarises_the_session
       s = open_session
-      s.run("def helper(a) = a\nclass Box; end\nitems = [1, 2]\nfn = -> {}")
+      s.run("def helper(a) = a\nclass Box; end\nitems = [1, 2]\nio = $stdout")
       index = JSON.parse(File.read(File.join(s.store.dir, "index.json")))
       assert_equal 1, index["turns"]
-      assert_equal [{ "name" => "items", "class" => "Array", "size" => "2 items" }, { "name" => "fn", "class" => "Proc", "size" => nil }], index["values"]
+      assert_equal [{ "name" => "items", "class" => "Array", "size" => "2 items" }, { "name" => "io", "class" => "IO", "size" => nil }], index["values"]
       assert_equal [{ "name" => "Object#helper", "arity" => 1, "at" => "turn-0001.rb:1" }], index["methods"]
       assert_equal [{ "name" => "Box", "kind" => "class", "at" => "turn-0001.rb:2" }], index["modules"]
-      assert_equal ["fn"], index["losses"].map { _1["name"] }
+      assert_equal ["io"], index["losses"].map { _1["name"] }
     end
 
     def test_store_files_are_private

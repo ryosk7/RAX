@@ -46,12 +46,13 @@ module Rax
       string_bytesize: String.instance_method(:bytesize),
       backtrace_locations: Exception.instance_method(:backtrace_locations),
     }.freeze
+    WATCH_WRITES = ObjectSpace.method(:watch_writes)
     MARSHAL_DUMP = Marshal.method(:dump)
     MARSHAL_LOAD = Marshal.method(:load)
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
     MAIN = TOPLEVEL_BINDING.receiver
     # The driver's mutable state; the module itself is frozen after boot.
-    S = Struct.new(:warnings, :recording, :baseline, :kept).new
+    S = Struct.new(:warnings, :recording, :baseline, :kept, :sources).new
     MAX_KEPT = 30
     MAX_KEPT_CHARS = 300
     BIND = TOPLEVEL_BINDING
@@ -69,6 +70,7 @@ module Rax
       S.warnings = nil
       S.recording = nil
       S.kept = []
+      S.sources = {}
       install_keep
       install_warning_capture
       install_definition_hooks
@@ -239,7 +241,7 @@ module Rax
       }
     end
 
-    def self.changes(before, after, events)
+    def self.changes(before, after, events, written = [])
       defined = []
       seen = {}
       events.each do |kind, mod, name|
@@ -288,7 +290,11 @@ module Rax
         end
         (b.keys - a.keys).each { removed << _1.to_s }
       end
-      { "defined" => defined.uniq, "assigned" => assigned, "removed" => removed }
+      changed = written.filter_map do |space, name|
+        value = after[space][name]
+        { "name" => name.to_s }.merge(describe(value)) if after[space].key?(name) && call(:equal, before[space][name], value)
+      end
+      { "defined" => defined.uniq, "assigned" => assigned, "changed" => changed, "removed" => removed }
     end
 
     # Renders the value with PP.singleline_pp into a buffer that stops at the limit, so a huge value is never
@@ -390,12 +396,60 @@ module Rax
       end
     end
 
-    # Dumps every name on its own; what Marshal refuses, or what passes the cap, is a loss (design 8.3).
+    # The source the driver evaluated, by file, so a proc made there can be found again by its node id.
+    def self.remember_source(file, line, code)
+      (S.sources[file] ||= []) << [line, code]
+      S.sources[file].shift while S.sources[file].size > 64
+    end
+
+    PROC_CLASS = ::Proc
+    PROCS_KEY = "\0procs"
+
+    # A proc that closes over the session's top level, and nothing else, kept as its source: restoring evaluates the
+    # source in the same top-level binding, so it sees the session's locals as before. [file, line, text]
+    def self.proc_source(pr)
+      binding = pr.binding
+      raise TypeError, "a proc made inside a method or block is not kept" unless
+        call(:equal, binding.receiver, MAIN) && binding.local_variables.all? { call(:local_variables, BIND).include?(_1) } &&
+        binding.eval("__method__").nil?
+
+      iseq = RubyVM::InstructionSequence.of(pr) or raise TypeError, "a proc without Ruby source is not kept"
+      id = iseq.to_a[4][:node_id]
+      line = iseq.first_lineno
+      require "prism"
+      Array(S.sources[iseq.path]).reverse_each do |start, code|
+        node = Prism.parse(code, line: start).value.breadth_first_search { _1.node_id == id }
+        next unless node && node.location.start_line == line
+
+        text = node.is_a?(Prism::LambdaNode) ? node.slice : "#{pr.lambda? ? 'lambda' : 'proc'} #{node.slice}"
+        return [iseq.path, line, text]
+      end
+      raise TypeError, "the source of the proc is no longer known"
+    end
+
+    # A Proc, or a Hash with a default proc: [kind, proc source, Marshal of the hash without it].
+    def self.proc_entry(value)
+      if call(:is_a, value, PROC_CLASS)
+        ["proc", proc_source(value), nil]
+      elsif call(:is_a, value, ::Hash) && value.default_proc
+        plain = value.dup
+        plain.default_proc = nil
+        ["hash", proc_source(value.default_proc), MARSHAL_DUMP.call(plain)]
+      end
+    end
+
+    # Dumps every name on its own; what Marshal refuses, or what passes the cap, is a loss (design 8.3). Procs over
+    # the top level and default procs are kept as source.
     def self.snapshot(cap)
       dumped = {}
+      procs = {}
       losses = []
       total = 0
       named_values.each do |key, value|
+        if (entry = proc_entry(value))
+          procs[key] = entry
+          next
+        end
         bytes = MARSHAL_DUMP.call(value)
         if total + bytes.bytesize > cap
           losses << { "name" => key.split(":", 2)[1], "reason" => "the snapshot passed its size limit" }
@@ -408,6 +462,7 @@ module Rax
       rescue Exception => e # rubocop:disable Lint/RescueException
         losses << { "name" => key.split(":", 2)[1], "reason" => "#{call(:mod_name, call(:klass, e))}: #{e.message}"[0, 300] }
       end
+      dumped[PROCS_KEY] = procs unless procs.empty?
       [MARSHAL_DUMP.call(dumped), losses]
     end
 
@@ -422,13 +477,20 @@ module Rax
       events = []
       S.warnings = []
       before = state
+      watched = %i[locals ivars consts].flat_map do |space|
+        before[space].filter_map { |name, value| [space, name, value] unless name == :_ || call(:is_a, value, ::Module) }
+      end
+      written = []
+      remember_source(file, 1, code)
       allocated = GC.stat(:total_allocated_objects)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Thread.handle_interrupt(Rax::TurnTimeout => :never) do
         begin
           with_soft_clock(soft) do
             S.recording = events
-            result = call(:eval, BIND, code, file, 1)
+            # Which of the session's values the code wrote in place: an element, an ivar, a character.
+            result = nil
+            written = WATCH_WRITES.call(watched.map(&:last)) { result = call(:eval, BIND, code, file, 1) }
             S.recording = nil
             call(:local_set, BIND, :_, result)
             value = render(result, Integer(frame.fetch("value_chars")))
@@ -447,7 +509,7 @@ module Rax
       flush_output
       warnings = S.warnings
       S.warnings = nil
-      changes = changes(before, state, events)
+      changes = changes(before, state, events, watched.zip(written).filter_map { |(space, name, _), w| [space, name] if w })
       snap_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       snapshot = nil
       losses = []
@@ -510,6 +572,7 @@ module Rax
 
     def self.run_definition(defn)
       file = format("turn-%04d.rb", Integer(defn.fetch("turn")))
+      remember_source(file, Integer(defn.fetch("line")), String(defn.fetch("code")))
       quietly { call(:eval, BIND, String(defn.fetch("code")), file, Integer(defn.fetch("line"))) }
       nil
     rescue Exception => e # rubocop:disable Lint/RescueException
@@ -521,10 +584,11 @@ module Rax
       return dropped if bytes.nil?
 
       table = MARSHAL_LOAD.call(bytes.unpack1("m0"))
-      table.each do |key, dump|
+      procs = table.delete(PROCS_KEY) || {}
+      table.merge(procs).each do |key, dump|
         kind, name = key.split(":", 2)
         begin
-          value = MARSHAL_LOAD.call(dump)
+          value = procs.key?(key) ? restore_proc(*dump) : MARSHAL_LOAD.call(dump)
           case kind
           when "local" then call(:local_set, BIND, name.to_sym, value)
           when "ivar" then call(:ivar_set, MAIN, name.to_sym, value)
@@ -537,6 +601,16 @@ module Rax
         end
       end
       dropped
+    end
+
+    def self.restore_proc(kind, (file, line, text), hash_bytes)
+      remember_source(file, line, text)
+      pr = quietly { call(:eval, BIND, text, file, line) }
+      return pr if kind == "proc"
+
+      hash = MARSHAL_LOAD.call(hash_bytes)
+      hash.default_proc = pr
+      hash
     end
 
     def self.restore(frame)

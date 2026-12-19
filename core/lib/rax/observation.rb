@@ -72,12 +72,14 @@ module Rax
         end
       end
       out << "defined: #{defined.join(', ')}" unless defined.empty?
-      assigned = Array(changes["assigned"]).filter_map do |a|
-        next unless a.is_a?(Hash)
+      %w[assigned changed].each do |key|
+        values = Array(changes[key]).filter_map do |a|
+          next unless a.is_a?(Hash)
 
-        "#{clean(a['name'])} (#{[a['class'], a['size']].compact.map { clean(_1) }.join(', ')})"
+          "#{clean(a['name'])} (#{[a['class'], a['size']].compact.map { clean(_1) }.join(', ')})"
+        end
+        out << "#{key}: #{values.join(', ')}" unless values.empty?
       end
-      out << "assigned: #{assigned.join(', ')}" unless assigned.empty?
       removed = Array(changes["removed"]).map { clean(_1) }
       out << "removed: #{removed.join(', ')}" unless removed.empty?
       lost = Array(losses).filter_map { |l| l.is_a?(Hash) && "#{clean(l['name'])} (#{clean(l['reason'])})" }
@@ -127,7 +129,7 @@ module Rax
 
     def changes?(reply)
       c = reply["changes"]
-      c.is_a?(Hash) && %w[defined assigned removed].any? { !Array(c[_1]).empty? }
+      c.is_a?(Hash) && %w[defined assigned changed removed].any? { !Array(c[_1]).empty? }
     end
 
     LIMIT_WORDS = {

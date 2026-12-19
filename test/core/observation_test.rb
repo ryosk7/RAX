@@ -35,7 +35,8 @@ module Rax
       r = reply(
         changes: { "defined" => [{ "name" => "TodoScan.parse", "arity" => 1, "at" => "turn-0012.rb:3" },
                                  { "name" => "TodoScan", "kind" => "class" }],
-                   "assigned" => [{ "name" => "todos", "class" => "Hash", "size" => "214 entries" }], "removed" => ["old"] },
+                   "assigned" => [{ "name" => "todos", "class" => "Hash", "size" => "214 entries" }],
+                   "changed" => [{ "name" => "@log", "class" => "Array", "size" => "3 items" }], "removed" => ["old"] },
         losses: [{ "name" => "index", "reason" => "TypeError: can't dump hash with default proc" }],
         warnings: ["turn-0012.rb:7: warning: something\n"],
       )
@@ -47,6 +48,7 @@ module Rax
         scanned 214 files
         defined: TodoScan.parse/1 (turn-0012.rb:3), class TodoScan
         assigned: todos (Hash, 214 entries)
+        changed: @log (Array, 3 items)
         removed: old
         not kept across restarts: index (TypeError: can't dump hash with default proc)
         warnings:

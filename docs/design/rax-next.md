@@ -110,6 +110,7 @@ code before the box sees it.
 - Now (stock Ruby, and until B7): Marshal snapshots of values and re-running definition statements, as today, with
   B6 so Marshal works for box-defined classes.
 - With B7: one box image per project, written after each successful call; a failed call is undone by reloading it.
+  Not built (section 8, step 7); procs over the top level and default procs persist as source meanwhile.
 - Knowledge (`.rax/*.rb`) is source the person can read and commit; the image is a cache of the session.
 
 ## 7. Verification
@@ -141,3 +142,10 @@ code before the box sees it.
 6. The Codex plugin; hooks; the G5' measurement.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4. B3 done: only copies of plain data
    cross (`const_set` in, `eval` results out), anything else is a `TypeError`; every escape of the suite fails.
+   B8 done as `ObjectSpace.watch_writes(roots) { }`: a turn's reply lists the values it changed in place
+   ("changed: todos (Hash, 3 entries)"). B7 is not built as a heap image: a block's ISeq cannot be dumped on its own
+   and loading ISeqs and environments is the binary loading 5.3 keeps out of the box. What it was for is done in the
+   driver instead: a proc over the session's top level, and a Hash's default proc, are kept as their source (found
+   by the ISeq's node id in Prism's tree) and evaluated again in the same top-level binding on restore, so they
+   share the session's locals as before; a proc over a method's or block's locals is still a loss. The proposals
+   are drafted in `ruby-core-proposals.md`, not sent.
