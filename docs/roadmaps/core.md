@@ -5,7 +5,7 @@ goal: "RAX on CRuby: Claude Code gets a tool that runs real CRuby 4.0.10 in a co
 ## Steps
 
 ### C1: Retire the interpreter
-status: todo
+status: done
 purpose: Delete the subset interpreter, its effect handler and their tests; keep CanonicalJSON, the journal, the blob store, the terminal sanitizer and the model adapter; rewrite AGENTS.md. Acceptance criteria: design, Plan, C1.
 
 ### C2: Linux guest launcher
