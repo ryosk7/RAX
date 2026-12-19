@@ -45,7 +45,7 @@ module G5P
   end
 
   # A Codex home per run: the person's login, no config, hooks, skills or MCP servers of theirs; in the rax arm the
-  # repository is added as a marketplace and the plugin installed, as README says.
+  # plugin is installed and the server added as README says, with approval off (codex exec cannot ask).
   def self.codex_home(arm, root)
     home = File.join(root, "codex-home")
     FileUtils.mkdir_p(home)
@@ -55,6 +55,13 @@ module G5P
       env = { "CODEX_HOME" => home }
       system(env, "codex", "plugin", "marketplace", "add", REPO, out: File::NULL, err: File::NULL, exception: true)
       system(env, "codex", "plugin", "add", "rax@rax", out: File::NULL, err: File::NULL, exception: true)
+      File.write(File.join(home, "config.toml"), <<~TOML, mode: "a")
+        [mcp_servers.rax]
+        command = #{File.join(REPO, 'bin', 'rax').inspect}
+        args = ["mcp"]
+        default_tools_approval_mode = "approve"
+        env = { RAX_HOME = #{File.join(root, 'rax-home').inspect} }
+      TOML
     end
     home
   end

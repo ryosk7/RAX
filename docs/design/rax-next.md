@@ -24,7 +24,13 @@ or Codex with a persistent runtime. RAX is a gem first and is shaped to become p
 - Hooks carry context only: SessionStart says what `.rax/` and the session hold; before compaction the session keeps
   what the LLM marked to keep, so it is not lost with the context.
 - Packaging: a Claude Code plugin and a Codex plugin (`plugin.json` + `mcp.json` + skills + hooks), both thin. The
-  gem's core names no vendor.
+  gem's core names no vendor. Codex 0.174 takes less from a plugin than this [measured]: it starts a plugin's stdio
+  server in the session's directory and resolves `./` there, passes no plugin root and declares no MCP roots, so the
+  server cannot both be found and know the project; it no longer runs plugin hooks (`plugin_hooks` removed), runs a
+  hook from `hooks.json` only after the person trusts it, and cancels MCP calls in `codex exec` unless the server's
+  `default_tools_approval_mode` is `approve`. The Codex plugin therefore carries the skill, and README adds the
+  server with `codex mcp add` and the hook to `hooks.json`. Hook output is JSON `additionalContext`, which both
+  read.
 
 ## 3. The Ruby the LLM writes
 

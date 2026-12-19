@@ -26,12 +26,23 @@ In Claude Code:
 /plugin install rax@rax
 ```
 
-In Codex, from a checkout of this repository:
+In Codex, from a checkout of this repository: the plugin brings the skill, `codex mcp add` the ruby tool (Codex
+starts a plugin's own server in the session's directory and cannot find it there), and an entry in
+`~/.codex/hooks.json` the session summary (Codex runs no plugin hooks, and asks you once to trust this one):
 
 ```
 codex plugin marketplace add /path/to/RAX
 codex plugin add rax@rax
+codex mcp add rax -- /path/to/RAX/bin/rax mcp
 ```
+
+```json
+{ "hooks": { "SessionStart": [ { "hooks": [
+  { "type": "command", "command": "/path/to/RAX/bin/rax hook session-start", "timeout": 10 } ] } ] } }
+```
+
+Codex asks before each call of the ruby tool; `default_tools_approval_mode = "approve"` under
+`[mcp_servers.rax]` in `~/.codex/config.toml` runs it without asking, which `codex exec` needs.
 
 Then check the host:
 

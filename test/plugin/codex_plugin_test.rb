@@ -4,36 +4,35 @@ require "test_helper"
 require "json"
 
 module Rax
-  # The Codex plugin (rax-next 2): .codex-plugin/plugin.json points at the skills, the MCP servers and the hooks that
-  # the Claude Code plugin uses too, and .agents/plugins/marketplace.json lists the repository as a local marketplace.
-  # Codex resolves a stdio server's command only as a bare name or a `./` path inside the plugin.
+  # The Codex plugin (rax-next 2) carries the skills; .agents/plugins/marketplace.json lists the repository as a local
+  # marketplace. Codex 0.174 starts a plugin's stdio server in the session's directory, resolves `./` there, passes no
+  # plugin root and declares no MCP roots, and it no longer runs plugin hooks; so the server is added with
+  # `codex mcp add` and the hook in hooks.json, as README says.
   class CodexPluginTest < Minitest::Test
     ROOT = File.expand_path("../..", __dir__)
 
     def json(path) = JSON.parse(File.read(File.join(ROOT, path)))
 
-    def test_the_manifest_points_at_files_that_exist
+    def test_the_manifest_points_at_the_skills
       manifest = json(".codex-plugin/plugin.json")
       assert_equal "rax", manifest["name"]
       assert_equal json(".claude-plugin/plugin.json")["version"], manifest["version"]
-      %w[skills mcpServers hooks].each do |key|
-        path = manifest.fetch(key)
-        assert path.start_with?("./"), key
-        assert File.exist?(File.join(ROOT, path)), "#{key}: #{path}"
-      end
-      assert_equal [".codex-plugin/plugin.json"], Dir.children(File.join(ROOT, ".codex-plugin")).map { ".codex-plugin/#{_1}" }
-    end
-
-    def test_the_mcp_server_is_bin_rax_by_a_contained_path
-      server = json(".mcp.json").dig("mcpServers", "rax")
-      assert_equal({ "command" => "./bin/rax", "args" => ["mcp"] }, server)
-      assert File.executable?(File.join(ROOT, "bin", "rax"))
+      assert_equal "./skills/", manifest["skills"]
+      assert File.exist?(File.join(ROOT, "skills", "ruby-workspace", "SKILL.md"))
+      assert_nil manifest["mcpServers"]
+      assert_equal ["plugin.json"], Dir.children(File.join(ROOT, ".codex-plugin"))
     end
 
     def test_the_marketplace_lists_the_repository
       market = json(".agents/plugins/marketplace.json")
       assert_equal [{ "source" => "local", "path" => "./" }], market["plugins"].map { _1["source"] }
       assert_equal ["rax"], market["plugins"].map { _1["name"] }
+    end
+
+    def test_readme_says_how_to_add_the_server_and_the_hook_to_codex
+      readme = File.read(File.join(ROOT, "README.md"))
+      assert_includes readme, "codex mcp add rax -- /path/to/RAX/bin/rax mcp"
+      assert_includes readme, "/path/to/RAX/bin/rax hook session-start"
     end
 
     # Codex shows the server's instructions on their own; the first 512 characters must stand alone (rax-next 2).

@@ -26,7 +26,8 @@ Every prompt ends with: "Work in the current directory. Your final reply is your
   Read, Write, Edit, Glob, Grep, Bash; the rax arm adds `--plugin-dir <this repository>` and the ruby and
   ruby_undo tools.
 - Codex: `codex exec --json --ephemeral --skip-git-repo-check --sandbox workspace-write` with a fresh `CODEX_HOME`
-  per run holding only the person's login; the rax arm installs the plugin there as README says.
+  per run holding only the person's login; the rax arm installs the plugin and adds the server there as README
+  says, with `default_tools_approval_mode = "approve"` (exec mode cannot ask).
 - A fresh `$RAX_HOME` per run. Each label stops itself past `G5P_BUDGET_USD` (default 30) of reported cost.
 
 ## Metrics per run

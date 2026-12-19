@@ -24,7 +24,19 @@ module Rax
     def hook(input = { "cwd" => @project, "hook_event_name" => "SessionStart" })
       out = StringIO.new
       status = Hook.session_start(stdin: StringIO.new(JSON.generate(input)), stdout: out, env: { "RAX_HOME" => @home })
-      [status, out.string]
+      return [status, ""] if out.string.empty?
+
+      [status, JSON.parse(out.string).dig("hookSpecificOutput", "additionalContext")]
+    end
+
+    def test_the_output_is_session_start_context_as_json
+      write_index("turns" => 1, "updated_at" => "x", "values" => [], "methods" => [], "modules" => [], "losses" => [])
+      out = StringIO.new
+      Hook.session_start(stdin: StringIO.new(JSON.generate("cwd" => @project)), stdout: out, env: { "RAX_HOME" => @home })
+      output = JSON.parse(out.string)
+      assert_equal ["hookSpecificOutput"], output.keys
+      assert_equal "SessionStart", output.dig("hookSpecificOutput", "hookEventName")
+      assert_match(/1 turns so far/, output.dig("hookSpecificOutput", "additionalContext"))
     end
 
     def write_index(index)
@@ -104,7 +116,8 @@ module Rax
       out, err, status = Open3.capture3({ "RAX_HOME" => @home, "RAX_RUBY" => RbConfig.ruby }, bin, "hook", "session-start",
                                         stdin_data: JSON.generate("cwd" => @project))
       assert status.success?, err
-      assert_match(/\AThis project has a persistent Ruby session \(the ruby tool\): 2 turns/, out)
+      assert_match(/\AThis project has a persistent Ruby session \(the ruby tool\): 2 turns/,
+                   JSON.parse(out).dig("hookSpecificOutput", "additionalContext"))
     end
 
     # Claude Code may start the server with no locale in the environment; paths must still be UTF-8.

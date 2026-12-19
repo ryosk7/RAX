@@ -6,7 +6,7 @@ require "rax/knowledge"
 require "rax/terminal"
 
 module Rax
-  # `rax hook session-start` (design 10.3): tells Claude in a few lines what the project's Ruby session holds.
+  # `rax hook session-start` (design 10.3): tells the model in a few lines what the project's Ruby session holds.
   # It reads only the project's index.json and starts no guest. It prints nothing for a project without a
   # session, and never fails the Claude Code session: errors go to $RAX_HOME/hook.log.
   module Hook
@@ -26,12 +26,17 @@ module Rax
         dir = input.is_a?(Hash) && input["cwd"].is_a?(String) ? input["cwd"] : (env["CLAUDE_PROJECT_DIR"] || Dir.pwd)
         project = Store.project_root(dir)
         index = Store.new(home, project).read_index
-        stdout.write(summary(index, Knowledge.note(project)))
+        text = summary(index, Knowledge.note(project))
+        stdout.write(JSON.generate(output(text)) + "\n") unless text.empty?
       rescue StandardError => e
         log(home, e)
       end
       0
     end
+
+    # Claude Code and Codex both read hook output as JSON whose additionalContext reaches the model; it is printed at
+    # startup, on resume and after a compaction of the context.
+    def output(text) = { "hookSpecificOutput" => { "hookEventName" => "SessionStart", "additionalContext" => text } }
 
     # knowledge: Knowledge.note for the project, or nil.
     def summary(index, knowledge = nil)

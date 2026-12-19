@@ -7,8 +7,6 @@
   },
   "repository": "https://github.com/ryosk7/RAX",
   "skills": "./skills/",
-  "mcpServers": "./.mcp.json",
-  "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "RAX",
     "shortDescription": "A persistent Ruby session per project",
