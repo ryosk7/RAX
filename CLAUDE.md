@@ -1,3 +1,5 @@
+@AGENTS.md
+
 <!-- rax: begin -->
 ## Ruby session (RAX)
 
