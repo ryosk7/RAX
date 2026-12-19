@@ -57,8 +57,44 @@ not keep those out. It is the same in every arm, but it is noise in all of them.
 So, for Codex: the README now installs the server alone. G5' still does not hold in Codex (+25.6%); what is left is
 Codex making several ruby calls where one shell command did.
 
+## One session, a shell entry: G5' holds in both (D-0026)
+
+`rax ruby -e '...'` from the agent's shell reaches the project's session through its host; `rax setup codex` and
+`rax setup claude` write the one setting that lets it run without a prompt (and outside the agent's sandbox) and a
+short section of AGENTS.md or CLAUDE.md. Same tasks, 3 repeats each; raw lines `results/codex-rax-shell.jsonl`,
+`results/claude-opus-rax-shell.jsonl` (the Claude Code arm gets the CLAUDE.md lines as `--append-system-prompt`).
+
+Codex 0.174.0, default model:
+
+| arm | success | turns | uncached input | total tokens | against plain |
+|---|---|---|---|---|---|
+| plain | 18/18 | 40 | 414,311 | 1,239,400 | - |
+| rax-noskill (MCP server only) | 18/18 | 47 | 336,953 | 1,557,125 | +25.6% |
+| rax-shell (`rax ruby`) | 18/18 | 34 | 326,747 | 1,090,349 | **-12.0%** |
+
+By task: m1 -33.8%, m2 -10.8%, m3 +11.0%, m4 +1.2%, m5 +5.1%, m6 -36.5%. Codex did each task in one `rax ruby` call
+(two in two runs), in the same shell step it uses without RAX, so the turns stopped growing; m3 to m5 stay near plain.
+
+Claude Code, Opus 5.5:
+
+| arm | success | turns | ruby turns | total tokens | cost (USD) | against plain |
+|---|---|---|---|---|---|---|
+| plain | 18/18 | 74 | 0 | 1,740,891 | 2.22 | - |
+| rax (plugin, MCP ruby tool) | 18/18 | 64 | 43 | 1,461,324 | 1.75 | -16.1% tokens, -21.3% cost |
+| rax-shell (`rax ruby`) | 18/18 | 54 | 20 | 1,176,821 | 1.48 | **-32.4% tokens, -33.3% cost** |
+
+By task against plain: m1 +12.1% (two of three runs did not use `rax ruby`), m2 -29.4%, m3 -7.1% (no run used it),
+m4 -52.3%, m5 -48.0%, m6 -55.0%.
+
+So G5' holds in both agents with the shell entry: equal success with fewer tokens. The plain and MCP arms were run
+earlier the same day with the same models and settings, not interleaved with these. Two runs of each tool were
+tried first (`results/*-rax-shell-probe.jsonl`). The first Claude Code probes failed because the runner passed an empty
+`--disallowedTools`, which took the next argument; they were dropped and the runner fixed. Sixteen Codex runs that
+stopped at the plan's usage limit before the model ran were dropped too; the runner now stops there instead.
+
 ## Spend
 
 Claude Code: 3.97 USD reported for the 36 counted runs, plus 0.23 USD for the smoke run, against the 5-25 USD
 estimate. Codex: the ChatGPT plan's usage, 36 runs plus about eight short runs to find how Codex starts plugin
-servers (`docs/design/rax-next.md` section 2); then 36 more for the two arms above, plus one smoke run.
+servers (`docs/design/rax-next.md` section 2); then 36 more for the two arms above, plus one smoke run; then 20 for rax-shell (two probes). Claude Code rax-shell:
+1.48 USD for 18 runs, 0.18 USD for the two probes, 0.93 USD for the two probes the runner broke.

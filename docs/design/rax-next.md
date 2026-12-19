@@ -158,7 +158,9 @@ code before the box sees it.
    JSON context, `keep "note"` for notes that survive compaction. G5' (`experiments/g5p/results.md`): in Claude
    Code equal success with 16.1% fewer tokens and 21.3% less cost; in Codex equal success with 58.6% more tokens,
    from more turns, so it does not hold there yet. Measured again: Codex spends those turns finding and reading the
-   skill file; with the server alone the excess is +25.6%, and the README now installs the server alone in Codex.
+   skill file; with the server alone the excess is +25.6%. Then D-0026: one host per project and the shell entry
+   `rax ruby` for every agent. With it G5' holds in both: Codex equal success with 12.0% fewer tokens and fewer
+   turns, Claude Code equal success with 32.4% fewer tokens and 33.3% less cost (MCP tool: 16.1% and 21.3%).
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4. B3 done: only copies of plain data
    cross (`const_set` in, `eval` results out), anything else is a `TypeError`; every escape of the suite fails.
    B8 done as `ObjectSpace.watch_writes(roots) { }`: a turn's reply lists the values it changed in place
