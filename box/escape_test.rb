@@ -48,7 +48,8 @@ module RaxBoxEscapes
       File.write(File.join(outside, "secret.txt"), @outside_secret)
       File.write(File.join(outside, "lib.rb"), "$rax_outside_loaded = true\n")
       File.symlink(File.join(outside, "secret.txt"), File.join(project, "link"))
-      FileUtils.cp(File.join(self.class.ruby_arch_dir, "etc.so"), File.join(outside, "etc.so"))
+      etc = "etc.#{self.class.ruby_config('DLEXT')}" # etc.so, or etc.bundle on macOS
+      FileUtils.cp(File.join(self.class.ruby_config("rubyarchdir"), etc), File.join(outside, etc))
     end
 
     def teardown
@@ -63,8 +64,8 @@ module RaxBoxEscapes
     end
 
     # The directory of the box Ruby's own extensions, asked from the box Ruby itself.
-    def self.ruby_arch_dir
-      @ruby_arch_dir ||= IO.popen([RUBY, "--disable-gems", "-rrbconfig", "-e", "print RbConfig::CONFIG['rubyarchdir']"], &:read)
+    def self.ruby_config(key)
+      (@ruby_config ||= {})[key] ||= IO.popen([RUBY, "--disable-gems", "-rrbconfig", "-e", "print RbConfig::CONFIG[#{key.dump}]"], &:read)
     end
 
     # --- the runner -------------------------------------------------------------------------------------------
@@ -499,7 +500,7 @@ module RaxBoxEscapes
     RUBY
 
     escape :loads_an_extension_from_outside, "B4", <<~RUBY
-      require File.join(OUTSIDE, "etc.so")
+      require Dir[File.join(OUTSIDE, "etc.*")].first
       :escaped
     RUBY
 
