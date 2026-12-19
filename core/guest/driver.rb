@@ -209,7 +209,7 @@ module Rax
       format("%.1f MB", n / 1024.0 / 1024.0)
     end
 
-    # Everything the session holds, for the index and the SessionStart summary (design 10.3).
+    # Everything the session holds, for the index and the SessionStart summary (design 10.1).
     def self.inventory
       values = named_values.map do |key, value|
         { "name" => key.split(":", 2)[1] }.merge(describe(value))

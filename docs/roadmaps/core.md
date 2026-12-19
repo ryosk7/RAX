@@ -2,6 +2,9 @@
 name: core
 goal: "RAX on CRuby: Claude Code gets a tool that runs real CRuby 4.0.10 in a contained, persistent per-project session, packaged as a plugin; RAX's own loop drives a local model over the same guest. Built to docs/design/rax-design.md (D-0010, D-0011, D-0012, D-0015, D-0016, D-0017). The steps of the previous design (the subset interpreter) are in the git history."
 ---
+
+All steps are done. Their acceptance criteria were in the design's section 16 of the time (git history); the
+current design (`docs/design/rax-design.md`) replaced the guest with `Ruby::Box`, and section 15 sums these steps up.
 ## Steps
 
 ### C1: Retire the interpreter

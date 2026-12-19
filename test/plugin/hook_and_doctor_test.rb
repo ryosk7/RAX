@@ -9,7 +9,7 @@ require "rax/doctor"
 require "support/guest_helper"
 
 module Rax
-  # The SessionStart hook from fixture indexes, and rax doctor (design 10.3, 10.5, 13).
+  # The SessionStart hook from fixture indexes, and rax doctor (design 10.1, 13).
   class HookAndDoctorTest < Minitest::Test
     include GuestHelper
 

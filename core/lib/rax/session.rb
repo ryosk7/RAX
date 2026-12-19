@@ -23,7 +23,7 @@ module Rax
     # What one call of `rax ruby` returns: the observation and whether it is an error.
     Reply = Data.define(:text, :error)
 
-    EPHEMERAL_NOTE = "ephemeral session: another Claude Code session owns this project's Ruby session; " \
+    EPHEMERAL_NOTE = "ephemeral session: another rax host owns this project's Ruby session; " \
                      "nothing from this one is kept"
 
     attr_reader :store, :limits, :turns
@@ -298,7 +298,7 @@ module Rax
       rescue Guest::Killed => e
         stop_guest
         return Reply.new(text: "the Ruby guest could not start or restore the session (#{e.message}); if this " \
-                               "keeps happening, ruby_reset starts a new session and archives this one", error: true)
+                               "keeps happening, `rax reset` starts a new session and archives this one", error: true)
       end
       @restore_pending = false
       background = @guest.take_output

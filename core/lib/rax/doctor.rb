@@ -6,7 +6,7 @@ require "rax/guest"
 require "rax/store"
 
 module Rax
-  # `rax doctor` (design 10.5): checks what the guest needs, runs one contained test turn in a temporary
+  # `rax doctor` (design 10.1): checks what the guest needs, runs one contained test turn in a temporary
   # project, and prints what to fix. Returns the exit status: 0 when everything works.
   module Doctor
     PIN = "4.0.10"

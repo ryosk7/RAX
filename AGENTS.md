@@ -10,8 +10,8 @@ guest.
 Design: docs/design/rax-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
 under experiments/. Read the sections your task names before writing code.
 Decisions: docs/decisions (one file each). They are fixed constraints: never contradict one; a change of scope or of
-a decision needs the person's OK first. Roadmap: docs/roadmaps/core.md; its steps (C1-C9) have their content and
-acceptance criteria in the design's section 16 under the same name.
+a decision needs the person's OK first. The current work is section 8 of docs/design/rax-next.md;
+docs/roadmaps/core.md is the earlier plan (C1-C11), done, and the design's section 15 sums it up.
 
 Architecture in one paragraph: the host (`rax host`, trusted Ruby) is one process per project, which every entry
 (`rax ruby`, `rax undo`, `rax reset`) reaches over a Unix socket and starts when none runs (D-0026; no MCP server,

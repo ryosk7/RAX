@@ -6,9 +6,9 @@ require "rax/knowledge"
 require "rax/terminal"
 
 module Rax
-  # `rax hook session-start` (design 10.3): tells the model in a few lines what the project's Ruby session holds.
+  # `rax hook session-start` (design 10.1): tells the model in a few lines what the project's Ruby session holds.
   # It reads only the project's index.json and starts no guest. It prints nothing for a project without a
-  # session, and never fails the Claude Code session: errors go to $RAX_HOME/hook.log.
+  # session, and never fails the agent's session: errors go to $RAX_HOME/hook.log.
   module Hook
     MAX_LINES = 40
     MAX_ITEMS = 12

@@ -66,7 +66,7 @@ module Rax
       write_atomic(path("project.json"), JSON.generate("project" => @project) + "\n") unless File.exist?(path("project.json"))
     end
 
-    # Takes the project's lock without waiting. True when this process now owns the session (design 8.6).
+    # Takes the project's lock without waiting. True when this process now owns the session (design 8.5).
     def lock!
       FileUtils.mkdir_p(@dir, mode: 0o700) # two hosts may start at once; the lock decides which one owns it
       file = File.open(path("lock"), File::RDWR | File::CREAT, 0o600)
@@ -119,7 +119,7 @@ module Rax
       nil
     end
 
-    # Moves the project's directory, edits included, to archive/ (design 8.7). Returns the archive's path.
+    # Moves the project's directory, edits included, to archive/ (design 8.6). Returns the archive's path.
     def archive!
       dest_root = File.join(@home, "archive")
       Dir.mkdir(dest_root, 0o700) unless File.directory?(dest_root)

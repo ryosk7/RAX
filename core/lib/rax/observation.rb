@@ -152,7 +152,7 @@ module Rax
       [*notes, "turn #{turn} not run: syntax error", clean(text)].join("\n")
     end
 
-    # The line after a restore (design 8.5).
+    # The line after a restore (design 8.4).
     def restored(turns:, methods:, modules:, values:, ms:, failed:, losses:)
       lines = ["restored session: #{turns} turns, #{methods} methods, #{modules} modules, #{values} values (#{ms(ms)})"]
       missing = Array(losses).map { "#{clean(_1['name'])} (not kept)" } +

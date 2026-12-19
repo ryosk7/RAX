@@ -6,7 +6,7 @@ require "rax/limits"
 require "rax/guest"
 
 module Rax
-  # Golden observations (design 7.4, 7.5, 8.5): fixed frames in, exact text out.
+  # Golden observations (design 7.4, 7.5, 8.4): fixed frames in, exact text out.
   class ObservationTest < Minitest::Test
     LIMITS = Limits.default
     NO_OUTPUT = Guest::Output.new(stdout: "", stderr: "", dropped: 0)
