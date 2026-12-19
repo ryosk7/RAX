@@ -1,7 +1,7 @@
 name: verify
 
-# The whole suite, the containment tests included, on every macOS release RAX supports (D-0012, D-0016).
-# Linux runs it with make verify on the development host.
+# Builds the box Ruby (CRuby v4.0.10 with the Ruby::Box patches, the rax-box branch of github.com/ryosk7/ruby) and
+# runs the whole suite and the escape suite with it, on Linux and on every macOS release RAX supports (D-0012, D-0016).
 
 on:
   workflow_dispatch:
@@ -12,13 +12,15 @@ permissions:
   contents: read
 
 jobs:
-  macos:
+  verify:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, macos-26]
+        os: [ubuntu-24.04, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 90
+    env:
+      BOX_PREFIX: ${{ github.workspace }}/../box-ruby
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -26,13 +28,30 @@ jobs:
           ruby-version: .ruby-version
       - name: Describe the runner
         run: |
-          sw_vers
-          uname -m
+          uname -a
           ruby -v
-      - name: make verify
-        run: make verify RUBY="$(ruby -e 'print RbConfig.ruby')"
-      - name: Sandbox denials logged during the run
-        if: failure()
+          rustc --version || true
+      - name: The box Ruby's commit
+        id: box
+        run: echo "sha=$(git ls-remote https://github.com/ryosk7/ruby.git refs/heads/rax-box | cut -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ${{ env.BOX_PREFIX }}
+          key: box-ruby-${{ matrix.os }}-${{ steps.box.outputs.sha }}
+      - name: Build dependencies (Linux)
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y autoconf bison pkg-config libyaml-dev libssl-dev libffi-dev zlib1g-dev libgmp-dev
+      - name: Build dependencies (macOS)
+        if: steps.cache.outputs.cache-hit != 'true' && runner.os == 'macOS'
         run: |
-          log show --last 15m --style compact --predicate 'eventMessage CONTAINS "Sandbox:"' 2>/dev/null \
-            | grep -i deny | sed -E 's/^[0-9-]+ [0-9:.]+ +//' | sort | uniq -c | sort -rn | head -80
+          brew install autoconf bison gmp libyaml openssl@3
+          echo "$(brew --prefix bison)/bin" >> "$GITHUB_PATH"
+          echo "CONFIGURE_ARGS=--with-opt-dir=$(brew --prefix openssl@3):$(brew --prefix libyaml):$(brew --prefix gmp)" >> "$GITHUB_ENV"
+      - name: Build the box Ruby
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: BASERUBY="$(ruby -e 'print RbConfig.ruby')" box/build-ruby "$RUNNER_TEMP/cruby/ruby" "$BOX_PREFIX"
+      - name: make verify
+        run: make verify BOX_RUBY="$BOX_PREFIX/bin/ruby"
+      - name: make box-escapes
+        run: make box-escapes RUBY="$(ruby -e 'print RbConfig.ruby')" BOX_RUBY="$BOX_PREFIX/bin/ruby"

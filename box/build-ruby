@@ -4,8 +4,9 @@
 #
 #   box/build-ruby [SOURCE_DIR] [PREFIX]
 #
-# SOURCE_DIR defaults to ~/dev/cruby/ruby (cloned at tag v4.0.10 if absent), PREFIX to ~/dev/cruby/install. The build
-# is out of tree in SOURCE_DIR/../build. A base Ruby is needed to build from git: BASERUBY, else ruby on PATH.
+# SOURCE_DIR defaults to ~/dev/cruby/ruby (cloned from the rax-box branch of github.com/ryosk7/ruby if absent),
+# PREFIX to ~/dev/cruby/install. The build is out of tree in SOURCE_DIR/../build. A base Ruby is needed to build from
+# git: BASERUBY, else ruby on PATH. CONFIGURE_ARGS are passed to configure (on macOS, Homebrew's openssl and the like).
 # YJIT needs rustc. Debian/Ubuntu packages: autoconf bison pkg-config rustc libyaml-dev libssl-dev libffi-dev zlib1g-dev
 # libgmp-dev.
 set -eu
@@ -15,20 +16,21 @@ prefix=${2:-$HOME/dev/cruby/install}
 baseruby=${BASERUBY:-$(command -v ruby || true)}
 [ -n "$baseruby" ] || { echo "build-ruby: no base Ruby; set BASERUBY" >&2; exit 1; }
 
+fork=https://github.com/ryosk7/ruby.git
 if [ ! -d "$src" ]; then
-  git clone --depth 1 --branch v4.0.10 https://github.com/ruby/ruby.git "$src"
+  git clone --depth 1 --branch rax-box "$fork" "$src"
 fi
-if git -C "$src" rev-parse --verify --quiet rax-box >/dev/null; then
-  git -C "$src" switch rax-box
-else
-  git -C "$src" switch -c rax-box v4.0.10
+if ! git -C "$src" rev-parse --verify --quiet rax-box >/dev/null; then
+  git -C "$src" fetch --depth 1 "$fork" rax-box:rax-box
 fi
+git -C "$src" switch rax-box
 
 (cd "$src" && ./autogen.sh)
 build="$src/../build"
 mkdir -p "$build"
 cd "$build"
-"$src/configure" --prefix="$prefix" --disable-install-doc --enable-yjit --with-baseruby="$baseruby"
+# shellcheck disable=SC2086 # CONFIGURE_ARGS is a list of words
+"$src/configure" --prefix="$prefix" --disable-install-doc --enable-yjit --with-baseruby="$baseruby" ${CONFIGURE_ARGS:-}
 make -j"$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
 make install
 "$prefix/bin/ruby" -v
