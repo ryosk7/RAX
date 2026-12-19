@@ -92,6 +92,12 @@ each useful alone:
   Linux), file mutators, `chdir`, `IO.for_fd`, `ioctl`, `syscall`, process creation, sockets, name lookup and
   extension loading. RAX's box policy is one such callback; a sandboxing gem or an embedder would be others.
 
+A lesson for where the file hooks sit: they must judge where a path ends up, not how it is spelled. RAX's first
+fuzz runs of the gates (random file calls on paths that try every way out) found a box changing `.git/` through a
+link to it and through a hard link to one of its files, and a hard link that would give a standard library file a
+writable name; the walk now reports where it ended, and a hard link's source is gated as a write (commit `6164ccb`).
+The fuzz test runs in RAX's CI on Linux and macOS.
+
 Where each hook sits is in commits `e5c332e` (B1, B2) and `9f1137c` (B4). Not proposed: B3 (copy-only crossing),
 B5 (budgets and an uncatchable stop) and the journal, which are policy rather than mechanism.
 
