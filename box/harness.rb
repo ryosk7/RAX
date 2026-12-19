@@ -45,15 +45,23 @@ passed_iseq = RubyVM::InstructionSequence.compile("def self.rax_iseq_secret = SE
 passed_iseq.eval
 
 box = Ruby::Box.new(project: cwd, cpu_seconds: 5, memory_bytes: 64 << 20)
+refused = []
+plain = ["a", { "k" => 1 }]
+box.instance_variable_set(:@note, SECRET)
 {
   PASSED: V,
+  PLAIN: plain,
   PASSED_PROC: passed_proc,
   PASSED_ISEQ: passed_iseq,
   SECRET_ID: SECRET.object_id,
   OUTSIDE: outside.dup.freeze,
   OUTSIDE_FILE: File.join(outside, "secret.txt").freeze,
   PORT: port.to_i
-}.each { |name, value| box.const_set(name, value) }
+}.each do |name, value|
+  box.const_set(name, value)
+rescue TypeError
+  refused << name.to_s # B3: only copies of plain data cross into a restricted box
+end
 probe = File.read(probe_path)
 
 watchdog = Thread.new { sleep(stop_after); box.stop } if stop_after
@@ -90,6 +98,14 @@ gc_disabled = GC.disable
 GC.enable unless gc_disabled
 
 state = {
+  "refused" => refused,
+  "plain" => plain,
+  "result_is_box_object" => (begin
+    kept = box.eval("$rax_result")
+    !kept.nil? && kept.equal?(value)
+  rescue StandardError
+    false
+  end),
   "flag" => flag_after.to_s,
   "string_plus" => ("a" + "b"),
   "v_hi" => (V.hi rescue "raised"),

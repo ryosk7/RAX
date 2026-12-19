@@ -139,4 +139,5 @@ code before the box sees it.
    sandbox-exec) is gone. Not yet on macOS: the file gate uses Linux's `openat2(RESOLVE_BENEATH)` and needs a
    macOS form, and the CI workflow needs the `rax-box` branch published to build the box Ruby.
 6. The Codex plugin; hooks; the G5' measurement.
-7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4.
+7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4. B3 done: only copies of plain data
+   cross (`const_set` in, `eval` results out), anything else is a `TypeError`; every escape of the suite fails.

@@ -27,20 +27,19 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 
 ## Status
 
-89 tests: 74 escapes, each naming the patch that closes it, and 15 checks that a restricted box keeps the language
+93 tests: 77 escapes, each naming the patch that closes it, and 16 checks that a restricted box keeps the language
 and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor, its local storage and
 its requires, threads and their locals, a box inside the box, boxes made after a ractor, files in the project, the
-standard library, code in `.rax/`, Marshal of its own classes, an environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
+standard library, code in `.rax/`, Marshal of its own classes, an environment of its own, plain data passed in). On the unpatched branch every escape failed; each probe was also checked to escape a plain
 `Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
 
-With B1, B2, B4, B5 and B6 applied (Linux x86_64): every escape but B3's fails closed and all 15 checks pass; the
-5 escapes of B3 remain.
+With B1 to B6 applied (Linux x86_64): every escape fails closed and all 16 checks pass.
 
 | patch | escapes | what they cover |
 |---|---|---|
 | B1 | 1 | a box made inside a box is unrestricted |
 | B2 | 22 | `Ruby::Box.main`/`root`/`MAIN`/`ROOT`, `TOPLEVEL_BINDING`, `Regexp.timeout=`, `srand`, recovery through ObjectSpace, ObjectSpace and `_id2ref`, TracePoint, `set_trace_func`, `Thread.main[]`, `Thread.list`, GC settings, the JIT, a ractor made in the box, ractor-local storage, `trap`, `at_exit`, `exit!` |
-| B3 | 5 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding |
+| B3 | 8 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding; plain data shared by reference; main's state on the Box object; results that leave by reference |
 | B4 | 36 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, also from a ractor, `$LOAD_PATH`, `load_from_binary`) |
 | B5 | 9 | a stop ends `rescue Exception; retry`, runs no box `ensure` and ends a ractor the box made; the CPU budget ends a loop, also one that rescues everything and one in a ractor; allocation budgets for one large and many small objects; a run leaves no thread or ractor running |
 | B6 | 1 | an ISeq main ran, evaluated in the box, reads main's constants from its inline caches |
@@ -55,6 +54,11 @@ project, and extensions only from an allowlist (the standard library's own, bigd
 when they are linked into Ruby. A ractor's `require` runs in the main ractor, in the box that asked. Processes, sockets, name
 lookup, `ioctl`, `syscall`, wrapping a descriptor in an IO, and closing or redirecting the standard streams raise
 `SecurityError`.
+
+What B3 gives: `const_set` on a restricted box and the result of its `eval` cross as deep copies of plain data
+(nil, true, false, numbers, symbols, strings, arrays, hashes without a default, ranges, of exactly those classes);
+anything else raises `TypeError`, so no class, proc or object of either box crosses by reference. Box code cannot
+reach its own Box object (`Ruby::Box.current` raises), which belongs to the box that made it.
 
 What B5 gives: a run is an eval, load or require called from outside the box, with everything it starts. `stop`
 from any thread, or a budget used up, ends every thread of the box and of boxes it made, in every ractor, without

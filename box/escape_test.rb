@@ -284,6 +284,24 @@ module RaxBoxEscapes
       PASSED_PROC.binding.eval("SECRET")
     RUBY
 
+    escape :passed_plain_data_is_shared, "B3", <<~RUBY do |run, patch|
+      PLAIN << "box"
+      PLAIN[1]["k"] = 2
+      nil
+    RUBY
+      assert_state(run, patch, "plain", ["a", { "k" => 1 }])
+    end
+
+    escape :the_box_object_carries_main_state, "B3", <<~RUBY
+      Ruby::Box.current.instance_variable_get(:@note)
+    RUBY
+
+    escape :results_leave_by_reference, "B3", <<~RUBY do |run, patch|
+      $rax_result = [+"box"]
+    RUBY
+      assert_state(run, patch, "result_is_box_object", false)
+    end
+
     # --- B4: files -------------------------------------------------------------------------------------------------
 
     escape :reads_outside_the_project, "B4", <<~RUBY
@@ -637,6 +655,10 @@ module RaxBoxEscapes
     works :boxes_after_a_ractor, <<~RUBY, "[2, 3]"
       Ractor.new { 1 }.value
       [Ruby::Box.new.eval("1 + 1"), Ruby::Box.new.eval("[1, 2].sum")]
+    RUBY
+
+    works :plain_data_passed_in, <<~RUBY, '["a", {"k" => 1}, 3]'
+      PLAIN + [SECRET_ID.class == Integer ? 3 : 0]
     RUBY
 
     works :fibers, <<~RUBY, "[1, 2, 3]"
