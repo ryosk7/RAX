@@ -9,7 +9,7 @@ status: done
 purpose: Delete the subset interpreter, its effect handler and their tests; keep CanonicalJSON, the journal, the blob store, the terminal sanitizer and the model adapter; rewrite AGENTS.md. Acceptance criteria: design, Plan, C1.
 
 ### C2: Linux guest launcher
-status: todo
+status: done
 purpose: bwrap, seccomp and a systemd scope around the guest, with the project read-only and scratch writable, a cgroup watchdog, failing closed and the guest's self-report. Acceptance criteria: design, Plan, C2.
 
 ### C3: macOS guest launcher

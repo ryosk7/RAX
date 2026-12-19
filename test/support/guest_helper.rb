@@ -1,0 +1,72 @@
+# frozen_string_literal: true
+
+require "tmpdir"
+require "fileutils"
+require "rax/guest"
+
+# Real guests for tests (design 13): a project with a file, scratch, and an outside directory with a secret,
+# all in fresh temporary directories that are real paths.
+module GuestHelper
+  MiB = 1024 * 1024
+
+  def make_dirs
+    @root = File.realpath(Dir.mktmpdir("rax-test-"))
+    @project = File.join(@root, "project")
+    @scratch = File.join(@root, "scratch")
+    @outside = File.join(@root, "outside")
+    [@project, @scratch, @outside].each { Dir.mkdir(_1, 0o700) }
+    File.write(File.join(@project, "a.txt"), "hello\n")
+    @secret = File.join(@outside, "secret.txt")
+    File.write(@secret, "rax-test-secret\n")
+  end
+
+  def remove_dirs
+    @guests&.each(&:kill)
+    FileUtils.rm_rf(@root) if @root
+  end
+
+  def test_limits(**over)
+    Rax::Limits.default.with(memory_bytes: 512 * MiB, scratch_bytes: 64 * MiB, scratch_file_bytes: 32 * MiB,
+                             soft_ms: 10_000, hard_extra_ms: 3000, nofile: 64, tasks: 64, boot_ms: 20_000, **over)
+  end
+
+  def spec(**over)
+    Rax::Guest::Spec.new(ruby: Rax::RubyInstall.current, project: @project, scratch: @scratch, limits: test_limits(**over))
+  end
+
+  def start_guest(launcher: Rax::Guest.launcher, **over)
+    guest = Rax::Guest.start(spec(**over), launcher: launcher)
+    (@guests ||= []) << guest
+    guest
+  end
+
+  def run_frame(turn, code, soft_ms: 10_000)
+    { "t" => "run", "turn" => turn, "code" => code, "soft_ms" => soft_ms, "value_chars" => 2000,
+      "snapshot_ms" => 2000, "snapshot_bytes" => 64 * MiB }
+  end
+
+  # Runs code in a fresh guest (or the one given) and returns the result frame; the value's text holds what
+  # the code returned.
+  def run_in_guest(code, guest: nil, turn: 1, soft_ms: 10_000, timeout_ms: 20_000)
+    guest ||= start_guest
+    guest.request(run_frame(turn, code, soft_ms: soft_ms), timeout_ms: timeout_ms)
+  end
+
+  # Ruby that returns "ALLOWED ..." or the errno name of the failure.
+  def attempt(body)
+    <<~RUBY
+      begin
+        r = (#{body})
+        "ALLOWED \#{r.inspect[0, 100]}"
+      rescue SystemCallError => e
+        e.class.name.split("::").last
+      rescue SocketError, IOError, NotImplementedError => e
+        e.class.name
+      end
+    RUBY
+  end
+
+  def value_of(reply) = reply.dig("value", "text")
+  def linux? = RUBY_PLATFORM.include?("linux")
+  def macos? = RUBY_PLATFORM.include?("darwin")
+end

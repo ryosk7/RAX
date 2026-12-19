@@ -33,16 +33,34 @@ module Rax
 
     # The host never evaluates or reflectively dispatches anything: what the
     # guest produces is data (design 3.2, 11 T5). The guest's driver, which
-    # does evaluate the LLM's code, lives outside core/lib.
-    FORBIDDEN = /\b(?:eval|instance_eval|class_eval|module_eval|instance_exec|class_exec|send|__send__|public_send|
-                   define_method|const_get|binding)\b/x
+    # does evaluate the LLM's code, lives outside core/lib. Checked on the
+    # syntax tree: no call of these methods, and no symbol naming one (which
+    # could reach it through Kernel#method), except the names
+    # Rax::Analysis matches in the LLM's source, which it never calls.
+    FORBIDDEN = %i[eval instance_eval class_eval module_eval instance_exec class_exec send __send__ public_send
+                   define_method const_get binding].freeze
+    NAME_LISTS = { "analysis.rb" => "DEFINING_CALLS" }.freeze
 
     def test_the_core_has_no_eval_or_reflective_dispatch
+      require "prism"
       offenders = core_files.flat_map do |file|
-        File.readlines(file).each_with_index.filter_map do |line, i|
-          code = line.sub(/#.*/, "")
-          "#{File.basename(file)}:#{i + 1}: #{line.strip}" if code.match?(FORBIDDEN)
+        tree = Prism.parse_file(file).value
+        exempt = NAME_LISTS[File.basename(file)]
+        found = []
+        walk = lambda do |node, in_list|
+          case node
+          when Prism::CallNode
+            found << "#{File.basename(file)}:#{node.location.start_line}: call of #{node.name}" if FORBIDDEN.include?(node.name)
+          when Prism::SymbolNode
+            if FORBIDDEN.include?(node.unescaped.to_sym) && !in_list
+              found << "#{File.basename(file)}:#{node.location.start_line}: symbol :#{node.unescaped}"
+            end
+          end
+          in_list ||= node.is_a?(Prism::ConstantWriteNode) && node.name.to_s == exempt
+          node.compact_child_nodes.each { walk.call(_1, in_list) }
         end
+        walk.call(tree, false)
+        found
       end
       assert_empty offenders
     end
