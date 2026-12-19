@@ -29,7 +29,7 @@ status: done
 purpose: The per-project store, journal, snapshots, definition statements, restore, lock and ephemeral sessions, reset, the index. Acceptance criteria: design, Plan, C6.
 
 ### C7: MCP server and plugin
-status: todo
+status: done
 purpose: rax mcp, the ruby and ruby_reset tools, the SessionStart hook, the skill, the marketplace and rax doctor. Acceptance criteria: design, Plan, C7.
 
 ### C8: The standalone loop on CRuby

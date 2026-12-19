@@ -722,9 +722,9 @@ platforms.
 
 `rax mcp` (stdio JSON-RPC, at the MCP revision Claude Code negotiates, checked against the specification), the tools
 (10.2), the hook (10.3), the skill (10.4), the marketplace and `rax doctor` (10.5). Accepted when the scripted MCP
-client passes, and the person has installed the plugin and used it in a real Claude Code session. (A real
-`claude -p --plugin-dir` session called the ruby tool and answered right on 2026-12-19; whether that is enough waits
-for the person, D-0020.)
+client passes, and the person has installed the plugin and used it in a real Claude Code session. The person
+accepted instead a real `claude -p --plugin-dir` session that called the ruby tool and answered right (2026-12-19,
+D-0020).
 
 ### C8: The standalone loop on CRuby
 
