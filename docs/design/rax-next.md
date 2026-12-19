@@ -15,6 +15,11 @@ or Codex with a persistent runtime. RAX is a gem first and is shaped to become p
 
 ## 2. Why MCP, and what rides on it
 
+D-0026 changes the entry: one host process per project owns the session, and every agent reaches it through the
+shell command `rax ruby` (one allow rule per agent, AGENTS.md for what it is for); Claude Code keeps the MCP tool as
+a client of the same host. Codex's sandbox does deny `connect()`, but a Codex rule with `decision = "allow"` runs
+`rax ruby` outside it. What follows is the reasoning behind D-0025, kept as it was.
+
 - Codex's shell sandbox denies `connect()` on every socket and has no way for a plugin to put a command on PATH; a
   stdio MCP server is the only path that runs unsandboxed, needs no user configuration and stays alive [measured on
   Codex 0.174: `codex sandbox`; source `linux-sandbox/src/seccomp.rs`]. In Claude Code both work, but models given

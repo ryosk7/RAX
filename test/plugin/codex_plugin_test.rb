@@ -6,8 +6,8 @@ require "json"
 module Rax
   # The Codex plugin (rax-next 2) carries the skills; .agents/plugins/marketplace.json lists the repository as a local
   # marketplace. Codex 0.174 starts a plugin's stdio server in the session's directory, resolves `./` there, passes no
-  # plugin root and declares no MCP roots, and it no longer runs plugin hooks; so the server is added with
-  # `codex mcp add` and the hook in hooks.json, as README says.
+  # plugin root and declares no MCP roots, and it no longer runs plugin hooks. Codex reaches the session through
+  # `rax ruby` instead (D-0026): `rax setup codex` writes the rule and AGENTS.md lines, and the hook goes in hooks.json.
   class CodexPluginTest < Minitest::Test
     ROOT = File.expand_path("../..", __dir__)
 
@@ -29,10 +29,26 @@ module Rax
       assert_equal ["rax"], market["plugins"].map { _1["name"] }
     end
 
-    def test_readme_says_how_to_add_the_server_and_the_hook_to_codex
+    def test_readme_says_how_to_set_up_codex_and_the_hook
       readme = File.read(File.join(ROOT, "README.md"))
-      assert_includes readme, "codex mcp add rax -- /path/to/RAX/bin/rax mcp"
+      assert_includes readme, "rax setup codex"
       assert_includes readme, "/path/to/RAX/bin/rax hook session-start"
+    end
+
+    def test_setup_writes_the_rule_and_one_guide_section
+      require "rax/setup"
+      require "tmpdir"
+      require "stringio"
+      Dir.mktmpdir do |home|
+        File.write(File.join(home, "AGENTS.md"), "# mine\n")
+        2.times { assert_equal 0, Setup.codex(home: home, out: StringIO.new) }
+        rule = File.read(File.join(home, "rules", "rax.rules"))
+        assert_includes rule, %(prefix_rule(pattern = [["rax", #{Setup::BIN.dump}], ["ruby", "undo"]], decision = "allow"))
+        agents = File.read(File.join(home, "AGENTS.md"))
+        assert agents.start_with?("# mine\n\n")
+        assert_equal 1, agents.scan(Setup::BEGIN_MARK).size
+        assert_includes agents, "rax ruby -e"
+      end
     end
 
     # Codex shows the server's instructions on their own; the first 512 characters must stand alone (rax-next 2).

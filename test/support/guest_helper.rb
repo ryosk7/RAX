@@ -3,6 +3,7 @@
 require "tmpdir"
 require "fileutils"
 require "rax/guest"
+require "rax/client"
 
 # Real guests for tests (design 13): a project with a file, a journal directory, and an outside directory with a
 # secret, all in fresh temporary directories that are real paths.
@@ -22,6 +23,7 @@ module GuestHelper
 
   def remove_dirs
     @guests&.each(&:kill)
+    Rax::Client.new(project: @project, home: @home).stop if @home && @project # a host an entry started for the test
     FileUtils.rm_rf(@root) if @root
   end
 

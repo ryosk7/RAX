@@ -2,6 +2,7 @@
 
 require "json"
 require "rax/session"
+require "rax/client"
 
 module Rax
   # `rax mcp` (design 10.2): the MCP server Claude Code starts over stdio. Newline-delimited JSON-RPC 2.0; the
@@ -70,7 +71,7 @@ module Rax
       @log = log
       @write = Mutex.new
       @project = project
-      @session_factory = session_factory || ->(dir) { Session.new(project: dir) }
+      @session_factory = session_factory || ->(dir) { Client.new(project: dir) }
       @session = nil
       @session_lock = Mutex.new
       @threads = []
@@ -177,7 +178,7 @@ module Rax
           return tool_error("unknown tool #{params['name'].to_s[0, 100]}")
         end
       { "content" => [{ "type" => "text", "text" => reply.text }], "isError" => reply.error }
-    rescue ContainmentUnavailable, JournalFailure, JournalCorrupt, ArgumentError => e
+    rescue ContainmentUnavailable, JournalFailure, JournalCorrupt, ArgumentError, HostUnavailable => e
       tool_error("the ruby tool cannot run: #{e.message}")
     end
 

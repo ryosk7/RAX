@@ -7,7 +7,11 @@ module Rax
   module CLI
     USAGE = <<~TEXT
       usage: rax <command>
+        ruby [-e CODE] [--timeout S]
+                              run Ruby in this project's persistent session (CODE, or stdin) and print what it did
         mcp                   the MCP server Claude Code starts (stdio)
+        setup codex           let Codex run `rax ruby` (a rule) and tell it what for (AGENTS.md)
+        host PROJECT          the process that owns a project's session; entries start it when it is not running
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (Claude Code's SessionStart hook)
         doctor                check the requirements and run a contained test turn
@@ -22,9 +26,20 @@ module Rax
       case command
       when "mcp"
         require "rax/mcp"
-        Guest.stdio # before the server takes $stdin and $stdout: the box's fd 0, 1 and 2 are not the wire
         MCP.new.run
         0
+      when "ruby"
+        ruby(rest)
+      when "host"
+        return usage unless rest.size == 1
+
+        require "rax/host"
+        Host.serve(project: rest.first, idle_s: (ENV["RAX_HOST_IDLE_S"] || Host::IDLE_S).to_f)
+      when "setup"
+        return usage unless rest == ["codex"]
+
+        require "rax/setup"
+        Setup.codex
       when "hook"
         return usage unless rest == ["session-start"]
 
@@ -51,31 +66,36 @@ module Rax
       2
     end
 
-    def undo(dir)
-      require "rax/session"
-      session = Session.new(project: Store.project_root(dir))
-      if session.ephemeral?
-        warn "rax: another session owns this project's Ruby session; use its ruby_undo tool, or close it first"
-        return 1
+    # `rax ruby`: the entry any agent reaches from its shell (D-0026). The code comes from -e or stdin.
+    def ruby(args)
+      code = nil
+      timeout = nil
+      until args.empty?
+        case (arg = args.shift)
+        when "-e" then code = args.shift or return usage
+        when "--timeout" then timeout = Integer(args.shift.to_s, exception: false) or return usage
+        else return usage
+        end
       end
-      reply = session.undo
-      puts reply.text
-      reply.error ? 1 : 0
-    ensure
-      session&.close
+      code ||= $stdin.read
+      print_reply(client(Dir.pwd).run(code, timeout_s: timeout))
     end
 
-    def reset(dir)
-      require "rax/session"
-      session = Session.new(project: Store.project_root(dir))
-      if session.ephemeral?
-        warn "rax: another session owns this project's Ruby session; close that Claude Code session first"
-        return 1
-      end
-      puts session.reset.text
-      0
-    ensure
-      session&.close
+    def undo(dir) = print_reply(client(dir).undo)
+    def reset(dir) = print_reply(client(dir).reset)
+
+    def client(dir)
+      require "rax/client"
+      Client.new(project: Store.project_root(dir))
+    end
+
+    def print_reply(reply)
+      text = reply.text
+      $stdout.write(text.end_with?("\n") || text.empty? ? text : "#{text}\n")
+      reply.error ? 1 : 0
+    rescue HostUnavailable => e
+      warn "rax: #{e.message}"
+      1
     end
   end
 end

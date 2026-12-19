@@ -68,8 +68,7 @@ module Rax
 
     # Takes the project's lock without waiting. True when this process now owns the session (design 8.6).
     def lock!
-      FileUtils.mkdir_p(File.join(@home, "projects"), mode: 0o700)
-      Dir.mkdir(@dir, 0o700) unless File.directory?(@dir)
+      FileUtils.mkdir_p(@dir, mode: 0o700) # two hosts may start at once; the lock decides which one owns it
       file = File.open(path("lock"), File::RDWR | File::CREAT, 0o600)
       if file.flock(File::LOCK_EX | File::LOCK_NB)
         @lock = file

@@ -27,22 +27,22 @@ In Claude Code:
 /plugin install rax@rax
 ```
 
-In Codex, from a checkout of this repository: `codex mcp add` the ruby tool, and an entry in `~/.codex/hooks.json`
-the session summary (Codex runs no plugin hooks, and asks you once to trust this one). The server's instructions
-are enough there; the plugin, which only brings the skill, makes Codex spend turns finding and reading the skill
-file (experiments/g5p/results.md), so leave it out unless you want the skill's text:
+In Codex, from a checkout of this repository, put `bin/` on PATH and run `rax setup codex`. It writes
+`~/.codex/rules/rax.rules`, which lets `rax ruby` run outside Codex's sandbox (the box contains it), and a short
+section of `~/.codex/AGENTS.md` that says what `rax ruby` is for. Codex then calls `rax ruby -e '...'` from its
+shell and reaches the same session as Claude Code's ruby tool (D-0026). The MCP server and the plugin are not needed
+there: with them Codex spent more turns (experiments/g5p/results.md). Add the session summary with an entry in
+`~/.codex/hooks.json` (Codex runs no plugin hooks, and asks you once to trust this one):
 
 ```
-codex mcp add rax -- /path/to/RAX/bin/rax mcp
+export PATH="/path/to/RAX/bin:$PATH"
+rax setup codex
 ```
 
 ```json
 { "hooks": { "SessionStart": [ { "hooks": [
   { "type": "command", "command": "/path/to/RAX/bin/rax hook session-start", "timeout": 10 } ] } ] } }
 ```
-
-Codex asks before each call of the ruby tool; `default_tools_approval_mode = "approve"` under
-`[mcp_servers.rax]` in `~/.codex/config.toml` runs it without asking, which `codex exec` needs.
 
 Then check the host:
 
