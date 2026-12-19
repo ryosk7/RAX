@@ -41,6 +41,18 @@ module Rax
       assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> "HELLO\\n" \(String, 6 B\)\nassigned: x \(String, 6 B\)\z/, r.text)
     end
 
+    # A reply frame larger than a pipe's buffer (the snapshot of a big value) must arrive whole: fd 4 can be
+    # non-blocking, where one syswrite writes only part of it.
+    def test_a_big_value_comes_back_in_one_frame
+      s = open_session
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      r = s.run("big = Array.new(200) { |i| i.to_s * 5000 }\nbig.sum(&:bytesize)")
+      refute r.error, r.text
+      assert_match(/\Aturn 1 ok/, r.text)
+      assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 5
+      assert_match(/=> 200 /, s.run("big.size").text)
+    end
+
     def test_a_syntax_error_does_not_reach_the_guest_or_use_a_turn
       s = open_session
       r = s.run("def f(")

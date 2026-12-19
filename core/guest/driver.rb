@@ -16,7 +16,7 @@ module Rax
     # Methods captured at boot and called with bind_call, so that the LLM's monkey patches do not change the
     # driver's own I/O, dumping and reflection (design 6.1).
     M = {
-      syswrite: IO.instance_method(:syswrite),
+      write: IO.instance_method(:write),
       gets: IO.instance_method(:gets),
       flush: IO.instance_method(:flush),
       klass: Kernel.instance_method(:class),
@@ -69,7 +69,7 @@ module Rax
 
     def self.send_frame(frame)
       line = JSON_GENERATE.call(frame)
-      call(:syswrite, S.output, line + "\n")
+      call(:write, S.output, line + "\n") # write, not syswrite: fd 4 may be non-blocking, and write finishes a partial write
     end
 
     def self.read_frame
