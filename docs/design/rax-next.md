@@ -130,6 +130,7 @@ code before the box sees it.
    resolves class paths in its caller's box and a top-level ISeq is bound to the first box that evaluates it (B6);
    the guest is a restricted box of the MCP server's process, the session's snapshots and restore run in it, and
    the box journals its writes, which `ruby_undo` and `rax undo` put back. The OS guest (bwrap, seccomp,
-   sandbox-exec) is gone. Not yet verified on macOS.
+   sandbox-exec) is gone. Not yet on macOS: the file gate uses Linux's `openat2(RESOLVE_BENEATH)` and needs a
+   macOS form, and the CI workflow needs the `rax-box` branch published to build the box Ruby.
 6. The Codex plugin; hooks; the G5' measurement.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4.
