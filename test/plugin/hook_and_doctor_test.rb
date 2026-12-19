@@ -54,7 +54,7 @@ module Rax
       %w[sales.rb todo.rb].each { File.write(File.join(@project, ".rax", _1), "") }
       File.write(File.join(@project, ".rax", "sales.rb"), "# Monthly sales totals\n")
       File.write(File.join(@project, ".rax", "notes.md"), "")
-      assert_equal [0, "This project's .rax already holds Ruby knowledge, loaded into the ruby tool's session:\n" \
+      assert_equal [0, "This project's .rax already holds Ruby knowledge, loaded into the session `rax ruby` reaches:\n" \
                        "- .rax/sales.rb: Monthly sales totals\n- .rax/todo.rb\n" \
                        "Use it where it fits instead of redoing the work.\n"], hook
       write_index("turns" => 2, "updated_at" => "x", "values" => [], "methods" => [], "modules" => [], "losses" => [])
@@ -70,12 +70,12 @@ module Rax
       status, text = hook
       assert_equal 0, status
       assert_equal <<~TEXT, text
-        This project has a persistent Ruby session (the ruby tool): 12 turns so far, last at 2026-12-19T01:02:03Z.
+        This project has a persistent Ruby session (`rax ruby`): 12 turns so far, last at 2026-12-19T01:02:03Z.
         values: todos (Hash, 214 entries)
         methods: Object#scan/1 turn-0003.rb:2
         classes and modules: class TodoScan
         not kept across restarts: index
-        These are still defined in the session; use them from the ruby tool instead of recomputing them.
+        These are still defined in the session; use them from `rax ruby` instead of recomputing them.
       TEXT
     end
 
@@ -116,26 +116,8 @@ module Rax
       out, err, status = Open3.capture3({ "RAX_HOME" => @home, "RAX_RUBY" => RbConfig.ruby }, bin, "hook", "session-start",
                                         stdin_data: JSON.generate("cwd" => @project))
       assert status.success?, err
-      assert_match(/\AThis project has a persistent Ruby session \(the ruby tool\): 2 turns/,
+      assert_match(/\AThis project has a persistent Ruby session \(`rax ruby`\): 2 turns/,
                    JSON.parse(out).dig("hookSpecificOutput", "additionalContext"))
-    end
-
-    # Claude Code may start the server with no locale in the environment; paths must still be UTF-8.
-    def test_the_server_through_bin_rax_without_a_locale
-      Dir.mkdir(File.join(@project, ".git")) unless File.exist?(File.join(@project, ".git"))
-      bin = File.expand_path("../../bin/rax", __dir__)
-      env = { "HOME" => Dir.home, "PATH" => "/usr/bin:/bin", "RAX_HOME" => @home, "RAX_RUBY" => RbConfig.ruby }
-      env.merge!(ENV.slice("XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS")) # what the systemd user instance needs
-      frames = [{ "jsonrpc" => "2.0", "id" => 1, "method" => "initialize",
-                  "params" => { "protocolVersion" => "2025-06-18", "capabilities" => {}, "clientInfo" => { "name" => "t", "version" => "1" } } },
-                { "jsonrpc" => "2.0", "method" => "notifications/initialized" },
-                { "jsonrpc" => "2.0", "id" => 2, "method" => "tools/call",
-                  "params" => { "name" => "ruby", "arguments" => { "code" => "6 * 7" } } }]
-      out, err, = Open3.capture3(env, bin, "mcp", stdin_data: frames.map { JSON.generate(_1) }.join("\n") + "\n",
-                                                  chdir: @project, unsetenv_others: true)
-      reply = out.lines.map { JSON.parse(_1) }.find { _1["id"] == 2 }
-      assert reply, err
-      assert_match(/=> 42 \(Integer\)/, reply.dig("result", "content", 0, "text"), err)
     end
 
     def test_doctor_passes_here

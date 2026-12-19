@@ -28,7 +28,7 @@ purpose: Syntax check, changes and losses, value rendering and truncation, error
 status: done
 purpose: The per-project store, journal, snapshots, definition statements, restore, lock and ephemeral sessions, reset, the index. Acceptance criteria: design, Plan, C6.
 
-### C7: MCP server and plugin
+### C7: MCP server and plugin (removed by D-0027)
 status: done
 purpose: rax mcp, the ruby and ruby_reset tools, the SessionStart hook, the skill, the marketplace and rax doctor. Acceptance criteria: design, Plan, C7.
 

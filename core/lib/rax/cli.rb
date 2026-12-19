@@ -3,17 +3,16 @@
 $LOAD_PATH.unshift(File.expand_path("..", __dir__)) unless $LOAD_PATH.include?(File.expand_path("..", __dir__))
 
 module Rax
-  # The `rax` command (design 10): what the plugin's bin/rax runs.
+  # The `rax` command (design 10): what bin/rax runs.
   module CLI
     USAGE = <<~TEXT
       usage: rax <command>
         ruby [-e CODE] [--timeout S]
                               run Ruby in this project's persistent session (CODE, or stdin) and print what it did
-        mcp                   the MCP server Claude Code starts (stdio)
         setup codex|claude    let the agent run `rax ruby` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
         host PROJECT          the process that owns a project's session; entries start it when it is not running
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
-        hook session-start    print the project's session summary (Claude Code's SessionStart hook)
+        hook session-start    print the project's session summary (the agents' SessionStart hook)
         doctor                check the requirements and run a contained test turn
         reset [dir]           archive the session of the project at dir (default: here) and start empty
         version               print the version
@@ -24,10 +23,6 @@ module Rax
     def main(argv)
       command, *rest = argv
       case command
-      when "mcp"
-        require "rax/mcp"
-        MCP.new.run
-        0
       when "ruby"
         ruby(rest)
       when "host"

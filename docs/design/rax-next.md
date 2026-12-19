@@ -6,7 +6,8 @@ containment tests pass (section 7). Until then `rax-design.md` describes what is
 
 ## 1. What RAX is
 
-People use Claude Code or Codex as usual. Each project has one CRuby, reached through one MCP tool, `ruby`. In one
+People use Claude Code or Codex as usual. Each project has one CRuby, reached through one shell command, `rax ruby`
+(D-0026, D-0027; this section first said one MCP tool, `ruby`). In one
 call, the LLM's Ruby searches, reads, decides, edits and checks; the values, methods and knowledge it builds stay in
 the project's CRuby for the next call and the next session. That is a code mode whose language is Ruby and whose
 state persists, the pattern with the largest measured savings (Anthropic programmatic tool calling -37%, CaveAgent's
@@ -16,9 +17,10 @@ or Codex with a persistent runtime. RAX is a gem first and is shaped to become p
 ## 2. Why MCP, and what rides on it
 
 D-0026 changes the entry: one host process per project owns the session, and every agent reaches it through the
-shell command `rax ruby` (one allow rule per agent, AGENTS.md for what it is for); Claude Code keeps the MCP tool as
-a client of the same host. Codex's sandbox does deny `connect()`, but a Codex rule with `decision = "allow"` runs
-`rax ruby` outside it. What follows is the reasoning behind D-0025, kept as it was.
+shell command `rax ruby` (one allow rule per agent, AGENTS.md for what it is for). Codex's sandbox does deny
+`connect()`, but a Codex rule with `decision = "allow"` runs `rax ruby` outside it. D-0027 then removed the MCP server
+and the plugins: `rax ruby` cost fewer tokens than the MCP tool in Claude Code too, and `rax setup <agent>` writes the
+rule, the hook and the guide. What follows is the reasoning behind D-0025, kept as it was.
 
 - Codex's shell sandbox denies `connect()` on every socket and has no way for a plugin to put a command on PATH; a
   stdio MCP server is the only path that runs unsandboxed, needs no user configuration and stays alive [measured on
@@ -161,6 +163,7 @@ code before the box sees it.
    skill file; with the server alone the excess is +25.6%. Then D-0026: one host per project and the shell entry
    `rax ruby` for every agent. With it G5' holds in both: Codex equal success with 12.0% fewer tokens and fewer
    turns, Claude Code equal success with 32.4% fewer tokens and 33.3% less cost (MCP tool: 16.1% and 21.3%).
+   Then D-0027: the MCP server and the plugins are gone; `rax setup claude|codex` installs everything.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4. B3 done: only copies of plain data
    cross (`const_set` in, `eval` results out), anything else is a `TypeError`; every escape of the suite fails.
    B8 done as `ObjectSpace.watch_writes(roots) { }`: a turn's reply lists the values it changed in place

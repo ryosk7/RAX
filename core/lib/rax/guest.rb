@@ -59,7 +59,7 @@ module Rax
     end
 
     # The box's code reads fd 0 and writes fd 1 and 2 like any Ruby code. fd 0 becomes /dev/null and fd 1 and 2
-    # pipes this process drains, so the box never reads or writes the host's own stdio (the MCP wire) and what it
+    # pipes this process drains, so the box never reads or writes the host's own stdio and what it
     # prints is kept for the turn. The main box's $stdin, $stdout and $stderr move to copies of the original
     # descriptors. Done once, before the first box.
     STDIO_LOCK = Mutex.new

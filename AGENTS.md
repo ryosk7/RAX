@@ -13,8 +13,9 @@ Decisions: docs/decisions (one file each). They are fixed constraints: never con
 a decision needs the person's OK first. Roadmap: docs/roadmaps/core.md; its steps (C1-C9) have their content and
 acceptance criteria in the design's section 16 under the same name.
 
-Architecture in one paragraph: the host (`rax`, trusted Ruby) is the MCP server or the standalone loop. It owns the
-per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box with
+Architecture in one paragraph: the host (`rax host`, trusted Ruby) is one process per project, which every entry
+(`rax ruby`, `rax undo`, `rax reset`) reaches over a Unix socket and starts when none runs (D-0026; no MCP server,
+D-0027). It owns the per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box with
 the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
 evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.
 The trust boundary is the box, its gates in C (rax-next 5): the guest, the driver included once LLM code has run, is

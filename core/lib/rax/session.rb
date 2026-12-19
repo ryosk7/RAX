@@ -20,7 +20,7 @@ module Rax
   # to the store (design 8.6). The guest's writes to the project are journaled by the box, one directory of
   # edits/ per box, and a turn's writes can be undone (rax-next 3).
   class Session
-    # What one call of the ruby tool returns: the observation and whether it is an error for the client.
+    # What one call of `rax ruby` returns: the observation and whether it is an error.
     Reply = Data.define(:text, :error)
 
     EPHEMERAL_NOTE = "ephemeral session: another Claude Code session owns this project's Ruby session; " \
@@ -65,7 +65,7 @@ module Rax
       nil
     end
 
-    # One call of the ruby tool (design 3.3).
+    # One call of `rax ruby` (design 3.3).
     def run(code, timeout_s: nil)
       @mutex.synchronize { run_locked(code.to_s, timeout_s) }
     end
@@ -294,7 +294,7 @@ module Rax
       begin
         ensure_guest(@restore_pending ? "restore" : "new")
       rescue ContainmentUnavailable => e
-        return Reply.new(text: "the ruby tool cannot run: #{e.message}", error: true)
+        return Reply.new(text: "rax cannot run Ruby here: #{e.message}", error: true)
       rescue Guest::Killed => e
         stop_guest
         return Reply.new(text: "the Ruby guest could not start or restore the session (#{e.message}); if this " \

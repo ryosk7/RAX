@@ -46,7 +46,7 @@ module Rax
       lines = [knowledge].compact
       return lines.join("\n") + "\n" unless session
 
-      lines << "This project has a persistent Ruby session (the ruby tool): #{index['turns']} turns so far, " \
+      lines << "This project has a persistent Ruby session (`rax ruby`): #{index['turns']} turns so far, " \
                "last at #{clean(index['updated_at'])}."
       lines << list("values", index["values"]) { |v| "#{v['name']} (#{[v['class'], v['size']].compact.join(', ')})" }
       lines << list("methods", index["methods"]) { |m| "#{m['name']}/#{m['arity']}#{m['at'] ? " #{m['at']}" : ''}" }
@@ -55,7 +55,7 @@ module Rax
       kept = Array(index["kept"]).grep(String).first(MAX_ITEMS)
       lines << "Notes kept with `keep`:" unless kept.empty?
       kept.each { lines << "- #{clean(_1)}" }
-      lines << "These are still defined in the session; use them from the ruby tool instead of recomputing them."
+      lines << "These are still defined in the session; use them from `rax ruby` instead of recomputing them."
       lines.compact.first(MAX_LINES).join("\n") + "\n"
     end
 

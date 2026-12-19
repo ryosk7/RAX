@@ -3,7 +3,7 @@
 require "rax/terminal"
 
 module Rax
-  # The text the ruby tool returns for one turn (design 7.4, 7.5): plain and short, in a fixed order, with
+  # The text `rax ruby` prints for one turn (design 7.4, 7.5): plain and short, in a fixed order, with
   # empty sections left out. Every string that came from the guest is shown as data (Terminal.sanitize).
   module Observation
     module_function

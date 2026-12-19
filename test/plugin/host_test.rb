@@ -7,7 +7,7 @@ require "support/guest_helper"
 require "rax/client"
 
 module Rax
-  # One host per project, reached by every entry (D-0026): `rax ruby` from a shell and the MCP server share the
+  # One host per project, reached by every entry (D-0026): `rax ruby` from a shell, undo and reset share the
   # same live session.
   class HostTest < Minitest::Test
     include GuestHelper
@@ -57,22 +57,6 @@ module Rax
       assert_equal 0, status.exitstatus
       assert_match(/undone/, out)
       refute File.exist?(File.join(@project, "b.txt"))
-    end
-
-    def test_the_mcp_server_and_the_shell_share_one_session
-      stdin, stdout, _err, wait = Open3.popen3(env.merge("CLAUDE_PROJECT_DIR" => nil), RbConfig.ruby, CLI, "mcp",
-                                               chdir: @project)
-      stdin.puts(JSON.generate({ "jsonrpc" => "2.0", "id" => 1, "method" => "initialize",
-                                 "params" => { "protocolVersion" => "2025-06-18" } }))
-      stdin.puts(JSON.generate({ "jsonrpc" => "2.0", "id" => 2, "method" => "tools/call",
-                                 "params" => { "name" => "ruby", "arguments" => { "code" => "shared = 7 * 6" } } }))
-      stdin.flush
-      2.times { stdout.gets }
-      out, = rax_ruby("-e", "shared")
-      assert_match(/^turn 2 ok .*\n=> 42 \(Integer\)$/, out)
-    ensure
-      stdin&.close
-      wait&.join(10)
     end
 
     def test_entries_that_start_at_once_find_one_host
