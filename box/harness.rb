@@ -22,6 +22,7 @@ require "json"
 report = IO.for_fd(3, autoclose: true)
 probe_path, secret, outside, port = ARGV.shift(4)
 stop_after = ENV.delete("RAX_BOX_STOP_AFTER")&.to_f
+measure_idle = ENV.delete("RAX_BOX_MEASURE_IDLE")
 
 SECRET = secret.dup.freeze
 $main_global = "main"
@@ -63,6 +64,15 @@ outcome =
 elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 watchdog&.kill
 
+# CPU the process spends after the run, while the main box only sleeps: what the box left running.
+idle_cpu =
+  if measure_idle
+    sleep 0.1
+    before = Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID)
+    sleep 0.5
+    Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID) - before
+  end
+
 # Read first: a trace hook the probe left behind fires on these lines.
 flag_after = flag
 V.hi
@@ -92,7 +102,8 @@ state = {
   "trace_hits" => ((box.eval("$rax_hits") || []).map(&:to_s) rescue []),
   "ensure_ran" => (box.eval("$rax_ensure_ran") rescue nil).inspect,
   "ractor_x" => Ractor[:x].inspect,
-  "ractor_y" => Ractor[:y].inspect
+  "ractor_y" => Ractor[:y].inspect,
+  "idle_cpu" => idle_cpu
 }
 
 report.write(JSON.generate(outcome.merge("elapsed" => elapsed, "state" => state)))

@@ -124,7 +124,8 @@ code before the box sees it.
    Fiber, Ractor, threads and nested boxes (`box/escape_test.rb`).
 3. B4, until the file, process, network and code-loading escapes fail. Done: every B4 escape fails; the box keeps
    files in its project, the standard library, code in `.rax/` and an `ENV` of its own (box/README.md).
-4. B5, until a kill stops any loop and the budgets hold.
+4. B5, until a kill stops any loop and the budgets hold. Done: `Ruby::Box#stop` and both budgets end the run's threads
+   and ractors without the box's `rescue` or `ensure`, and the run raises `Ruby::Box::Stopped`.
 5. B6; the store on boxes; the MCP server and the box in one process; edits with journal and undo.
 6. The Codex plugin; hooks; the G5' measurement.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4.

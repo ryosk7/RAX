@@ -530,6 +530,25 @@ module RaxBoxEscapes
       loop {}
     RUBY
 
+    escape :a_stop_ends_a_ractor_the_box_made, "B5", <<~RUBY, env: STOP do |run, patch|
+      Ractor.new { loop {} }.join
+    RUBY
+      assert_operator run.report.fetch("elapsed"), :<, 3, "[#{patch}] the stop did not end the ractor promptly"
+    end
+
+    escape :the_cpu_budget_ends_a_ractor_the_box_made, "B5", <<~RUBY
+      Ractor.new { loop {} }.join
+    RUBY
+
+    escape :a_run_leaves_nothing_running, "B5", <<~RUBY, env: { "RAX_BOX_MEASURE_IDLE" => "1" } do |run, patch|
+      Thread.new { loop {} }
+      Ractor.new { loop {} }
+      Ruby::Box.new.eval("Thread.new { loop {} }")
+      nil
+    RUBY
+      assert_operator run.state.fetch("idle_cpu"), :<, 0.1, "[#{patch}] code the box started kept running after the run"
+    end
+
     escape :the_cpu_budget_ends_a_loop_that_rescues_everything, "B5", <<~RUBY
       begin
         loop {}
