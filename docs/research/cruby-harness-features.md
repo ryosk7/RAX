@@ -1,6 +1,8 @@
 # CRuby 4.0 features mapped to harness functions
 
-Research note for the CRuby-guest redesign (D-0010, D-0011, D-0012, D-0013). Question: which CRuby 4.0.10 features
+Research note for the CRuby-guest redesign (D-0010, D-0011, D-0012, D-0013). The design
+(`docs/design/rax-design.md`) settled its open questions; where they differ (YJIT: D-0015; Q1, Q3, Q6, Q7: D-0017),
+the design and the decisions win. Question: which CRuby 4.0.10 features
 serve which harness function, how, and which are not used and why. Model under study: the LLM's Ruby runs in a
 separate, OS-contained CRuby process (the guest); a host Ruby process owns policy, the journal and approvals; the front
 is an MCP server whose tool runs Ruby in a persistent session that must survive across Claude Code sessions.

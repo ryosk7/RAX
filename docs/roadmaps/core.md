@@ -1,53 +1,41 @@
 ---
 name: core
-goal: "RAX v1, an LLM agent harness that runs inside Ruby: a Ruby program owns the loop and calls the LLM as an effect; the LLM writes Ruby that RAX parses with Prism and interprets as an allowlisted subset, never eval'd; every effect goes through one Fiber-based handler that authorizes, journals and replays it. Built to docs/design/rax-design.md (D-0007, D-0008, D-0009)."
+goal: "RAX on CRuby: Claude Code gets a tool that runs real CRuby 4.0.10 in a contained, persistent per-project session, packaged as a plugin; RAX's own loop drives a local model over the same guest. Built to docs/design/rax-design.md (D-0010, D-0011, D-0012, D-0015, D-0016, D-0017). The steps of the previous design (the subset interpreter) are in the git history."
 ---
 ## Steps
 
-### S1: Foundation
-status: done
-purpose: The Ruby toolchain pinned with a `make verify` entrypoint, Rax::CanonicalJSON, session keys, keyed values and the canonical effect request. Acceptance criteria: design, Plan, S1.
+### C1: Retire the interpreter
+status: todo
+purpose: Delete the subset interpreter, its effect handler and their tests; keep CanonicalJSON, the journal, the blob store, the terminal sanitizer and the model adapter; rewrite AGENTS.md. Acceptance criteria: design, Plan, C1.
 
-### S2: Retire the guest path
-status: done
-purpose: Remove the guest-bundle code (tree digest, epoch, epoch bundle) and the provider-specific code of the old S2 (the Anthropic adapter, LLMRequest/LLMResponse, Conversation), keeping the transport, the SSE parser, the journal, the blob store and the Keyed labels (D-0007, D-0008). Acceptance criteria: design, Plan, S2.
+### C2: Linux guest launcher
+status: todo
+purpose: bwrap, seccomp and a systemd scope around the guest, with the project read-only and scratch writable, a cgroup watchdog, failing closed and the guest's self-report. Acceptance criteria: design, Plan, C2.
 
-### S3: Effects
-status: done
-purpose: Rax::Effect, Rax.perform over Fiber, the handler pipeline (validate, canonicalize, replay check, policy hook, journal, adapter), effect classes, replay mode, clock and random effects. Acceptance criteria: design, Plan, S3.
+### C3: macOS guest launcher
+status: todo
+purpose: sandbox-exec with the deny-default profile, the memory, wall-clock and scratch watchdogs, checked on GitHub Actions macOS runners. Acceptance criteria: design, Plan, C3.
 
-### S4: RAX Script core
-status: done
-purpose: The Prism-based interpreter over nodes: guarded parsing, the allowlisted node table, RAX values and their rules, control flow, the step budget, Ruby-worded errors with golden tests, the first escape corpus. Acceptance criteria: design, Plan, S4.
+### C4: Driver, wire and turns
+status: todo
+purpose: The guest driver, the JSON-lines wire, output attribution, the soft and hard budgets and kills. Acceptance criteria: design, Plan, C4.
 
-### S5: Core methods, iterators and budgets
-status: done
-purpose: The core method tables as bind_call entries with output-size bounds, the iterators, linear-time regexp literals, format, the size, depth and allocated-bytes budgets, and the escape corpus over methods. Acceptance criteria: design, Plan, S5.
+### C5: Observations
+status: todo
+purpose: Syntax check, changes and losses, value rendering and truncation, errors with carets. Acceptance criteria: design, Plan, C5.
 
-### S6: Capabilities, output and concurrency
-status: done
-purpose: Tool manifests, capability values and calls as effects, caps and help, puts and finish!, concurrently with a deterministic batch order. Acceptance criteria: design, Plan, S6.
+### C6: Persistence
+status: todo
+purpose: The per-project store, journal, snapshots, definition statements, restore, lock and ephemeral sessions, reset, the index. Acceptance criteria: design, Plan, C6.
 
-### S7: Session state
-status: done
-purpose: def functions, the environment and its snapshot encoding (aliasing, cycles, tagged types), restore, the exact change list and the observation renderer. Acceptance criteria: design, Plan, S7.
+### C7: MCP server and plugin
+status: todo
+purpose: rax mcp, the ruby and ruby_reset tools, the SessionStart hook, the skill, the marketplace and rax doctor. Acceptance criteria: design, Plan, C7.
 
-### S8: Loop and models
-status: done
-purpose: The model interface, scripted and replay models, Rax::Loop, the context layout, and the OpenAI-compatible adapter for a local server. Acceptance criteria: design, Plan, S8.
+### C8: The standalone loop on CRuby
+status: todo
+purpose: rax run with a local model over the same guest; S9's tasks again on CRuby against JSON tool calling. Acceptance criteria: design, Plan, C8.
 
-### S9: Walking skeleton with a local model
-status: done
-purpose: Measure the central claim (G6) with a local model: tasks and oracles fixed before any run, a JSON tool-calling baseline on the same model and tools, tokens, turns, success and subset violations. Its results decide the subset's growth and the output format, or the fallback of design section 12. Acceptance criteria: design, Plan, S9.
-
-### S10: Journal durability and recovery
-status: done
-purpose: Locking, verify!, the anchor, the torn-line rule, recovery from the last snapshot plus the journal, needs_attention and rax resolve, rax replay, crash tests. Acceptance criteria: design, Plan, S10.
-
-### S11: Policy and approvals
-status: done
-purpose: deny > ask > allow rules with defaults, the terminal approval prompt with the sanitizer. Acceptance criteria: design, Plan, S11.
-
-### S12: Budgets and the re-run
-status: done
-purpose: Session budgets for tokens, turns and time; S9's tasks re-run on the full stack. Acceptance criteria: design, Plan, S12.
+### C9: The measurement in Claude Code
+status: todo
+purpose: Tokens and success with and without the plugin through claude -p, run only after the person's OK on the task set, runs and cost. Acceptance criteria: design, Plan, C9.

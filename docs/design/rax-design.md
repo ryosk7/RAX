@@ -1,843 +1,723 @@
 # RAX (Ruby Agent Execution): design
 
-RAX is an LLM agent harness that runs inside Ruby. A Ruby program owns the agent loop; the LLM is a function that
-program calls. The LLM acts by writing Ruby, which RAX parses with Prism and runs, without `eval`, as an allowlisted
-subset in its own interpreter. Every effect, the LLM call included, goes through one Fiber-based effect handler that
-authorizes, journals and replays it.
+RAX gives an LLM agent a real CRuby to think in. Inside Claude Code, Claude gets one tool that runs Ruby in a
+persistent session of CRuby 4.0.10. The session belongs to the project and survives across Claude Code sessions.
+Claude keeps its working notes there as Ruby values and methods instead of Markdown files. It processes files and
+data in Ruby and brings back only what it needs into its context. The Ruby runs in a separate process that the
+operating system contains: it can read the project and write its own scratch directory, and nothing else. The person
+keeps using Claude Code as usual; the plugin starts by itself.
 
-This document replaces the design of D-0002 to D-0006 (a provider client in a trusted core and the LLM's code in a
-sandboxed native CRuby guest). It follows D-0007, D-0008 and D-0009. Measured facts it relies on are in
-`docs/design/evidence.md` (E-numbers); the literature behind it is summarized in section 15.
+This document replaces the design of D-0007 to D-0009 (a Ruby-subset interpreter in the harness process, with a
+Fiber effect handler as the trusted centre). It follows D-0010, D-0011, D-0012, D-0015, D-0016 and D-0017.
 
-## 0. Decisions and evidence legend
+## 0. Decisions and evidence
 
 ### 0.1 Binding decisions (the files in `docs/decisions/` are authoritative)
 
 | Decision | What it fixes here |
 |---|---|
 | D-0007 | No LLM provider API keys. |
-| D-0008 | Ruby 4.0.10. The Ruby program owns the loop; the LLM is an effect (`llm.invoke`). LLM-written Ruby is never `eval`ed: Prism parses it and RAX interprets an allowlisted subset in the harness process. |
-| D-0009 | v1 builds the model interface (scripted and replay models in tests; a local model behind an OpenAI-compatible server first). One user. Replay gives recovery and audit from interpreter snapshots plus the journal. Value is measured by cost (tokens), then safety and observability. |
+| D-0008 | Ruby is pinned to 4.0.10 (security fixes). Its subset interpreter is superseded by D-0011. |
+| D-0010 | The front is Claude Code: one plugin (MCP server, hooks, skill) that starts by itself. Claude's working notes become Ruby state that survives across sessions. RAX's own loop with a local model stays, as a standalone front and as the baseline for measurements. |
+| D-0011 | The LLM's Ruby is run by CRuby itself: the full language and standard library, never an interpreted subset. |
+| D-0012 | macOS is supported, verified on macOS, not inferred from Linux. |
+| D-0015 | The guest runs without a JIT. The time spent running Ruby is recorded every turn. |
+| D-0016 | macOS is verified on GitHub Actions macOS runners. |
+| D-0017 | A failed turn keeps its changes. The guest reads the project read-only, writes only its scratch directory, has no network. Values Marshal refuses are reported and dropped on restore; definitions are restored by running their code again; no full replay. One session per project. Exact replay verification is dropped. |
+
+Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
+first, then success rate (D-0009).
 
 ### 0.2 Evidence legend
 
-- [measured: En] a result in `docs/design/evidence.md`.
-- [docs: ...] a primary source (Ruby documentation, NEWS, a paper).
-- [inference] a design judgement; it becomes a test or a measurement in the plan (section 13).
-- [unverified] needed by the design, not yet run.
+- [measured: En] an entry in `docs/design/evidence.md` (E1-E30; most measured the older designs; the facts about
+  CRuby still hold).
+- [measured: Xn] an experiment in `docs/research/cruby-harness-features.md` (Ruby 4.0.10, Linux).
+- [measured: linux probe] `experiments/linux/RESULTS.md`; [measured: macos probe] `experiments/macos/RESULTS.md`
+  (macOS 15.8.3 and 26.7.3 on GitHub Actions).
+- [docs: ...] a primary source. [inference] a design judgement that a step of the plan (section 16) turns into a
+  test or a measurement. [unverified] needed, not yet checked.
 
-## 1. Goals and non-goals
+## 1. Scope
 
-### 1.1 Goals
+### 1.1 How it is used
+
+1. The person installs the plugin once (section 10.5). Nothing else changes in how they use Claude Code.
+2. When a Claude Code session starts in a project, a hook tells Claude in a few lines what the project's Ruby
+   session already holds (names, kinds, sizes), if anything.
+3. Claude calls the `ruby` tool with code. RAX runs it in the project's session and returns a compact observation:
+   the value, the output, the error with its location, what the turn defined, and which values will not survive a
+   restart.
+4. Locals, methods, classes and constants stay for the next call, and for the next Claude Code session in the same
+   project.
+
+### 1.2 Goals
 
 | # | Goal | Checked by |
 |---|---|---|
-| G1 | The LLM acts by writing Ruby that RAX interprets in a persistent session: local variables and methods it defines survive across turns. | S4-S7 |
-| G2 | The LLM's code reaches nothing but the values and capabilities the interpreter hands it. Every external effect is authorized by policy and journaled before it runs. | S3, S6, S11, the escape corpus |
-| G3 | Killing the process loses no committed turn. Recovery restores the session from a snapshot and the journal and repeats no external effect; an effect whose outcome is unknown goes to the person. | S10 |
-| G4 | Runaway code stops at deterministic budgets (interpreter steps, value sizes) and the session at token, turn and time budgets. | S4, S5, S12 |
-| G5 | The model is swappable: the loop talks to one model interface; a new model needs only an adapter; no provider API key. | S8 |
-| G6 | **The central claim, measured:** on the same model and tools, a task costs fewer tokens through RAX's Ruby than through ordinary JSON tool calling, at no worse success rate. | S9, S12 |
+| G1 | Claude runs CRuby 4.0.10 through one tool, in a persistent per-project session, with no setup beyond the plugin install. | C4, C7 |
+| G2 | The guest reads the project, writes only its scratch directory, reaches no network, starts no process, and is bounded in time, memory and disk, on Linux and macOS. When containment cannot be set up, nothing runs. | C2, C3 |
+| G3 | The session survives the guest, the MCP server and Claude Code: definitions always, values whenever Marshal can dump them. Every loss is reported to Claude, never silent. | C6 |
+| G4 | Every turn returns a compact observation: data stays in Ruby, and only what Claude asks for reaches its context. | C5 |
+| G5 | **The central claim, measured:** the same tasks cost fewer tokens in Claude Code with the plugin than without, at no worse success rate. The local-model comparison of S9 is repeated on CRuby. | C8, C9 |
+| G6 | A standalone front: RAX's own loop drives a local model over the same guest and session store (D-0010). | C8 |
 
-### 1.2 Non-goals
+### 1.3 Non-goals
 
-- Running arbitrary Ruby, gems or C extensions written by the LLM. The LLM's language is a subset (section 5).
-- Being a sandbox for untrusted programs in general.
-- Multi-tenancy, several users, a daemon (D-0009).
-- Fork and rewind of sessions (D-0009); cloud LLM providers reached with API keys (D-0007).
-- In-VM isolation of untrusted Ruby: measured not to exist (section 9.1).
-
-### 1.3 Where the harness functions live
-
-| Harness function | Where in RAX | Ruby feature doing the work |
-|---|---|---|
-| Agent loop | `Rax::Loop`, plain Ruby the person can read and replace | ordinary Ruby; runs in a task Fiber |
-| The action language | RAX Script: Ruby syntax, a subset | Prism parses it; Ruby's own semantics for the allowed core methods |
-| Suspension at effects and approvals | `Rax.perform(effect)` | `Fiber.yield` / `resume` (no coloured functions) [measured: E11] |
-| Capabilities | values of the interpreter, bound to tool manifests | method-call syntax; `Data` for requests |
-| Session state | the interpreter's environment, plain data | `Hash` (insertion order), frozen copies |
-| Diagnostics for the LLM | interpreter errors in Ruby's own wording | Prism's syntax errors, `DidYouMean::SpellChecker` |
-| Determinism | no clock or entropy except through effects | the interpreter simply has no other way to reach them |
-| Concurrency of effects | `concurrently { ... }` | child Fibers, a deterministic batch order |
-| Recording and replay | the effect handler and the journal | `Data` records, `Rax::CanonicalJSON` |
+- Writing project files from Ruby, network access from Ruby, starting processes from Ruby (D-0017). Claude Code's
+  own tools do those, under Claude Code's permissions.
+- Capabilities that let the guest call back into the host (an LLM call, a web fetch). The wire has room for them
+  (section 6.4); none is in this design.
+- Exact replay of a session; fork and rewind of sessions.
+- Isolation of untrusted Ruby inside one VM: measured not to exist [measured: E8, E24]. The boundary is the process.
+- A JIT (D-0015). Windows as a host. Several users.
 
 ## 2. Glossary
 
-- **Harness process**: the one Ruby process that runs the loop, the interpreter, the effect handler and the adapters.
-- **RAX Script**: the subset of Ruby the LLM writes (section 5).
-- **Snippet**: one block of RAX Script the LLM produced in one turn.
-- **Turn**: interpreting one snippet against the session, from `turn_begin` to `turn_commit` or `abort`.
-- **Session**: the conversation plus the interpreter environment, kept across turns.
-- **Effect**: a request that leaves the interpreter: a tool call, `llm.invoke`, the clock, entropy, an approval.
-- **Capability**: a value in the interpreter that names a granted tool resource (`notes`, `repo`); calling a method on
-  it performs an effect.
-- **Adapter**: trusted Ruby code that executes one tool's effects.
-- **Snapshot**: the canonical encoding of the interpreter environment after a committed turn.
+- **Host**: the trusted Ruby 4.0.10 process `rax`. As `rax mcp` it is the MCP server Claude Code starts; as
+  `rax run` it is the standalone loop. It owns the session store and the guest.
+- **Guest**: the CRuby 4.0.10 process that runs the LLM's code, inside the platform's containment (section 5).
+- **Driver**: the small Ruby program the guest loads first; it speaks the wire protocol and runs turns.
+- **Turn**: one tool call: one piece of Ruby code run against the session.
+- **Session**: the guest's live state (the top-level binding's locals, methods, classes, constants, main's ivars)
+  plus its record on disk. One per project.
+- **Project**: the git top level of the directory Claude Code runs in, or that directory when it is not in git.
+- **Snapshot**: the Marshal dump of the session's values after a turn, made and loaded only inside guests.
+- **Definition statement**: a top-level statement of a turn that defines code (section 8.4); restore runs these again.
+- **Observation**: the text the tool returns to Claude for one turn.
 
 ## 3. Architecture
 
 ### 3.1 Components
 
 ```
-+-- harness process (Ruby 4.0.10, one session, one user) -----------------------------+
-|                                                                                       |
-|  Rax::Loop (task Fiber)                                                               |
-|    builds the context -> perform(llm.invoke) -> extracts the snippet                  |
-|    -> Rax::Script.run(snippet, env) -> renders the observation -> next step           |
-|                                                                                       |
-|  Rax::Script (interpreter)  -- LLM-written code lives only here -- trust boundary --   |
-|    Prism parse -> allowlisted nodes -> tree walk over RAX values -> perform(effect)   |
-|                                                                                       |
-|  Rax::Effects (handler, resumes the task Fiber)                                       |
-|    validate -> canonicalize -> policy -> approval prompt -> journal -> adapter        |
-|    replay mode: recorded results, request check                                       |
-|                                                                                       |
-|  adapters: model (scripted | replay | OpenAI-compatible local)  tools  clock  random   |
-|  journal (JSONL, checksums, anchor)   blob store   snapshots   vault (keys, creds)    |
-+---------------------------------------------------------------------------------------+
+Claude Code ──stdio JSON-RPC (MCP)──> host: rax mcp (Ruby 4.0.10, trusted, the person's rights)
+  hooks: SessionStart ─> rax hook        │ Prism: syntax check, definition statements, error highlight
+                                         │ session store: journal, blobs, snapshots, index, lock
+                                         │ watchdogs: wall clock, memory, scratch quota
+                                         │
+                                         │ fd 3 (host -> guest), fd 4 (guest -> host): JSON lines
+                                         │ fd 1, fd 2: the guest's output, drained by the host
+                                         v
+                    guest: CRuby 4.0.10, no JIT, --disable-gems, under bwrap + seccomp + a systemd scope
+                           (Linux) or sandbox-exec (macOS)
+                      driver: wire, turn runner, definition hooks, soft budget, Marshal snapshots
+                      TOPLEVEL_BINDING: the LLM's locals, methods, classes, constants
+                      reads: the project (read-only), the Ruby install; writes: scratch only
 ```
 
 ### 3.2 Trust boundaries
 
-| Boundary | Trusted | Untrusted | What crosses |
+| Boundary | Trusted side | Untrusted side | What crosses |
 |---|---|---|---|
-| B1 the interpreter | loop, handler, adapters, journal, vault | the snippet and every value it computes | RAX values (section 5.2) and `Rax::Effect` requests |
-| B2 the outside world | the harness | model output, tool responses, documents | canonical requests out; responses in as data |
-| B3 the person | the approver at the terminal | - | sanitized terminal output and decisions bound to requests |
+| B1 the guest | the host | the LLM's code, everything it computes, the driver once LLM code has run, snapshots | code and limits in; JSON frames, output bytes and snapshot bytes out, each size-capped |
+| B2 the project | - | file contents (may carry prompt injection) | read-only, into the guest |
+| B3 Claude Code | Claude Code's permission system | Claude's tool calls | MCP requests in; observations out |
 
-B1 is a language boundary RAX implements, not a VM boundary: the snippet never becomes Ruby code the VM runs. What
-can break it is listed in section 9.
+The guest is untrusted as a whole: once the LLM's code has run, it can patch the driver. The host therefore never
+evaluates, `Marshal.load`s or `send`s anything the guest produced. It parses JSON frames with size caps and treats
+every field as data (section 11).
 
-### 3.3 One step of the loop
+### 3.3 One tool call
 
-1. The loop builds the model request from the session (section 6.3) and performs `llm.invoke`. The handler journals
-   `model_request`, calls the model adapter, journals `model_response`, and resumes the loop with the response.
-2. The loop extracts the snippet (section 6.2). No snippet: the response is a message to the person; the loop waits
-   for the person's reply.
-3. The loop journals `turn_begin` (code digest, code blob) and runs `Rax::Script` on the snippet against the session
-   environment, inside the task Fiber.
-4. Each capability call, `clock.now` or `random` in the snippet performs an effect: the handler validates it,
-   decides by policy, asks the person if needed, journals intent and result around the adapter, and resumes the
-   interpreter with the result.
-5. The snippet ends, raises, or hits a budget. The interpreter returns the outcome, the captured output and the new
-   environment. The loop journals `turn_end` and `turn_commit` with the snapshot of the environment, or `abort`
-   (the environment is discarded and the previous snapshot stays current).
-6. The loop renders the observation from journaled values and appends it to the conversation.
+1. Claude Code sends `tools/call` for `ruby` with `code`.
+2. The host parses the code with Prism. A syntax error returns Prism's diagnostics; the guest is not touched and no
+   turn is recorded as run.
+3. The host makes sure the guest is running and restored (section 8.5), journals `turn_begin` with the code blob,
+   and sends `run` on fd 3 with the turn number and limits.
+4. The driver evaluates the code in `TOPLEVEL_BINDING` as `turn-NNNN.rb`, line 1, under the soft wall-clock budget,
+   with the definition hooks on. It then renders the value, collects the changes, dumps the snapshot and replies on
+   fd 4.
+5. The host drains fd 1 and 2 to the end and stores the output, the value, the error, the changes and the snapshot.
+   It journals `turn_end`, rewrites the index and returns the observation (section 7.4).
+6. If the guest dies or breaks a limit instead (section 7.3), the host kills it, journals `turn_killed`, starts a
+   new guest restored to the end of the previous turn, and says so in the observation.
 
-## 4. Effects: the trusted centre
+## 4. CRuby features and the harness functions they serve
 
-### 4.1 Types
+Each harness function is done by CRuby's own machinery where possible. The host does only what must not trust the
+guest. The details and measurements are in `docs/research/cruby-harness-features.md` (its sections in brackets).
 
-```ruby
-module Rax
-  Effect       = Data.define(:target, :method, :args)
-  #   target: "tool:notes" | "clock" | "random" | ...; args: an Array of RAX values (keywords as a trailing Hash)
-  EffectResult = Data.define(:status, :value, :error, :source)
-  #   status: :ok | :denied | :error;  source: :live | :journal (replay)
-end
-```
-
-The canonical form of an effect is `Rax::EffectRequest` (built in S1) with `cap_kind` and `resource_id` set to the
-target and `args` set to `{"args" => <value encoding of the arguments>}` (5.7); `payload_mac` and `idem_key` come from
-`Rax::Keyed` (section 7.4). The model call (`llm.invoke`) is an effect of its own class with its own records
-(`model_request`, `model_response`); it is built with the loop in S8.
-
-### 4.2 `perform`
-
-`Rax.perform(effect)` is `Fiber.yield` from the task Fiber; the handler, outside it, resumes the Fiber with the
-result. The task Fiber is marked in a fiber-local variable, which child Fibers do not inherit, so `perform` from any
-other Fiber raises `Rax::NotInTask` (4.5). Code above `perform` (the loop, the interpreter) sees an ordinary method call that returns a value or
-raises. A `:denied` result raises `Rax::Denied` inside the snippet, which the snippet can rescue; `:error` raises
-`Rax::EffectError`. The handler is the only code that writes the journal and the only code that calls adapters.
-
-There is no `Fiber::Scheduler` in v1: RAX code does not do blocking I/O inside the task Fiber, and a hand-written
-scheduler brought a VM abort on `Thread#join` [measured: E26] (section 9.3).
-
-### 4.3 The handler pipeline
-
-For each effect, in this order:
-
-1. **Validate**: the target exists and is granted; the method is in the manifest; the arguments are RAX values
-   (section 5.2) and match its schema. Failure: `:error` without journaling an intent. A manifest entry
-   (`Effects::MethodSpec`) gives the effect class, the parameters (`Effects::Param`: name, type from a fixed set
-   `string integer float number boolean symbol array hash any`, required or not, positional or keyword) or only an
-   arity, and one line of documentation; `help` prints it as `notes.write(text (String), tag: String?) -> outward`.
-   The schema message names the parameter, never the value.
-2. **Canonicalize**: `EffectRequest`, `payload_mac`, `idem_key` (from the logical turn and the effect's sequence
-   number in the turn).
-3. **Replay check**: in replay mode the journal holds a request at this position; it must have the same
-   `payload_mac`, or the session fail-stops (divergence, section 7.6). The recorded result is returned
-   (`source: :journal`).
-4. **Policy** (section 8): `:deny` -> `:denied`; `:ask` -> the approval prompt; `:allow` -> continue.
-5. **Journal** `effect_intent`, **run the adapter**, **journal** `effect_result`, resume. Which of these records are
-   durable is fixed by the effect class (4.4) and nowhere else. The adapter receives a frozen deep copy of the
-   arguments; its result must be a RAX value and the task receives a fresh copy of it (an outward adapter that
-   returns anything else did act, so its outcome is `unknown` as below). An adapter raises
-   `Rax::AdapterError` when the effect certainly did not happen (`:error`, its message shown); any other exception
-   is shown by class only (its message may carry secrets) and, for an outward effect, makes the outcome unknown: the
-   result is journaled as `unknown`, `needs_attention` is made durable and the handler raises `Rax::NeedsAttention`
-   outside the task. Adapters bound their own time (the HTTP transport has open and read timeouts); the handler
-   imposes none, because cutting a thread at a timing-dependent point is not reliable [measured: E23].
-
-### 4.4 Effect classes
-
-| Class | Examples | `effect_intent` | `effect_result` | On recovery without a result |
-|---|---|---|---|---|
-| `recorded` | `clock.now`, `random` | none | not durable (made durable by `turn_commit`) | the turn is uncommitted; it is aborted |
-| `read` | `notes.list`, `repo.get` | not durable | not durable (made durable by `turn_commit`) | the turn is aborted; nothing outside changed |
-| `outward` | `chat.post`, `notes.write` | **durable** before the adapter | **durable** before the interpreter resumes | **unknown**: `needs_attention`; never re-run automatically |
-| `llm` | `llm.invoke` | `model_request`, durable | `model_response`, durable | resent; the possible double cost is recorded |
-
-This table is the only statement of effect-record durability; section 7.2 refers to it.
-
-Adapters that accept an idempotency key receive `idem_key`, so a resend after a crash is deduplicated by the remote
-side where it can be. "Exactly once" is not claimed [docs: Agent libOS, arXiv 2606.03895; ACRFence, arXiv
-2603.20625].
-
-### 4.5 Concurrency
-
-`concurrently { [a.get(1), b.get(2)] }` evaluates each element of the block's final array literal in its own child
-Fiber of the interpreter. A child that reaches an effect yields to the interpreter's turn driver, never to the
-handler; when every child is waiting or done, the driver performs **one** batch effect from the task Fiber, so
-`perform` is only ever called from the task Fiber. The handler runs the batch's adapters on helper threads, journals
-results in batch order (by the child's position), and the driver resumes the children in that order. The order of
-journal records therefore never depends on timing. This rule exists because a `Fiber.yield` from a nested Fiber
-reaches whoever resumed that Fiber, which let an effect bypass journaling in the old design [measured: E11]; S6 tests
-an effect inside a nested child.
-
-A batch goes through the pipeline of 4.3 in two halves: every effect is validated, decided (approvals are asked one
-at a time, in order) and its intent journaled before any adapter runs; then the adapters run on threads, and the
-results are journaled in position order once all have returned. If an outward effect of the batch has an unknown
-outcome, the other results are journaled first and `Rax::NeedsAttention` is raised after them. A test runs the same
-batch under random adapter latencies and compares the journals.
-
-## 5. RAX Script: the LLM's language
-
-### 5.1 Principle
-
-The snippet is parsed by Prism and evaluated node by node by `Rax::Script`, a tree-walking interpreter written in
-Ruby. **Deny by default**: a node type, a method or a constant not in the tables of this section is a
-`Rax::Script::Unsupported` error with a message naming what is supported instead. Nothing from the snippet is ever
-passed to `eval`, `instance_eval`, `send`, `public_send`, `define_method`, `const_get` or any method that takes a
-name or code. CaMeL evaluates Python ASTs the same way [docs: CaMeL]; checking a snippet against an allowlist and then
-`eval`ing it would give no safety, since name-based gates let `Kernel.eval` and `Object.const_get` through
-[measured: E15]. Checking nodes against an allowlist is cheap [measured: E27].
-
-### 5.2 Values
-
-A RAX value is one of:
-
-| Value | Ruby representation | Notes |
-|---|---|---|
-| nil, true, false | the same | |
-| Integer | `Integer` | bit length capped (`max_int_bits`) |
-| Float | `Float` | non-finite results allowed, encoded tagged in snapshots |
-| String | `String`, UTF-8, valid | byte size capped (`max_string_bytes`) |
-| Symbol | `Symbol` | from literals and hash-key syntax only; no `to_sym` (unbounded symbol creation) |
-| Array, Hash | `Array`, `Hash` (keys: RAX values) | element count capped; mutation allowed; aliasing kept |
-| Range | `Range` of Integer | |
-| Capability | `Rax::Script::Cap` (frozen; its name and effect target, both Strings) | method calls perform effects; not a Hash key, not an effect argument |
-| Function | `Rax::Script::Func` (name, signature, source of its `def`) | defined by `def`; held in the environment's functions, not a value a snippet can hold |
-| Error | `Rax::Script::ErrorValue` (class name, message), frozen | bound by `rescue => e`; `message`, `inspect`, `to_s` |
-| Regexp | `Regexp`, frozen, compiled once per literal | from literals only (5.4) |
-
-Rules that keep live and restored state identical (5.7) and keep Ruby callbacks out:
-
-- **Hash keys are scalars**: nil, true, false, Integer, Float, String, Symbol. An Array or Hash as a key is
-  `Unsupported` (a mutated key changes lookups live but not after a snapshot round trip).
-- **Frozen Strings are state**: Ruby freezes String Hash keys (and `Hash#keys` returns those frozen Strings), so a
-  snippet can hold frozen Strings; `k << "x"` on one raises `FrozenError` as in Ruby. Snapshots keep them frozen
-  (5.7), so a restored environment behaves as the live one. (Unfreezing every native result instead would need a walk
-  of every result that can carry a key.) A frozen String's identity cannot be observed in RAX Script (there is no
-  `equal?` or `object_id`, and it cannot change), and Ruby interns String keys, so two Hashes' equal keys are often
-  one object; snapshots therefore store frozen Strings as values and restore them interned (`-text`), which keeps a
-  live session and a restored one byte-identical.
-- **Comparing and hashing are weighed**: before a method that compares, hashes or flattens elements (`==`, `<=>`,
-  `include?`, `uniq`, `sort`, `tally`, `-`, `&`, `flatten`, block results of `sort_by`/`group_by`, ...) the
-  interpreter counts the values involved as a tree, a shared value counting each time it is reached, and their
-  nesting. Over `max_value_nodes` elements or `max_value_depth` levels the turn ends with `BudgetExceeded`; the count
-  is charged as steps. Without it a value that holds the same Array twice at each of 40 levels makes `a == b` take
-  2^40 comparisons in C after a few hundred steps, and deep nesting makes C recursion overflow the stack at a depth
-  that depends on the caller's stack (found in review of S4, kept as tests). RAX's own recursive code (inspect,
-  `to_s`, `join`, the value encoding) stops at the same depth; `SystemStackError` in a core method remains a
-  backstop that also ends the turn.
-- **Hash lookups with a key that cannot be a key** (an Array, a Hash) miss at once: `h[a]` is nil, `key?` false,
-  `fetch` raises `KeyError` with a bounded inspect of the key. Ruby would hash the key and print all of it into the
-  error message.
-- **Capabilities and functions are opaque**: `Cap` holds the capability's name and its effect target, never an
-  object, so there is nothing behind it to reach; the snippet gets one by writing a granted name (`notes`), and the
-  tools of the turn decide what its methods do. `Func` holds its name, parameters and source. Both define
-  `to_s`/`inspect` (`#<Cap notes>`, `#<Func helper/2>`) and `==` by content, and no `<=>`; no address or adapter
-  object can be printed. A `Cap` is not a RAX value for effects (an adapter never receives one).
-- The interpreter checks after every native call that the result is a RAX value obeying these rules; anything else
-  is an internal error that aborts the turn (fail closed). Values given to adapters are deep-copied and frozen
-  (`Ractor.make_shareable` on the copy), so a tool sees exactly what was authorized [inference].
-
-### 5.3 Nodes (v1)
-
-Allowed: literals (integer, float, string with interpolation, symbol, array, hash, range, regexp literal without
-interpolation), local variable read and write, multiple assignment, operator assignment (`+=`, `||=`, `&&=`),
-`if`/`unless`/ternary/`case`-`when` on values, `while`/`until`, `and`/`or`/`not`, `return`/`next`/`break`,
-`begin`/`rescue`/`ensure` (rescuing RAX error classes by name), `raise` with a message, method calls (5.4), blocks
-passed to the iterators of 5.4, `def` with positional and keyword parameters (no blocks, no `yield`), string
-formatting with `format`.
-
-A `def` (required and optional positional parameters, required and optional keywords; no receiver, rest, block
-parameter or `def` inside it) defines a function in the environment and returns its name as a Symbol, as in Ruby.
-A call runs in a fresh scope that sees only its parameters; `return` leaves it; keywords are taken only from
-`key: value` arguments, as in Ruby 3. Names of built-in functions and granted capabilities cannot be defined. The
-function keeps the source of its `def`, which is parsed and checked again (once per turn) when it is called, so a
-function restored from a snapshot can do nothing the parser would refuse.
-
-Denied in v1 (each with a message): constants other than the allowed names, class and module definitions, instance,
-class and global variables, `self` other than as an implicit receiver, backticks and `%x`, `eval` and every
-reflective method, lambdas and procs, `yield`, `BEGIN`/`END`, `__method__`-style keywords, `require`, `ObjectSpace`,
-`Fiber`, `Thread`, `Ractor`, `IO` and `File`. A later step may admit more after S9 measures how often the LLM writes
-outside the subset.
-
-### 5.4 Methods
-
-- **Core values**: per exact class (`instance_of?`, so no subclass sneaks in), a table of allowed methods as
-  `UnboundMethod`s taken from the core class once at load time and called with `bind_call`; a snippet's method name is
-  only a key into this table and never reaches `send` or `public_send`. Every entry declares its arity, whether it
-  takes a block, a cost charged as steps by receiver size (constant, linear, n log n), and, when its result can
-  outgrow its inputs, an **output-size bound** checked before the call: `String#*`/`+`/`<<`/`center`/`gsub` (with
-  the replacement's back-references), `Array#*`/`+`/`product`/`[]=`, `Integer#*`/`**`/`<<`/`pow`, `Range#to_a`,
-  `Hash#merge`, `format`/`String#%`. Bounds run inside the same error mapping as the call, so a bound that fails
-  in Ruby (`(..5).to_a`) is a RAX error, never a host exception. The tables exclude every method that takes a name
-  or code, returns an object outside 5.2, or loops in C without a block over a Range that may be huge or endless
-  (`Range#count`, `sum`, `any?` and others are written in the interpreter or need a block).
-- **Methods written in the interpreter**, because Ruby's form is unsafe or unbounded: `inject`/`reduce` (with a
-  Symbol the method is looked up in the tables, never sent by name), `sum` (Ruby's own sum for numbers, so Float
-  compensation matches; `+` through the tables otherwise), `count`, `join`, `flatten` (leaves counted first),
-  `Array#*` with a String, `format`/`sprintf`/`String#%` (directives `%s %d %i %x %X %o %b %B %f %e %E %g %G %%` with
-  flags, width and precision; `%s` arguments rendered by RAX; `%p`, `*` and positional directives not offered),
-  `Integer()` and `Float()` (digits bounded), and `match`.
-- **Blocks**: `{ |a, (b, c)| ... }` with plain parameters and groups, and `&:name`. The Ruby block a core method
-  receives only runs the RAX block: its arguments are checked as RAX values, its parameters follow Ruby's proc rules,
-  variables first assigned in it do not outlive it, `next` and `break` work as in Ruby, and every step inside it is
-  counted (it may perform effects). Results a method compares or hashes are weighed; results `gsub` turns into text
-  are rendered by RAX. Without a block, `each_with_index` and `each_slice` return an Array of what they would yield
-  (Ruby returns an Enumerator, which is not a RAX value), after a size check.
-- **Deviations from Ruby** (checked against Ruby on a generated corpus, S5): counts, widths and indexes must be
-  Integers (Ruby also takes Floats); `match` returns a Hash (`0` the whole match, `1..` the groups, Symbols for named
-  groups); `format` with more arguments than directives raises (Ruby ignores the rest unless `$DEBUG`); results
-  Ruby gives as Rational or Complex (`2 ** -1`, `(-8) ** 0.5`) are errors.
-- **Regexp**: literals only, without interpolation and with flags `i`, `m`, `x`, and only those for which
-  `Regexp.linear_time?` is true (others are `Unsupported`, with the reason), so matching time depends on input size
-  alone and the step budget can charge it; `match?`, `=~`, `match`, `scan`, `split`, `sub`, `gsub`, `case`/`when`.
-  A `Regexp.new(source, options, timeout:)` timeout stays as a backstop; hitting it ends the turn and cannot be
-  rescued by the snippet, so no committed turn depends on the clock [docs: Ruby Regexp documentation;
-  measured: E27].
-- **Kernel-like functions**: `puts`, `p`, `print` (to the turn's captured output, with Ruby's rules: `puts` writes
-  an Array one element per line and `p` returns its argument), `format`, `finish!(answer)` (ends the snippet at
-  once; the outcome carries `finished` and the answer), `caps` (the granted capability names, sorted), `help(cap)`
-  (the manifest lines of a capability), `concurrently`.
-- **Capabilities**: `cap.method(args)` performs an effect on the tool's target if the method is in the tool's
-  manifest; anything else is `NoMethodError` with the manifest's methods as suggestions. Capability methods take no
-  block. Effect errors arrive as `Rax::EffectError` and denials as `Rax::Denied`, which the snippet can rescue.
-- **`concurrently { stmts; [e1, e2, ...] }`**: takes no parameters and must end in an Array literal; statements
-  before it run first, and variables they assign stay inside the block. Each element runs in its own child Fiber
-  (4.5); a child's effect waits until every child waits or is done, then all waiting effects go to the handler as
-  one `Effects::Batch` with the children's positions. Not nested; an error in a child ends the whole call.
-
-### 5.5 Errors the LLM sees
-
-Errors are rendered in Ruby's wording, so the LLM's training on Ruby applies:
-
-- Syntax errors: Prism's messages with line and column [measured: E27].
-- `NameError` / `NoMethodError`: `undefined local variable or method 'lst'`, `undefined method 'fecth' for an
-  instance of Notes`, with `Did you mean?` from `DidYouMean::SpellChecker` over the names in scope or the allowed
-  methods; names longer than 64 bytes get no suggestions (the checker's cost grows with the product of the lengths:
-  a 10 KB near-miss took 7.8 s in review).
-- `Rax::Script::Unsupported`: what was used, and what to use instead.
-- Every error names the snippet line and the source excerpt, from Prism locations (no `error_highlight` needed: it
-  shows nothing for eval'd code [measured: E25]), in the form Ruby uses for an uncaught error:
-
-  ```
-  snippet:2: undefined local variable or method 'lst' for main (NameError)
-    2 | lst.size
-  Did you mean?  list
-  ```
-- A snippet can rescue the RAX errors (`StandardError` and below, with Ruby's hierarchy, plus `Rax::Denied` and
-  `Rax::EffectError`); it can never rescue `SyntaxError`, `Unsupported`, `BudgetExceeded` or an internal error, and
-  `ensure` does not run for them. A snippet outside the subset is rejected whole before anything runs.
-
-Golden tests fix the exact texts (S4).
-
-### 5.6 Budgets inside a turn
-
-- **Steps**: every node evaluation and every block iteration costs 1; native methods cost by input size. The step
-  budget is deterministic, so a replayed turn ends at the same point.
-- **Sizes**: integer bits, string bytes and collection lengths per value; **allocated bytes** per turn,
-  charged with the logical size (string bytes, 8 per element, 16 per Hash pair) of every literal and every new
-  native result (an existing element a method returns, or the receiver a method like `<<` returns, is not new), so
-  holding many cap-sized copies stops early; total environment bytes after the turn. All are logical sizes, never
-  `ObjectSpace` measurements, so they are deterministic.
-- **Nesting**: snippet bytes and AST depth are capped before evaluation; `Prism.parse` of deeply nested input raised
-  `SystemStackError`, which is not a `StandardError` [measured: E15], so parsing is guarded. Every nested evaluation
-  (through nesting, blocks and function calls) counts against `max_eval_depth` (128), so how deep a snippet may
-  recurse never depends on the Ruby stack it runs on. A task Fiber's stack is small (its VM stack is 128 KiB by
-  default, and that is the limit that binds): the most stack-hungry recursion through any block-taking method of the
-  tables overflowed at an evaluation depth of 180 inside a Fiber [measured: E29], and a test checks every such method
-  at the default. Raising `max_eval_depth` needs a larger `RUBY_FIBER_VM_STACK_SIZE`; if the stack still runs out, the
-  turn ends with `BudgetExceeded`.
-- **Functions**: at most `max_functions` (100) in the environment.
-- **Output**: `puts`/`print`/`p` bytes per turn (`max_output_bytes`, 64 KiB); past it the output is cut, the
-  outcome says so, and the snippet goes on (writing costs steps by size).
-- **Effects**: a count per turn (`max_effects`, 1,000).
-- **Wall time**: a backstop (`max_wall_ms`, off by default) checked every 1,024 steps; native methods are bounded by
-  the size caps and weighing, and regexps by their timeout. With the default budgets the slowest worst case measured
-  took up to 1.2 s (step-bound loops, two runs) and none grew memory by more than about 62 MB
-  [measured: E28]; the person sets the backstop from these numbers.
-
-A budget hit raises `Rax::Script::BudgetExceeded`; the turn aborts.
-
-### 5.7 Session state and snapshots
-
-The environment is `{locals: {name => value}, functions: {name => Func}}`. After a committed turn it is encoded as a
-snapshot (`Rax::Script::Snapshot`): a canonical JSON document `{"format": "rax-snapshot/1", "objects": [...],
-"locals": [[name, item], ...], "functions": [[name, signature, source], ...]}` where every Array, Hash and unfrozen
-String is an entry of `objects` (`{"a": [...]}`, `{"h": [[key, value], ...]}`, `{"s": text}`, with `"frozen": true`
-when frozen) and every place that holds one is `{"$ref": id}`, so aliasing and cycles survive. Objects are numbered
-breadth first from the locals in order, so the same graph always has the same text and neither encoding nor
-decoding recurses (a 100,000-deep value round-trips inside a Fiber). Decoding builds every object empty, fills
-them, freezes what was frozen, and then encodes the result and requires the same bytes: only canonical text is
-accepted. JSON numbers are not used for RAX numbers, because CanonicalJSON prints
-`1.0` as `1` and rejects integers beyond 2^53: every Float is tagged with its shortest round-trip text
-(`{"$f": "1.0"}`, `"-0.0"`, `"NaN"`), and every Integer outside ±2^53 with its decimal text (`{"$i": "..."}`).
-Symbols (`$s`), frozen Strings (`$fs`, see 5.2), Ranges (`$r`), Regexps (`$re`: source and options, compiled
-again and checked to be linear-time), Capabilities (`$cap`) and error values (`$err`) are tagged too. This **value encoding** is the only canonical form of a
-RAX value: effect payloads (`payload_mac`, `idem_key`) use it as well, so `notes.write(1.0)` and `notes.write(1)` are
-different requests. Decoding a snapshot gives an environment that behaves identically to the encoded one, aliasing, cycles, `-0.0`,
-large integers and mutable values included (a property test, S7). Snapshots are blobs; `turn_commit` records the snapshot's name, so a committed turn always has
-its state on disk.
-
-### 5.8 Determinism
-
-The interpreter has no access to time, entropy, the environment, object ids or hash seeds: `clock.now`,
-`random.rand(n)` and `random.hex(n)` (n random bytes as hex text: a RAX String must be valid UTF-8) are effects of
-class `recorded`. Hash iteration order is insertion order. Given
-the same snippet, environment and effect results, a turn produces the same effect requests, output, outcome and
-environment [inference; property-tested in S7]. This is what lets replay check divergence by comparing requests,
-without the residual of the old design's world-view digests.
-
-## 6. Models and the loop
-
-### 6.1 The model interface (D-0009)
-
-```ruby
-module Rax
-  ModelRequest  = Data.define(:system, :messages, :max_output_tokens, :stop, :options)
-  #   system: String; messages: [{"role" => "user" | "assistant", "content" => String}]
-  ModelResponse = Data.define(:text, :finish_reason, :usage, :raw_ref)
-  #   usage: {"input", "cached_input", "output"} (integers, 0 when the server gives none)
-end
-# adapter: #complete(request) -> Rax::ModelResponse, raising Rax::ModelError with kind
-#          :transient | :overloaded | :invalid; #name, recorded in model_request
-```
-
-`ModelRequest#canonical` is the request's CanonicalJSON text: the journal keeps it as the `model_request` blob, and
-the conversation rebuilt from the journal must produce the same bytes (S8).
-
-v1 adapters:
-
-- `Rax::Model::Scripted`: returns responses from a list; used by every test.
-- `Rax::Model::Replay`: returns the journaled responses of a session; used by recovery and audit.
-- `Rax::Model::OpenAICompatible`: Chat Completions over `Rax::HTTPTransport` and `Rax::SSE` (built in the old S2) to a
-  local server (llama.cpp, vLLM, Ollama), streamed with `stream_options.include_usage`. Plain http is allowed only to
-  loopback; no API key header unless the configuration names a local token. Content deltas make the answer;
-  reasoning deltas (`reasoning_content`) are dropped. 400, 401, 403, 404, 413 and 422 are `:invalid`; 429, 503 and 529
-  `:overloaded`; other statuses, a broken connection, a stream that ends before a `finish_reason` and an error event
-  in the stream are `:transient`. Its contract tests replay streams recorded from a local llama.cpp server
-  (`test/fixtures/openai_compatible`) through a loopback server.
-
-The adapter is configuration; the loop does not know which one runs. Using CLI agents as a model backend is left out:
-Anthropic's documentation requires prior approval for third-party products that offer claude.ai login [docs: Claude
-Agent SDK documentation, via the literature survey].
-
-### 6.2 What the LLM writes
-
-The model answers in text. A fenced block marked `ruby` (a line that is exactly ```` ```ruby ````, the code, a line
-that is exactly ```` ``` ````) is the snippet; text outside it is commentary kept in the conversation. No fenced
-block: a message to the person, and the loop waits for their reply. More than one block: only the first runs, and
-the observation says so. `finish!(answer)` in a committed turn ends the task. This format does not depend on a server's tool-call
-syntax, which differs between local servers [inference]. The conventions show one example reply with the fence lines
-and say that nothing else marks code: without it a local model wrote bare Ruby, its own XML wrapper or its chat
-template's tool-call syntax, and RAX solved none of S9's tasks; with it, 11 of 12 [measured: E30].
-
-### 6.3 Context layout
-
-| Order | Block | Changes | Content |
+| Harness function | CRuby feature | How | Evidence |
 |---|---|---|---|
-| 1 | system: conventions | per RAX version | RAX Script in brief: what is allowed, `caps`, `help`, `concurrently`, `finish!`, the output convention; no timestamps |
-| 2 | system: index | per session | for every capability, method signatures (RBS-like) and one example |
-| 3 | messages | append only | the person's task, assistant responses, observations |
+| Persistent state | one `TOPLEVEL_BINDING`, `Binding#eval(code, "turn-NNNN.rb", 1)` | script semantics: a top-level `def` is a private method of `Object`, classes are top-level constants; the driver file has no top-level locals | X4, E4 [1] |
+| Map code to turns | `source_location`, `const_source_location`, the eval file name | every definition and backtrace frame names its turn | X4, X1 [1] |
+| What a turn defined | `method_added`, `singleton_method_added`, `const_added`; diffs of locals, constants, `Object` methods and main's ivars | the hooks catch `define_method` and `eval("def ...")`; the diffs catch what an LLM-defined hook hides | X7 [4] |
+| Syntax check, definition statements | Prism (host) | 0.13 ms parse; structured diagnostics; top-level statement kinds | X7, E27 [4, 6] |
+| Values across restarts | `Marshal`, name by name | 32 of 50 common kinds round-trip; the rest are reported (D-0017) | X2, X5 [2a] |
+| Restore of code | the turn's definition statements, run again in turn order | classes exist before the values that need them are loaded | X2 [2] |
+| Errors the LLM can fix | `detailed_message`, `did_you_mean`, `RubyVM::AbstractSyntaxTree.node_id_for_backtrace_location`, `ErrorHighlight.spot(prism_node)` | the host turns the node id into a caret line on the journaled source | X1, E25 [6] |
+| Warnings | a `Warning.warn` override in the driver | returned in the observation | [6] |
+| Soft time budget | a watchdog `Thread` calling `Thread#raise`; `Thread.handle_interrupt` around the driver's critical sections | the turn ends with `Rax::TurnTimeout` and the session lives | E20, E23 [5] |
+| ReDoS guard | `Regexp.timeout=` | set at boot | E27 [5] |
+| Allocation report | the `GC.stat(:total_allocated_objects)` delta | per turn, reported, not enforced | X7 [4] |
+| Fast boot | `--disable-gems`, a `-I` list of bundled gems, an ISeq cache through `RubyVM::InstructionSequence.load_iseq` | 6 ms bare boot; stdlib boot halved by the cache | X9, X10, X15 [7] |
+| A protocol robust to monkey patches | `UnboundMethod#bind_call` on methods captured at boot | the driver's own I/O and dumping ignore the LLM's patches | [8, inference] |
+| Concurrency for the LLM | `Thread`, `Ractor` | allowed; the harness builds on neither | X12 [9] |
+| Libraries | json, set, date, time, pp, stringio, strscan, digest preloaded; csv, bigdecimal, base64 and others on `-I` | `require "csv"` works without RubyGems | X14, X15 [10] |
 
-The conventions are the text of `core/lib/rax/prompts/conventions.md`; the index lists every granted method as
-`help` prints it. The prefix is fixed per session and the history is append-only, so a server with prefix caching
-can reuse it [inference]. `usage.cached_input` is recorded per call where the server reports it.
+Not used, and why:
 
-### 6.4 Observations
+- a JIT (D-0015);
+- `Ruby::Box`: experimental, breaks Marshal of boxed classes, no security [X11];
+- refinements and `BasicObject` proxies (E12, E13);
+- Fiber suspension for effects (E11) and `Fiber::Scheduler` (E26);
+- TracePoint: costly and tamperable (E8, E9);
+- `ObjectSpace` walks per turn (X7);
+- `fork` per turn (D-0017);
+- pins of `Time` and `Random`: there is no full replay (D-0017);
+- `ObjectSpace.dump_all` and CRIU: the first cannot be restored, the second does not exist on macOS.
 
-One user message per turn, rendered only from journaled values:
+## 5. The guest and its containment
 
-```
-<turn n="5" status="ok" steps="412" effects="2" k="q3Zk">
-<value>[41, 4, "BUY MILK"]</value>
-<output truncated="false">got: buy milk</output>
-<changes>
-+ todo : Array(3) ["buy milk", ...]
-~ count : 3 -> 4
-</changes>
-<effects>
-1 notes.list ok
-2 chat.post denied rule=chat_needs_review
-</effects>
-</turn k="q3Zk">
-```
+### 5.1 The contract, on every platform
 
-`<` and `&` in every snippet-originated string become `&lt;` and `&amp;`; tags carry
-`k = Keyed.observation_tag(keys, turn:, attempt:)`, which the snippet cannot compute, so printed text cannot forge a
-frame. `changes` is exact: the interpreter knows its whole environment. A local is changed when the graph reachable from
-it changed (its canonical encoding differs from the one taken before the turn), so a change made through an alias
-is listed under every name that reaches it; `+ def`/`~ def` list functions; past a node budget a local is listed
-as `?` (not compared) rather than guessed. Every field is size-limited (value and error 2,000 bytes, output 8,000,
-50 lines of changes and of effects, 200 bytes a line) and marked when truncated. A failed turn shows `<error>` with
-the text of 5.5 instead of `<value>`, and no changes (the session restores its snapshot); `finished="true"` marks
-`finish!`. `Rax::Observation.render` builds this text from the outcome, the change list and the journal's effect
-lines.
-
-### 6.5 The loop
-
-```ruby
-class Rax::Loop
-  def start(task)            # session_open, user_message
-  def reply(text)            # after :waiting_user
-  def step -> :continue | :finished | :waiting_user | :suspended
-  def run(max_steps:) -> Rax::Loop::SessionSummary   # status, answer, turns, model_calls
-end
-```
-
-A step makes one model request (up to three attempts for `:transient` and `:overloaded` errors, waiting 1 s and
-2 s; each attempt is its own `model_request` record and each failure a `model_error`; `:invalid` or a third failure
-suspends the session). An answer with a block runs one turn: `turn_begin`; the snippet runs in the handler's task
-against the environment decoded from the last committed snapshot; `turn_end`; then `turn_commit` with the new
-snapshot when the outcome is `:ok`, or `abort` (reason: the outcome's status) when it is not, so a failed turn
-leaves the environment as it was; then the observation. `Rax::NeedsAttention` or a divergence aborts the turn and
-suspends the session. `finish!` in a committed turn ends the task with its answer.
-
-`Rax::Loop` is plain Ruby built on the public API (`perform`, `Rax::Script.run`, the session); a person can write
-another loop with the same parts. v1 supports only this loop for recovery (section 7.5).
-
-## 7. Journal, snapshots and recovery
-
-### 7.1 Layout
-
-```
-$RAX_HOME/sessions/<sid>/lock            # flock(LOCK_EX | LOCK_NB), held for the process's life
-$RAX_HOME/sessions/<sid>/journal.jsonl   # the record of truth, append-only
-$RAX_HOME/sessions/<sid>/blobs/<name>    # snippets, model requests and responses, results, snapshots; 0600
-$RAX_VAULT/                              # session keys, tool credentials, anchors; 0600
-```
-
-### 7.2 Records
-
-The record format built in S2 stays: `{"v","n","sid","t","at",...,"sum"}`, one CanonicalJSON line each, `n` gapless,
-`sum` = `"sha256:" + hex(SHA-256(canonical record without sum))`. Large or sensitive values are blobs named by
-`Keyed.blob_name`.
-
-| `t` | Main fields | Durable |
+| Property | Linux | macOS |
 |---|---|---|
-| `session_open` | `config_digest`, `config_ref` (the tools' manifests, the limits, `max_output_tokens`, the model options; recovery requires the same, replay builds its tools from it) | yes |
-| `user_message` | `text_ref` | yes |
-| `model_request` | `attempt`, `request_ref`, `adapter` | yes |
-| `model_response` | `response_ref`, `finish_reason`, `usage`, `latency_ms` | yes |
-| `model_error` | `attempt`, `kind`, `error_ref` | yes |
-| `turn_begin` | `turn`, `attempt`, `code_ref`, `code_digest` | yes |
-| `effect_intent` | `turn`, `attempt`, `seq`, `target`, `method`, `payload_ref`, `payload_mac`, `idem_key`, `class`, and in a batch `path` (`[position]` of the child) | by class (4.4) |
-| `decision` / `approval_request` / `approval_decision` | `turn`, `attempt`, `seq` (and `path` in a batch) with `target`, `method`, `verdict`, `rule` / `payload_mac`, `idem_key` / `verdict`, `comment_ref` | no / yes / yes |
-| `effect_result` | `turn`, `attempt`, `seq` (and `path`), `status` (`ok`, `denied`, `error`, `unknown`), `payload_mac`, `value_ref`, `error_ref` | by class (4.4) |
-| `turn_end` | `turn`, `attempt`, `status`, `steps`, `effects`, `output_ref`, `output_truncated`, `finished`, `extra_blocks`, and `value_ref` (the value's snapshot text) with `shown_ref` (its text as the observation shows it), or `error_ref` | no |
-| `turn_commit` | `turn`, `attempt`, `snapshot_ref`, `snapshot_digest`, `changes_ref` (the change lines of 6.4) | yes |
-| `abort` | `turn`, `attempt`, `reason` | yes |
-| `observation` | `turn`, `content_ref` | yes |
-| `needs_attention` / `resolution` | `turn`, `attempt`, `seq`, `payload_mac` (and `idem_key` when recovery writes it) / `turn`, `seq`, `outcome: executed \| not_executed`, `by` | yes |
-| `suspended` / `resumed` / `recovered` / `fail_stop` | `reason` / `by` / `from_turn` / `kind`, `detail_ref` | yes |
-| `tail_truncated` | `at_n` (the position of the cut record), `bytes` | yes |
+| Project | bound read-only at its real path | `file-read*` of its real path |
+| Scratch | `$STORE/scratch` bound read-write at its real path | `file-read*` and `file-write*` of its real path |
+| Ruby install and its libraries | bound read-only (the prefix at `/opt/ruby`, each `.so` that ldd lists) | read of the prefix; metadata of every path component of each linked dylib; `file-read-data` of `/` only, for dyld [measured: macos probe] |
+| Anything else | absent (ENOENT) | denied (EPERM) |
+| Network | none: its own network namespace | `network*` denied |
+| Processes | `fork`, `vfork` and non-thread `clone` denied by seccomp; threads work | `process-fork` and `process-exec` denied |
+| Environment | `HOME` and `TMPDIR` = scratch, `PATH`, `LANG=C.UTF-8`, `TZ` from the host | the same |
+| Working directory | the project | the project |
+| Memory | cgroup `MemoryMax` (kernel OOM kill) | the host watchdog on `phys_footprint`, 50 ms poll |
+| Wall clock | soft (driver) and hard (host kill) | the same |
+| Scratch quota | the host poll, plus `RLIMIT_FSIZE` | the same |
+| Open files, tasks | `RLIMIT_NOFILE`; `TasksMax` | `RLIMIT_NOFILE`; no fork, threads bounded only by memory [inference] |
+| The host dies | `--die-with-parent` | the driver exits on EOF of fd 3; the host kills the process group on exit |
 
-### 7.3 Durability
+The project and scratch keep their real paths, so that the paths in Ruby's results are the paths Claude uses with
+its other tools.
 
-The ordering rules of the old design stay: a blob is written (temp, fsync, rename, directory fsync) before a record
-names it; a durable record is fsynced and the anchor `(n, sum)` written before the handler's next step; a torn last
-line beyond the anchor is truncated and journaled; a journal shorter than its anchor is `JournalCorrupt`; an fsync or
-anchor failure suspends the session at once and is never retried as success.
+### 5.2 Linux
 
-The anchor lives in the vault (`$RAX_VAULT/anchors/<sid>.json`, beside the session's keys), so rewriting a session
-directory cannot hide a rollback: opening a journal checks every line, then that the record the anchor names exists
-and has the anchor's sum (a rewritten tail with valid checksums fails here). An fsync or anchor failure raises
-`Rax::JournalFailure`; the journal refuses every later append and the loop stops as `:suspended` without writing.
-`Rax::Session` holds the lock (`flock`, `SessionLocked` for a second process) and checks every blob the journal
-names when it opens a session. `$RAX_HOME` defaults to `~/.local/share/rax` and `$RAX_VAULT` to `$RAX_HOME/vault`.
+The launch is the one the Linux probe measured [measured: linux probe], with the project and scratch binds added:
 
-### 7.4 Keyed values
+```
+systemd-run --user --scope --quiet --unit rax-<id>-<n> -p MemoryMax=<m> -p MemorySwapMax=0 -p TasksMax=<t> --
+  env -i bwrap --args 9 -- /opt/ruby/bin/ruby --disable-gems <-I list> /rax/driver.rb
+```
 
-`Rax::Keyed` (S1, labels since S2): `payload_mac`, `idem_key`, `code_digest` (`"code:"`), `blob_name` (`"blob:"`),
-`output_digest` (`"out:"`), `observation_tag` (`"obs:"`). Keys are per session and live in the vault.
+- bwrap options come from fd 9: `--unshare-all --unshare-user --disable-userns --die-with-parent --new-session
+  --clearenv --cap-drop ALL --hostname sandbox`, the binds of 5.1, the driver directory read-only at `/rax`,
+  `--dev /dev`, `--proc /proc`, `--remount-ro /`, `--seccomp 10`.
+- Host spawn options: `unsetenv_others`, the wire pipes, `pgroup: true`, and the rlimits `NOFILE`, `CORE 0` and
+  `FSIZE`.
+- Seccomp: the probe's 89-instruction denylist (69 syscalls, fork, namespace clones, `TIOCSTI`), generated in Ruby.
+  An allowlist breaks arbitrary Ruby, so it stays a candidate for later [measured: linux probe].
+- The host watchdog polls the scope's cgroup every 50 ms and kills with `cgroup.kill`; the kernel limits act first.
+- Requirements: bubblewrap, unprivileged user namespaces, and a systemd user instance with cgroup delegation. Where
+  AppArmor restricts unprivileged user namespaces (the Ubuntu 24.04 default), bwrap needs a profile [unverified];
+  the install check reports this (10.5).
+- Cost: about 75 ms from spawn to exit of an empty guest [measured: linux probe].
 
-### 7.5 Recovery (G3)
+`RLIMIT_CPU` is not used: it counts CPU over the whole life of the process, and the guest lives as long as the
+session. Time is bounded per turn by the wall clock (7.3).
 
-1. Take the lock, verify the journal (checksums, sequence, anchor, blobs).
-2. The current state is the snapshot of the last `turn_commit` and the conversation rebuilt from the journal.
-3. The last turn, if it began and was not committed or aborted:
-   - every outward effect with an intent and no result becomes `needs_attention` (the person resolves it with
-     `rax resolve`; until then the session stays suspended);
-   - then the turn is aborted and journaled as such; its partial environment is never restored.
-4. A model request without a response is resent (an `llm` effect; the cost is recorded).
-5. `recovered{from_turn}` is journaled; the loop continues. The observation of the aborted turn lists every outward
-   effect that completed in it, with its result (and every resolved `needs_attention` with its outcome), so the LLM
-   does not repeat work that already happened; `idem_key` only deduplicates an identical retry. S10 tests this.
+### 5.3 macOS
 
-`Rax::Loop.recover` does these steps; it refuses tools, limits or options other than the session's. A model response
-whose block never began a turn runs that block (nothing of it has happened); a crash before the task was recorded
-leaves a loop that takes the task again; a finished task stays finished. `rax resolve SID TURN SEQ
-executed|not_executed` (or `Rax::Loop.resolve`) records a resolution, and `resumed` when none is left. Observations
-are rendered from journal records alone (`Rax::Conversation.observation`: `turn_end`, the change lines of
-`turn_commit`, the effect records), by the live loop and by recovery alike, so a turn whose observation was not yet
-written gets the same one after a crash.
+The guest runs under `sandbox-exec -f <profile>` with the macOS probe's deny-default profile [measured: macos probe],
+plus the project's read rule and scratch at its persistent path.
 
-Recovery repeats no turn and therefore no effect: committed turns are represented by their snapshots. This is the
-"snapshot plus journal" form of D-0009; in a 2026 crash-recovery study, correctness depended on when tool results were
-persisted [docs: arXiv 2612.00477, via the literature survey].
+On macOS 15 and 26 the probe measured:
 
-### 7.6 Audit and replay verification
+- denied: the network, reads outside the allowed paths (also through hard and symbolic links), writes outside
+  scratch, every process spawn, fork, signals to the host, and the host name;
+- boot works once dyld may read `/` and the metadata of the linked dylib paths.
 
-`rax replay <sid>` (`Rax::Audit.replay`) re-runs every turn that has a `turn_end` from the previous committed
-snapshot, with the tools rebuilt from the session's manifests (their adapters never run) and the journal's effect
-results, and checks, per turn, that the effect requests (by `payload_mac`), the outcome's status, steps, value or
-error, the output and the resulting snapshot equal the journal's. A difference is
-a divergence: it means an interpreter or RAX bug, or a changed RAX version, and is reported with turn, seq and field
-path, never values. Audit is reading the journal and the snapshots; replay proves they agree.
+Limits:
 
-## 8. Policy and approvals
+- `RLIMIT_AS` and `RLIMIT_DATA` cannot be set, and `RLIMIT_CPU` is not enforced [measured: macos probe].
+- Memory is bounded by the host's `phys_footprint` watchdog, which overshot 512 MiB by 53-58 MiB. The memory limit
+  is therefore set at least that much below what the machine can spare [inference].
+- `sandbox-exec` is deprecated by Apple but works on macOS 15 and 26 [measured: macos probe]. CI runs the containment
+  tests on every macOS release the plugin supports (D-0016). If it stops working, RAX fails closed.
+- Cost: a sandboxed spawn takes 20.7 ms, a plain one 12.6 ms [measured: macos probe].
 
-- Rules over `(target, method, args predicates)` with verdicts `allow`, `ask`, `deny`; the strongest match wins
-  (`deny` > `ask` > `allow`). Defaults: `read` and `recorded` effects allow, `outward` effects ask, unknown targets
-  deny (the handler refuses them before the policy). `Rax::Policy.new([Rax::Policy::Rule.new(name:, target:,
-  method:, matching:, verdict:)])`: target and method are a name, a list or `"*"`; `matching` is the person's own
-  predicate over the frozen arguments. The decision record names the rule.
-- An `ask` needs no freezing: the task Fiber is already suspended in `perform`. `Rax::Terminal::Approver` prints the
-  request (capability, method, the arguments as RAX prints them, the start of its `payload_mac`) and reads the
-  person's answer: its first word decides (`y`/`yes` allow; anything else denies) and the rest is a comment, kept as
-  the decision's `comment_ref`.
-- Every byte RAX writes to the terminal goes through `Rax::Terminal.sanitize` (C0 controls other than tab and
-  newline, DEL, C1 controls and the Unicode bidirectional and invisible format characters are shown escaped, as
-  `\e` or `\u{202e}`; invalid UTF-8 becomes `?`), and every prompt starts with a reset (`ESC [0m`), the one escape
-  RAX writes itself.
-- A pending approval does not survive the process; after recovery the turn is aborted (7.5) and the LLM sees the
-  abort.
-- Information-flow labels on values (CaMeL-style) are later work; the interpreter makes them possible because every
-  value's origin is known [inference].
+### 5.4 Failing closed
 
-## 9. Security model
+Before the first launch, and whenever a launch fails, the host checks what it needs:
 
-### 9.1 Why the boundary is the interpreter
+- Linux: bwrap, systemd-run, the user instance, cgroup delegation, user namespaces;
+- macOS: `sandbox-exec`.
 
-Untrusted Ruby inside the same VM cannot be contained: code reached the host's policy through `Ruby::Box.main.eval`,
-`ObjectSpace` and `TracePoint#disable` [measured: E8], and a non-main Ractor rewrote a main Ractor's method, wrote
-`ENV`, spawned processes and read a secret from `/proc/self/mem` [measured: E24]. Language-level sandboxes in other
-languages keep being escaped (smolagents CVE-2025-5120 and CVE-2025-9959; CrewAI CVE-2026-2275 and CVE-2026-2287)
-[docs: literature survey]. RAX therefore never runs the LLM's code as Ruby. The snippet is data that `Rax::Script`
-interprets; it can do only what the interpreter's tables allow.
+The guest then sends a boot frame that reports its own containment:
 
-### 9.2 Threats
+- Linux: `Seccomp 2`, `NoNewPrivs 1`, `CapEff 0`, the cgroup;
+- macOS: a denied probe write outside scratch.
 
-| # | Threat | Mitigation | Test |
-|---|---|---|---|
-| T1 | An interpreter bug lets a snippet reach a real Ruby object or method | deny-by-default nodes and methods; result type check after every native call; no Ruby object other than a RAX value is ever bound in the environment | the escape corpus (S4, S5, S6): reflective calls, `send` spellings, constant access, string-to-symbol, frozen-state tricks, printing and comparing capabilities; the spy proves no call outside the tables |
-| T2 | A memory-safety bug in a native method fed attacker data | Ruby pinned to 4.0.10, which fixes the regexp and case-conversion RCEs of 4.0.0-4.0.9 [docs: ruby-lang.org, 2026-11-18]; a small method table; size caps before calls; regexp timeouts; following Ruby security releases | the pin check in `make verify` |
-| T3 | Resource exhaustion by the snippet | step, size, output and effect budgets (5.6); size pre-checks | budget tests with worst-case snippets |
-| T4 | Prompt injection steers effects | policy and approval on every outward effect; credentials only inside adapters; destinations from configuration, never from arguments | policy tests; adapters' destination tests |
-| T5 | Snippet output forges an observation frame | escaping and the keyed tag (6.4) | golden observation tests |
-| T6 | Tool adapters misused through their arguments | adapters are trusted code with typed manifests; host-file adapters confined beneath a configured root; no redirects followed | adapter tests |
+If any check fails, the `ruby` tool returns an error that names what is missing and how to fix it. Containment cannot
+be turned off: there is no unsandboxed fallback, no flag and no environment variable for it.
 
-### 9.3 Residual risks
+### 5.5 Path names the guest can see
 
-- The harness process holds the session keys and tool credentials and runs with the user's rights. A T1 or T2 bug is
-  a full compromise of that user. **Operational rule**: run RAX as a user, or in a container, that holds nothing else
-  of value; give tools credentials with limits made for RAX. Running the whole harness under bubblewrap or Landlock as
-  defence in depth is later work (section 14).
-- A crash of the VM takes the session down (a scheduler misuse aborted the VM [measured: E26]); recovery (7.5) is the
-  answer, not isolation.
-- Prompt injection can still make the LLM ask for harmful but allowed effects; approvals are the last line.
+The guest learns host path names:
 
-## 10. Budgets
+- on Linux, `/proc/self/mountinfo` shows the bind sources and the user name, and, on hosts like the one measured,
+  also the host name through the LVM device name [measured: linux probe];
+- on macOS the paths themselves are real [measured: macos probe].
 
-| Budget | Scope | Enforced by |
+This is accepted. The only reader of the guest's output is the same Claude session, which already works with those
+paths through Claude Code's own tools. The guest has no network to send them anywhere.
+
+## 6. The driver and the wire
+
+### 6.1 Boot
+
+The host starts `ruby --disable-gems -I<bundled gem libs> /rax/driver.rb`, without a JIT (D-0015). The driver:
+
+1. captures the methods it relies on as `UnboundMethod`s and calls them with `bind_call`: `IO#syswrite`,
+   `IO#sysread`, `Marshal.dump`, `Marshal.load`, `JSON.generate`, `JSON.parse`, `Kernel#inspect`, `Module#name`,
+   `Kernel#class`;
+2. requires json, set, date, time, pp, stringio, strscan, digest and did_you_mean, loaded through the ISeq cache;
+3. sets `Regexp.timeout`, installs the `Warning.warn` capture and the definition hooks (7.2), and defines `PROJECT`
+   and `SCRATCH` as `Pathname`s;
+4. sends `boot` with the Ruby version, the containment self-report (5.4) and the boot time.
+
+The `-I` list holds the bundled gems scripts commonly require: csv, bigdecimal, base64, rexml, matrix, prime,
+ostruct, benchmark and logger. Fiddle is left out because it makes native calls. The ISeq cache lives under
+`$RAX_HOME/iseq`; the host writes it at install, and the guest can only read it.
+
+### 6.2 Frames
+
+Each frame is one JSON object per line, at most 64 MiB; bytes (snapshots) are base64. The host writes to the guest on
+fd 3, and the guest to the host on fd 4. Output of the LLM's code goes to fd 1 and 2, which the host drains
+continuously.
+
+| Frame | Direction | Fields |
 |---|---|---|
-| steps, sizes, output, effects | turn | the interpreter (5.6) |
-| wall time | turn (effect and approval time excluded), plus an effect-time cap | the loop |
-| tokens (input, cached input, output) | session | the loop before each `llm.invoke`; exceeding suspends with `budget` |
-| turns, model calls | session | the loop |
-| model attempts | call | the loop: transient and overloaded errors back off up to `max_model_attempts` (3), each its own `model_request` |
+| `boot` | guest -> host | `ruby`, `containment`, `boot_ms` |
+| `run` | host -> guest | `turn`, `code`, `soft_ms`, `value_chars` |
+| `result` | guest -> host | `turn`, `status` (`ok`, `error`, `timeout`), `value` (7.4), `error` (7.5), `changes` (7.2), `warnings`, `losses`, `snapshot` (bytes), `ms` (`ruby`, `snapshot`), `allocated` |
+| `restore` | host -> guest | `definitions` (a list of `{turn, line, code}`), `snapshot` (bytes) |
+| `restored` | guest -> host | `failed_definitions` (`{turn, line, error}`), `dropped` (names Marshal could not load) |
 
-Session budgets are `Rax::Loop::Budget` (`max_turns`, `max_model_calls`, `max_input_tokens`, `max_output_tokens`,
-none by default), checked before each model call from the journaled usage; the first one used up suspends the
-session with reason `budget: <which>`. They are not part of the session's configuration: recovering with larger
-budgets continues the session. A turn's wall time (`max_wall_ms`) leaves out the time spent in effects and their
-approvals, which has its own cap (`max_effect_ms`); both are off by default and the clock is read only when one is
-set. Time is not replayed: for a turn a time budget stopped, `rax replay` checks the effect requests it made up to
-the step it stopped at, and nothing else.
+The driver is broken if the host gets a frame it cannot parse, an unknown frame, a frame over the cap, or a turn
+number out of sequence. The host then kills the guest and restores (7.3).
 
-## 11. Testing and verification
+### 6.3 Output attribution
 
-- `make verify` is the one entrypoint: the Ruby pin check, then every minitest file with warnings on.
-- Tests never call a real model or the network; models are `Scripted` or `Replay`; HTTP goes to a loopback fake.
-- **Golden tests**: error texts (5.5), observations (6.4), the context prefix (6.3).
-- **Property tests**: snapshot round trip with aliasing and cycles; determinism of a turn under the same inputs;
-  CanonicalJSON (S1).
-- **Escape corpus**: snippets that try to reach Ruby outside the tables; each must end in `Unsupported`,
-  `NoMethodError` or a budget error, never in a real call. **The spy**: in tests only, a `TracePoint` on `:call` and
-  `:c_call` enabled while the interpreter runs a corpus snippet records every Ruby method entered; none may belong to
-  `IO`, `File`, `Dir`, `Process`, `ObjectSpace`, `Binding`, `Method`, `Signal`, `GC`, `RubyVM`, `Marshal` or
-  `Ractor`, nor be one of the evaluating, reflective, process or loading methods (`eval`, `instance_eval`, `send`,
-  `public_send`, `method`, `define_method`, `const_get`, `instance_variable_get`, `system`, `spawn`, `exec`, `open`,
-  `require`, `exit`, ...). A second test checks that every method-table entry comes from its value class (or
-  `Numeric`, `Comparable`, `Enumerable`) and is none of those. (A TracePoint is fine here: the snippet is not Ruby
-  code and cannot reach it.)
-- **Crash tests**: fault injection at the journal's write layer around every durable record; recovery must repeat no
-  effect.
-- **Model contract tests**: the OpenAI-compatible adapter against streams recorded from a local server on this
-  machine (no key needed).
+The driver flushes `$stdout` and `$stderr` before it writes `result`. A write to a pipe completes into the pipe
+buffer, so once the host has read `result`, it drains fd 1 and 2 without blocking up to the end of what is there.
+That is the turn's output. Anything a thread of the LLM writes after its turn has ended is shown with the next turn,
+as background output.
 
-## 12. Alternatives considered
+### 6.4 Room for capabilities later
 
-| Alternative | Why not (v1) |
+The wire is synchronous request and reply, so a capability call from the guest to the host would be one more frame
+pair. A pipe round trip measured 8.5 µs [measured: X13]. Any capability (an LLM call for sub-tasks, a web fetch)
+brings back policy, approval and the journaling of effects, and needs its own decision.
+
+## 7. A turn
+
+### 7.1 Execution
+
+The driver runs `TOPLEVEL_BINDING.eval(code, "turn-%04d.rb" % n, 1)` in its main thread. The turn's value is kept as
+`_`; values of earlier turns are not kept (they would pin large values in memory). A turn that raises keeps every
+change made before the exception (D-0017).
+
+### 7.2 Changes
+
+For each turn, the driver reports:
+
+- **defined**: methods (owner, name, arity, `turn:line`), classes and modules. These come from the hooks:
+  `method_added`, `singleton_method_added` and `const_added` on `Object`'s singleton class, and a module prepended to
+  `Module` for definitions in modules [measured: X7; inference for modules]. They are cross-checked with
+  before/after diffs of `Object`'s methods and the top-level constants.
+- **assigned**: new or rebound locals, main's ivars and top-level value constants, each with its class and size
+  (`Array, 120 items`, `String, 4.2 KB`).
+- **removed**: names that disappeared.
+- **losses**: names whose `Marshal.dump` failed, with the reason in Ruby's words (`can't dump hash with default
+  proc`). Claude is told that these will not survive a restart (D-0017).
+
+### 7.3 Budgets and kills
+
+| Limit | Default | When it is reached |
+|---|---|---|
+| soft wall clock per turn | 60 s | the watchdog thread raises `Rax::TurnTimeout` in the main thread; the turn ends as `timeout`, and the session lives |
+| hard wall clock per turn | soft + 10 s | the host kills the guest |
+| guest memory | 2 GiB | Linux: OOM kill by the kernel; macOS: the watchdog kills |
+| scratch | 1 GiB in all, 256 MiB per file | the host poll kills; `RLIMIT_FSIZE` gives `EFBIG` |
+| open files / tasks | 256 / 256 | `EMFILE` / `EAGAIN` in the guest |
+| output kept per turn | 16 MiB | the rest is counted and discarded |
+| snapshot | 512 MiB | names past the cap are reported as losses |
+
+- The defaults are first values. C9 tunes them, and the person can set them in `$RAX_HOME/config.json`.
+- Claude may lower the soft budget for a call (`timeout_s`), but never raise it past the configured maximum.
+- A kill ends the turn as `killed`. Its causes are the hard clock, memory, scratch, a broken frame, or the guest's
+  death. The turn's changes are lost, the next guest is restored to the end of the previous turn (8.5), and the
+  observation says which limit was hit and that the turn's changes are gone.
+- The soft clock lands late inside long C calls: 100-300 ms after the deadline was measured [measured: E23]. The hard
+  clock covers the rest.
+
+### 7.4 The observation
+
+The observation is plain, short text in a fixed order. Empty sections are left out:
+
+```
+turn 12 ok in 38 ms
+=> {"lib/a.rb"=>3, "lib/b.rb"=>11, ...} (Hash, 214 entries; 9.1 KB, first 2000 chars shown)
+stdout (3 lines):
+scanned 214 files
+defined: TodoScan.parse/1 (turn-0012.rb:3), class TodoScan
+assigned: todos (Hash, 214 entries)
+not kept across restarts: index (Hash with default proc)
+warnings: turn-0012.rb:7: warning: ...
+```
+
+- **The value** is rendered in the guest by `PP.singleline_pp` into a buffer that stops at the limit (2,000
+  characters by default), so a huge value is never fully rendered. Its class and size come with it.
+- **The output** is cut to its first and last lines within a limit (8,000 characters by default), with counts of
+  what was left out. The whole output stays in a blob, and Claude can read anything again from Ruby.
+- **Every string from the guest** is shown as data: invalid UTF-8 is replaced, and control characters other than
+  newline and tab are escaped.
+
+### 7.5 Errors
+
+```
+turn 13 error in 2 ms
+NoMethodError: undefined method 'lenght' for an instance of String
+turn-0013.rb:3
+    total = name.lenght
+                ^^^^^^^
+Did you mean?  length
+```
+
+The driver sends:
+
+- the error class;
+- `detailed_message(highlight: false)`, which includes did_you_mean's suggestions;
+- the backtrace frames that belong to turns (`turn-NNNN.rb:line:in 'label'`), plus the first frame outside them;
+- the node id of the innermost turn frame.
+
+The host finds that node in its Prism parse of the turn's journaled source and calls `ErrorHighlight.spot` on it for
+the caret line [measured: X1]. Syntax errors never reach the guest: the host returns Prism's diagnostics with the
+line and a caret (3.3).
+
+## 8. Persistence and restore
+
+### 8.1 Store
+
+```
+$RAX_HOME/                                  # default $XDG_DATA_HOME/rax or ~/.local/share/rax
+  config.json                               # the person's limits (7.3)
+  iseq/                                     # ISeq cache, written at install
+  projects/<name>-<hash>/                   # <hash>: first 16 hex digits of SHA-256 of the project's real path
+    project.json                            # the project's real path
+    lock                                    # flock, held by the MCP server that owns the guest
+    journal.jsonl                           # the record of every turn
+    blobs/<sha256>                          # code, output, values, errors, changes
+    snapshots/<turn>.bin                    # the last three, written by the host from the guest's bytes
+    index.json                              # the summary the SessionStart hook prints
+    scratch/                                # the guest's only writable directory
+  archive/<name>-<hash>-<time>/             # sessions reset by ruby_reset
+```
+
+Files are created 0600 and directories 0700. Blobs, snapshots and the index are written atomically (temp file,
+fsync, rename, directory fsync).
+
+### 8.2 Journal
+
+The journal keeps the current code's record format. Each record is one CanonicalJSON line with `v`, `n` (gapless),
+`t`, `at` and `sum` = `"sha256:" + hex(SHA-256(the record without sum))`. A torn last line is cut, and the cut is
+recorded.
+
+| `t` | Fields |
 |---|---|
-| The old design: native CRuby guest under bubblewrap, seccomp and cgroups, `eval` of LLM code | It was measured to work, but it needed a provider client in the core (D-0007 removed it), process supervision, a guest protocol and a replay residual; the interpreter makes the guest unnecessary (D-0008). Kept as the fallback if S9 shows the subset is too small. |
-| `eval` inside a Ractor, `Ruby::Box` or under refinements | Not boundaries [measured: E8, E13, E24]. |
-| The LLM owns the loop; RAX as an MCP server for an external agent | The harness would live outside Ruby; OpenAI moved its Codex harness off MCP because MCP could not express session features [docs: literature survey]. An MCP front for RAX is later work. |
-| JSON tool calling only (no code) | Loses parallel fan-out and keeping data in variables, where code actions beat JSON in 2026 measurements [docs: arXiv 2608.06370, via the survey]; it is the S9 baseline. |
-| Python as the LLM's language | The concept is Ruby; S9 measures whether the LLM writes the subset well enough. |
+| `session_open` | `project`, `ruby`, `platform`, `rax_version` |
+| `guest_start` | `reason` (`new`, `restore`, `kill`), `boot_ms`, `restore_ms`, `failed_definitions`, `dropped` |
+| `turn_begin` | `turn`, `code_ref` |
+| `turn_end` | `turn`, `status` (`ok`, `error`, `timeout`), `value_ref`, `output_ref`, `error_ref`, `changes_ref`, `definitions` (line ranges, 8.4), `snapshot` (turn number or null), `ms`, `allocated` |
+| `turn_killed` | `turn`, `limit`, `output_ref` |
+| `session_reset` | `archive` |
 
-## 13. Plan
+The journal is the audit record of what Claude ran, what it saw, and what was kept. It is not replayed (D-0017).
 
-One subsection per step of `docs/roadmaps/core.md`, each sized for one implementation. `[ ]` marks a threshold the
-person sets after measurement.
+### 8.3 Snapshots
 
-### S1: Foundation (done)
+After every turn that was not killed:
 
-Content as built: `Rax::CanonicalJSON`, `Rax::SessionKeys`, `Rax::Keyed`, `Rax::EffectRequest`; Ruby pinned with
-`make verify`.
+1. The driver dumps, name by name with `Marshal.dump`, the locals of `TOPLEVEL_BINDING`, main's ivars, and the
+   top-level constants that are not classes or modules. Names Marshal refuses become losses (7.2).
+2. The driver sends the bytes to the host.
+3. The host writes them to `snapshots/<turn>.bin` without reading them, and keeps the last three.
 
-### S2: Retire the guest path and keep what serves this design
+Only a later guest ever loads a snapshot; the host never calls `Marshal.load` on guest data [docs:
+https://docs.ruby-lang.org/en/4.0/Marshal.html]. Dumping a 630 KB session took 7.8 ms [measured: X5]. When the dump
+time passes 100 ms, it is shown in the observation's footer.
 
-Content: remove `Rax::TreeDigest`, `Rax::Epoch`, `Rax::EpochBundle` and their tests (the guest bundle is gone), and
-`Rax::Provider`, `Rax::Provider::Anthropic`, `Rax::LLMRequest`/`LLMResponse` and `Rax::Conversation` with their tests
-and fixtures (D-0007). Keep `Rax::HTTPTransport`, `Rax::SSE`, `Rax::Journal`, `Rax::BlobStore` and the Keyed labels.
-Update the boundary test: the old rule "the core never loads Prism" goes (the interpreter uses Prism); the rule
-"no provider SDK" stays.
-Acceptance: (1) `make verify` passes; (2) nothing under `core/` or `test/` references the removed classes; (3)
-loading the core loads no provider SDK.
+### 8.4 Definition statements
 
-### S3: Effects
+When a turn ends with any status but `killed`, the host takes the top-level statements of its Prism tree and keeps
+those that define code:
 
-Content: `Rax::Effect`, `Rax::EffectResult`, `Rax.perform`, the handler pipeline of 4.3 with in-memory adapters,
-effect classes, journaling of intents and results, replay mode with the request check, `clock` and `random` effects.
-Acceptance: (1) a scripted task Fiber performing read, outward and recorded effects produces the records of 7.2 in
-order; (2) in replay mode the same Fiber gets the recorded results and no adapter is called; (3) a changed request in
-replay is a divergence naming turn and seq; (4) a denied effect raises `Rax::Denied` in the Fiber.
+- `def`, `class`, `module`, `class << self`, `alias`, and constant writes;
+- calls of `require`, `require_relative`, `load`, `include`, `extend`, `prepend`, `using`, `private`, `public`,
+  `module_function`, `attr_*`, `define_method`, `Struct.new` and `Data.define`;
+- any other statement whose line range holds a definition the driver reported (a `define_method` inside a loop, an
+  `eval` that defines).
 
-### S4: RAX Script core
+Their line ranges are journaled in `turn_end`. A statement after the point where the turn raised is not kept, because
+it never ran.
 
-Content: guarded Prism parsing with the snippet-size and AST-depth caps, the node table of 5.3, the values and value
-rules of 5.2 without capabilities, locals, control flow, `begin`/`rescue`, the step budget, the errors of 5.5 with
-golden tests, the first escape corpus over nodes.
-Acceptance: (1) golden error texts; (2) every corpus snippet ends in `Unsupported`, `NameError` or a budget error, and
-the spy (9.2) records no call outside the interpreter; (3) an infinite loop stops at the step budget at the same step
-on every run.
+### 8.5 Restore
 
-### S5: Core methods, iterators and budgets
+A guest is restored in three cases: when the MCP server starts (in the background, so the first call seldom waits),
+after a kill, and when the standalone loop opens the project.
 
-Content: the core method tables of 5.4 as `bind_call` entries with output-size bounds, the iterators, regexp
-literals, `format`, the size, depth and allocated-bytes budgets of 5.6, and the escape corpus over methods.
-Acceptance: (1) results of allowed methods equal Ruby's on a generated corpus; (2) every corpus snippet ends in
-`Unsupported`, `NoMethodError` or a budget error, and the spy records no method outside the tables; (3) worst-case
-snippets for each budget stop before exceeding their cap, and the measured worst-case wall time per budget is
-reported so the person can set the backstop.
+1. The host boots the guest (5, 6.1).
+2. The host sends `restore` with every definition statement of every finished turn, in turn order, each with its turn
+   and line, so that `source_location` and backtraces stay right. The driver runs each one with output discarded. A
+   statement that raises is retried once after step 3, because it may need a value. If it still raises, it is
+   reported, not fatal.
+3. The driver loads the latest snapshot name by name. A name that fails to load (because its class is gone) is
+   reported.
+4. The host journals `guest_start`. The next observation starts with a line that says what was restored and what was
+   not:
 
-### S6: Capabilities, output and concurrency
+```
+restored session: 41 turns, 12 definitions, 9 values (412 ms)
+not restored: index (not dumpable), scan_helper (turn-0030.rb:4: NameError: uninitialized constant Foo)
+```
 
-Content: tool manifests (methods, argument schemas, effect class, destination from configuration), `Cap` values,
-`caps`, `help`, capability calls as effects, `puts`/`p`, `finish!`, `concurrently`.
-Acceptance: (1) a snippet calling two tools concurrently produces one batch, journaled in a fixed order under random
-adapter latencies; (2) an argument outside the schema is an error without an intent; (3) the escape corpus grows by
-capability tricks and still passes.
+Restore runs definition statements again, and they read the project as it is now: a class body that reads a file gets
+today's contents. This is accepted with D-0017. Values come from the snapshot and are not recomputed.
 
-### S7: Session state
+### 8.6 Two Claude Code sessions in one project
 
-Content: `def` functions, the environment, the snapshot encoding of 5.7, restore, the exact change list, the
-observation renderer of 6.4.
-Acceptance: (1) the snapshot round-trip property test over 10,000 generated environments (aliasing, cycles, every
-tagged type); (2) the determinism property test: the same snippet, environment and effect results give the same
-requests, output and snapshot; (3) golden observations, including a forged-frame attempt.
+The MCP server that holds `lock` owns the session. A second server in the same project restores a guest from the same
+store into an **ephemeral** session. It works, but writes nothing to the store, and the first line of every
+observation says that its changes will not be kept. Once the first server has exited, a server that starts next takes
+the lock.
 
-### S8: Loop and models
+### 8.7 Reset
 
-Content: `ModelRequest`/`ModelResponse`, `Scripted` and `Replay` models, `Rax::Loop` (snippet extraction, turns,
-observations, finish, waiting for the person), the context layout of 6.3, the `OpenAICompatible` adapter over the
-transport with retries as their own `model_request` records.
-Acceptance: (1) a scripted session runs to `finish!` and its journal has the records of 7.2 it should; (2) the
-conversation rebuilt from the journal is byte-identical to what each request sent; (3) adapter contract tests against
-streams recorded from a local server; (4) no network in tests.
+`ruby_reset` (10.2) kills the guest, moves the project's directory to `archive/` (scratch included), and starts an
+empty session. `rax reset` does the same from a terminal. Nothing is deleted; the person removes archives.
 
-### S9: Walking skeleton with a local model (G6)
+## 9. Determinism
 
-Content: run tasks with a local model through RAX, with tasks written by someone other than the subset's designer
-and oracles fixed before any run; a baseline arm runs the same tasks with the same tools through the server's JSON
-tool calling. Send-back criteria are recorded before the first run.
-Acceptance: per task and arm: success, turns, input/cached/output tokens, subset violations (`Unsupported` errors) per
-turn, effects that would ask under the default policy. The results decide which nodes and methods to add, the output
-format (6.2) and whether the subset is viable (else section 12's fallback).
+There is no replay, so there are no pins: `Time`, `Random`, `SecureRandom` and the clock behave as in any Ruby
+(D-0017). The host keeps nothing that depends on the guest's object ids, hash seeds or addresses.
 
-### S10: Journal durability and recovery
+## 10. The Claude Code plugin
 
-Content: the lock, `verify!`, the anchor, the torn-line rule, fsync failure handling, recovery of 7.5,
-`needs_attention` and `rax resolve`, `rax replay` of 7.6, crash tests.
-Acceptance: (1) fault injection at every durable write: recovery never re-runs an outward effect and never loses a
-committed turn; (2) `rax replay` reports zero divergences on every S8/S9 session journal; (3) a rolled-back journal is
-`JournalCorrupt`.
+### 10.1 Layout
 
-### S11: Policy and approvals
+The repository is its own plugin marketplace:
 
-Content: rules and defaults of section 8, the terminal prompt with the sanitizer, approval records.
-Acceptance: (1) deny > ask > allow over a rule-table test; (2) every byte written to the terminal passes the
-sanitizer (a test with escape-sequence payloads); (3) a pending approval at a crash leads to an aborted turn after
-recovery.
+```
+.claude-plugin/marketplace.json     # lists the plugin in plugin/
+plugin/
+  .claude-plugin/plugin.json
+  .mcp.json                         # server "rax": ${CLAUDE_PLUGIN_ROOT}/bin/rax mcp
+  hooks/hooks.json                  # SessionStart: ${CLAUDE_PLUGIN_ROOT}/bin/rax hook session-start
+  skills/ruby-workspace/SKILL.md
+  bin/rax                           # finds Ruby 4.0.10, runs core/lib/rax/cli.rb
+```
 
-### S12: Budgets and the re-run
+### 10.2 Tools
 
-Content: session budgets of section 10; re-run S9's tasks on the full stack with the same metrics.
-Acceptance: budgets stop sessions deterministically; S9's metrics are reported for the full stack beside S9's.
+| Tool | Input | Does |
+|---|---|---|
+| `ruby` | `code` (string); `timeout_s` (optional integer, at most the configured maximum) | runs one turn (3.3) and returns the observation as text; `isError` is set when the turn raised, timed out or was killed |
+| `ruby_reset` | `confirm: true` | resets the session (8.7) |
 
-## 14. Deferred (`docs/roadmaps/core-later.md`)
+The tool descriptions are short, because they are paid for in every session. They say:
 
-- An MCP or ACP front so an external agent can drive RAX's loop or call RAX Script as a tool.
-- Information-flow labels on values and label-aware policy (the CaMeL/FIDES line).
-- Durable approvals that survive restarts; fork and rewind from snapshots.
-- More of Ruby in the subset (lambdas, blocks for user functions, structs) as S9 shows the need.
-- Defence in depth: the harness process under bubblewrap or Landlock, dedicated users.
-- Journal hash chain, HMAC and encrypted blobs; a daemon with several sessions.
-- Skills: functions promoted to reusable, reviewed code with provenance.
-- The sandboxed native CRuby guest of the old design, if S9 shows the subset is not viable.
+- what the session is, and that it persists per project;
+- that the project is read-only and `SCRATCH` is writable;
+- that there is no network;
+- which libraries are preloaded.
 
-## 15. Literature behind this design
+Permissions: the person allows `ruby` once, so Claude uses it without prompts; `ruby_reset` keeps asking. They grant
+it with `/permissions`, or through the setting the install step writes (10.5). Whether a plugin may grant its own
+tool's permission is [unverified]; if it cannot, the install step adds the rule to the person's settings, with their
+OK.
 
-Summarized from the 2026 literature survey (kept outside the repository):
-in controlled comparisons the harness changes pass rates little and tokens and cost a lot (up to about 40 times);
-ETAS (arXiv 2607.17780) types tool calls, model calls and approvals as effects with handlers, the closest prior work;
-"program owns the loop" designs (LLM-as-Code, Jac/byLLM) appeared in 2026; deterministic monitors outside the model
-were the only defences that held under adaptive prompt injection (Progent, DRIFT; "The Attacker Moves Second",
-USENIX Security 2026); durable-execution products record LLM and tool calls as steps and resume, and 2026 research
-treats unknown effect outcomes as needing attention rather than claiming exactly-once. Most of these were read at
-abstract level; the survey marks which.
+### 10.3 The SessionStart hook
+
+`rax hook session-start` reads only the current project's `index.json`. It starts no guest; the cost is about 50 ms of
+Ruby boot. It prints at most 40 lines:
+
+- the number of turns so far;
+- the names in the session, with kind and size;
+- the methods and classes, with their turns;
+- the losses;
+- one line on using the `ruby` tool.
+
+It prints nothing for a project without a session. It never fails the Claude Code session: on any error it prints
+nothing and logs the error to `$RAX_HOME/hook.log`.
+
+### 10.4 The skill
+
+The `ruby-workspace` skill tells Claude when the Ruby session pays off, and how to use it:
+
+- keep plans, findings, checklists and intermediate results as Ruby values (`Data` classes, arrays, hashes) and small
+  methods, instead of writing Markdown notes;
+- read and aggregate many files or large outputs in Ruby, and bring back only the summary;
+- define helpers once and reuse them across turns and sessions;
+- keep values dumpable: no default-proc hashes for state worth keeping (`Hash.new(0)` is fine);
+- write files for the person with Claude Code's editing tools, not from Ruby.
+
+### 10.5 Install
+
+1. Add the marketplace and install the plugin: `/plugin marketplace add ryosk7/RAX`, then `/plugin install rax`.
+2. Ruby 4.0.10 must be installed. `bin/rax` looks for it in `RAX_RUBY`, then on `PATH`, then in rv's and rbenv's
+   default locations, and reports what it found and what it needs.
+3. `rax doctor` checks the containment requirements (5.4), builds the ISeq cache, runs a contained test turn, and
+   prints what to fix. The MCP server runs the same checks before its first guest.
+
+### 10.6 Other agent CLIs
+
+Codex CLI and Antigravity CLI can use the same MCP server. Each needs its own packaging (its configuration, its way to
+inject the session summary, its instructions file) and a check of its MCP support [unverified]. They come after C9.
+
+## 11. Security
+
+| # | Threat | Mitigation | Residual risk |
+|---|---|---|---|
+| T1 | The LLM's Ruby reads or changes something outside the project and scratch, reaches the network, or starts a process | containment (5) and failing closed (5.4), tested on both platforms by the containment suite (13) | a kernel or sandbox bug; on Linux the seccomp list is a denylist; macOS has no syscall filter |
+| T2 | Prompt injection in project files steers Claude's Ruby | the guest cannot write the project, reach the network or start processes; at worst it wastes its budgets or its own state | Claude's own tools stay under Claude Code's permissions, which RAX does not change |
+| T3 | Ruby reads secrets inside the project (`.env`) | the guest's output goes only to Claude, which can read those files with its own tools anyway; there is no network | the same as with Claude Code's Read tool |
+| T4 | Runaway code | 7.3: soft and hard clocks, memory, scratch, files, tasks; kill and restore | the macOS memory watchdog overshoots by about 55 MiB |
+| T5 | The guest attacks the host through its output | JSON frames with size caps; no `eval`, `Marshal.load`, `send` or constant lookup of guest data in the host; paths in frames are never opened; observation text is escaped (7.4) | a bug in the host's JSON parser |
+| T6 | LLM code crafts a snapshot | only a later guest loads it, with the same rights as the code that wrote it | none beyond T1 |
+| T7 | LLM code plants links in scratch | the host never follows links under scratch: the quota is an `lstat` walk, reset renames the directory, and the host neither executes nor loads anything in scratch | - |
+| T8 | The LLM patches the driver | captured methods (6.1); a broken protocol kills and restores (6.2); diffs check the hooks (7.2) | a patched driver can lie about its own session's value, changes and losses, which misleads only the same Claude |
+| T9 | Two sessions write the same store | `flock`; the second session is ephemeral (8.6) | - |
+| T10 | The guest sees host path names | accepted (5.5) | - |
+
+Ruby stays pinned to 4.0.10 (D-0008); the guest is updated together with the host.
+
+## 12. Performance
+
+These are the measured costs a call can pay:
+
+- sandbox launch: 75 ms on Linux, 21 ms on macOS, once per server start and off the critical path (8.5);
+- restore: re-running 1,000 definition-heavy turns took 13 ms, and a 630 KB snapshot loads in 13-14 ms
+  [measured: X5];
+- a Prism parse: 0.13 ms [measured: X7];
+- a turn's own overhead: hundredths of a millisecond [measured: E7].
+
+The cost that matters is the observation's tokens, which section 7.4 keeps small and C9 measures. S9 showed what
+happens otherwise: on one task, observations that carried the data cost more than twice the tokens of JSON tool
+calling [measured: E30]. Every observation records the Ruby time (D-0015). If Ruby time ever becomes a large share
+of a turn, a JIT is reconsidered.
+
+## 13. Testing and verification
+
+- `make verify` stays the one entrypoint: the Ruby pin, then every minitest file with warnings on. Tests never call
+  an LLM or the network, and never touch the person's real store: they use a temporary `$RAX_HOME`.
+- **Containment suite**: the probes of `experiments/linux` and `experiments/macos` become tests that launch real
+  guests through the production launcher. They cover the denials (network, reads and writes outside, links, spawn,
+  fork), the limits (memory, clocks, scratch, files), the fail-closed cases and the guest's self-report. On Linux
+  they run in `make verify`. On macOS they run in the GitHub Actions workflow on `macos-15` and `macos-26` (D-0016),
+  which runs the whole suite.
+- **Driver and wire**: frames, output attribution, broken frames, a driver patched by LLM code, and kills at each
+  limit.
+- **Observation goldens**: values, truncation, changes, losses, errors with carets, syntax errors, restore lines.
+- **Persistence**: restore after a kill and after a server restart, with:
+  - definitions of every kind in 8.4;
+  - values of every kind in X2;
+  - failing definitions, a missing snapshot, a torn journal line;
+  - the lock and an ephemeral session;
+  - reset.
+- **MCP**: a scripted client over stdio (initialize, tools/list, tools/call, errors) against the real server.
+- **Plugin**: the hook's output from fixture indexes; `rax doctor` with missing requirements.
+- The English-only test stays.
+
+## 14. What happens to the current code
+
+| Code | Fate |
+|---|---|
+| `canonical_json`, `blob_store`, `journal` (record format, checksums, torn-tail cut) | kept; the journal loses the anchor and the keyed values |
+| `model/openai_compatible`, `http_transport`, `sse`, `model` | kept for the standalone loop |
+| `terminal` (sanitizing) | kept for the CLI |
+| `loop`, `observation`, `cli` | rewritten for the guest |
+| `script/*`, `script`, `value`, `effects/*`, `effects`, `effect_request`, `policy`, `vault`, `keyed`, `session_keys`, `session`, `recovery`, `audit` and their tests | deleted; they built the interpreter and its effect handler (D-0011) |
+| `experiments/s9` | kept as the record of the subset's measurement; C8 reuses its tasks |
+| `experiments/linux`, `experiments/macos` | kept as records; the tests of 13 replace them as checks |
+
+## 15. Alternatives considered
+
+- **A subset interpreter in the host** (the previous design): rejected by D-0011. Without CRuby it is not Ruby.
+- **The guest in the host's VM** (`Ruby::Box`, Ractor): gives no isolation [measured: E8, E24].
+- **Full replay for restore**: gives exact values, but its cost grows with all past compute and its results drift
+  when files change. Rejected by D-0017.
+- **Fork per turn for rollback**: cheap (1-17 ms [measured: X6]), but D-0017 keeps failed turns' changes, and the
+  guest's containment denies fork on both platforms.
+- **A container or VM per guest** (Docker, Lima, Apple's Virtualization framework): stronger isolation, but it takes
+  seconds to start, needs a daemon installed, and needs a filesystem bridge for the project. The process sandboxes
+  meet G2 in tens of milliseconds [inference].
+- **ruby.wasm**: under Node, `system` silently succeeded without running anything and memory was unbounded; under
+  wasmtime, the Ruby binding lagged behind critical security fixes [measured: E21]. It would still need a process
+  sandbox around it.
+- **Every file read through a capability**: rejected by D-0017. Ruby's own file API is the point.
+
+## 16. Plan
+
+The roadmap is `docs/roadmaps/core.md`. Each step ends with `make verify` green and, from C3 on, the macOS workflow
+green.
+
+### C1: Retire the interpreter
+
+Delete the code listed in section 14 and its tests, keep and adapt the rest, and rewrite `AGENTS.md` for this design.
+Accepted when `make verify` passes with only the kept code, and no reference to the deleted modules remains.
+
+### C2: Linux guest launcher
+
+`Rax::Guest::Linux`: the launch of 5.2 with the project and scratch binds, the cgroup watchdog, failing closed (5.4)
+and the guest's self-report. Accepted when the containment suite passes on Linux and no fail-closed case starts a
+guest.
+
+### C3: macOS guest launcher
+
+`Rax::Guest::Macos`: the profile of 5.3, the memory, wall-clock and scratch watchdogs, and process-group cleanup.
+Accepted when the containment suite passes on `macos-15` and `macos-26` in GitHub Actions.
+
+### C4: Driver, wire and turns
+
+The driver (6.1), the frames (6.2), output attribution (6.3), and the soft and hard budgets with their kills (7.3).
+Accepted when a host can run turns whose locals, methods and classes persist, every limit ends a turn as specified,
+and a broken or patched driver leads to a kill.
+
+### C5: Observations
+
+The Prism syntax check, changes and losses (7.2), value rendering and truncation (7.4), and errors with carets (7.5),
+with golden tests.
+
+### C6: Persistence
+
+The store (8.1), the journal (8.2), snapshots (8.3), definition statements (8.4), restore (8.5), the lock and
+ephemeral sessions (8.6), reset (8.7), and the index. Accepted when the persistence tests of section 13 pass on both
+platforms.
+
+### C7: MCP server and plugin
+
+`rax mcp` (stdio JSON-RPC, at the MCP revision Claude Code negotiates, checked against the specification), the tools
+(10.2), the hook (10.3), the skill (10.4), the marketplace and `rax doctor` (10.5). Accepted when the scripted MCP
+client passes, and the person has installed the plugin and used it in a real Claude Code session.
+
+### C8: The standalone loop on CRuby
+
+`rax run` drives a local model through an OpenAI-compatible server. The model's ```ruby blocks become turns of the same
+session machinery. S9's tasks run again on CRuby, against JSON tool calling: the local half of G5.
+
+### C9: The measurement in Claude Code
+
+A task set runs through `claude -p`, with and without the plugin: S9's tasks adapted, plus tasks that read and
+aggregate a repository. Tokens and success come from its JSON output. This spends the person's Claude usage, so the
+task set, the number of runs and the cost estimate are shown to the person first, and it runs only after their OK.
+
+## 17. Later
+
+- Capabilities from the guest to the host (6.4), with policy, approvals and the journaling of effects. The first
+  candidates are a sub-LLM call for map-reduce over data (the recursive-LM pattern) and a web fetch. Each needs a
+  decision.
+- Packaging for Codex CLI and Antigravity CLI (10.6).
+- A seccomp allowlist on Linux, if the guest's syscall surface can be traced in CI (5.2).
+- A JIT, if the recorded Ruby time calls for it (D-0015).
+- `Ruby::Box`, once it leaves experimental status and Marshal works with it.
