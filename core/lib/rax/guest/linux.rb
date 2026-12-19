@@ -187,11 +187,10 @@ module Rax
         handle.oom ? "memory" : nil
       end
 
-      # The scope's cgroup may be gone by the time the host sees the guest exit; then a SIGKILL nobody on the
-      # host sent (bwrap reports it as 128 + 9), or the scope's Result, says it was the kernel's OOM kill.
-      def self.death_cause(handle, status)
+      # The scope's cgroup may be gone by the time the host sees the guest exit; then the scope's Result says
+      # whether it was the kernel's OOM kill.
+      def self.death_cause(handle, _status)
         return "memory" if over_limit(handle, nil, nil)
-        return "memory" if status && (status.termsig == 9 || status.exitstatus == 137)
         return "memory" if unit_result(handle) == "oom-kill"
 
         "died"

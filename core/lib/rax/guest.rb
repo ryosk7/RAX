@@ -57,6 +57,33 @@ module Rax
       new(spec, launcher, max_frame: max_frame)
     end
 
+    # Every guest is spawned by one thread that lives as long as the host. On Linux, bwrap's --die-with-parent
+    # (PR_SET_PDEATHSIG) fires when the thread that spawned it exits, not the process, so a guest spawned by a
+    # short-lived thread (the MCP server's warm-up) would be killed with it.
+    SPAWN_QUEUE = Queue.new
+    SPAWN_LOCK = Mutex.new
+
+    def self.spawn_from_main_thread(*args, **opts)
+      SPAWN_LOCK.synchronize do
+        @spawner ||= Thread.new do
+          loop do
+            job, reply = SPAWN_QUEUE.pop
+            reply.push(begin
+              [:ok, Process.spawn(*job[0], **job[1])]
+            rescue StandardError => e
+              [:error, e]
+            end)
+          end
+        end
+      end
+      reply = Queue.new
+      SPAWN_QUEUE.push([[args, opts], reply])
+      kind, value = reply.pop
+      raise value if kind == :error
+
+      value
+    end
+
     attr_reader :boot, :pid
 
     def initialize(spec, launcher, max_frame: MAX_FRAME)
@@ -138,7 +165,7 @@ module Rax
       @to_guest.sync = true
       launch = @launcher.launch(@spec, driver_args)
       @handle = launch.handle
-      @pid = Process.spawn(
+      @pid = self.class.spawn_from_main_thread(
         launch.env, *launch.argv,
         unsetenv_others: true, pgroup: true, chdir: @spec.project, close_others: true, in: File::NULL, out: out_w, err: err_w, 3 => to_r, 4 => from_w,
         **launch.fds,

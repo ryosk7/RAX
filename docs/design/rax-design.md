@@ -180,13 +180,14 @@ Not used, and why:
 | Anything else | absent (ENOENT) | denied (EPERM) |
 | Network | none: its own network namespace | `network*` denied |
 | Processes | `fork`, `vfork` and non-thread `clone` denied by seccomp; threads work | `process-fork` and `process-exec` denied |
-| Environment | `HOME` and `TMPDIR` = scratch, `PATH`, `LANG=C.UTF-8`, `TZ` from the host | the same |
+| Environment | `HOME` and `TMPDIR` = scratch, `PATH`, `LANG=C.UTF-8`, `TZ` from the host; bwrap adds `PWD` | the same, without `PWD` |
 | Working directory | the project | the project |
 | Memory | cgroup `MemoryMax` (kernel OOM kill) | the host watchdog on `phys_footprint`, 50 ms poll |
 | Wall clock | soft (driver) and hard (host kill) | the same |
 | Scratch quota | the host poll, plus `RLIMIT_FSIZE` | the same |
 | Open files, tasks | `RLIMIT_NOFILE`; `TasksMax` | `RLIMIT_NOFILE`; no fork, threads bounded only by memory [inference] |
 | The host dies | `--die-with-parent` | the driver exits on EOF of fd 3; the host kills the process group on exit |
+| Inherited descriptors | fds 0-4 only (`close_others`) | the same |
 
 The project and scratch keep their real paths, so that the paths in Ruby's results are the paths Claude uses with
 its other tools.
@@ -203,8 +204,16 @@ systemd-run --user --scope --quiet --unit rax-<id>-<n> -p MemoryMax=<m> -p Memor
 - bwrap options come from fd 9: `--unshare-all --unshare-user --disable-userns --die-with-parent --new-session
   --clearenv --cap-drop ALL --hostname sandbox`, the binds of 5.1, the driver directory read-only at `/rax`,
   `--dev /dev`, `--proc /proc`, `--remount-ro /`, `--seccomp 10`.
-- Host spawn options: `unsetenv_others`, the wire pipes, `pgroup: true`, and the rlimits `NOFILE`, `CORE 0` and
-  `FSIZE`.
+- Host spawn options: `unsetenv_others`, `close_others`, `chdir` to the project, the wire pipes, `pgroup: true`,
+  and the rlimits `NOFILE`, `CORE 0` and `FSIZE`. Without `close_others`, macOS guests inherited four of the host's
+  descriptors [measured: macOS CI].
+- Every guest is spawned by one host thread that lives as long as the host: bwrap's `--die-with-parent`
+  (`PR_SET_PDEATHSIG`) fires when the spawning *thread* exits, which killed guests started by the MCP server's
+  warm-up thread [measured].
+- The scope is not `--collect`ed: after an OOM kill its cgroup may already be gone when the host sees the guest
+  exit, and the unit's `Result=oom-kill` is what tells the host that memory was the cause [measured]. The host
+  resets the unit when the guest is gone.
+- `/usr/share/zoneinfo` is bound read-only, so `TZ` names a zone the guest can load.
 - Seccomp: the probe's 89-instruction denylist (69 syscalls, fork, namespace clones, `TIOCSTI`), generated in Ruby.
   An allowlist breaks arbitrary Ruby, so it stays a candidate for later [measured: linux probe].
 - The host watchdog polls the scope's cgroup every 50 ms and kills with `cgroup.kill`; the kernel limits act first.
@@ -266,7 +275,9 @@ paths through Claude Code's own tools. The guest has no network to send them any
 
 ### 6.1 Boot
 
-The host starts `ruby --disable-gems -I<bundled gem libs> /rax/driver.rb`, without a JIT (D-0015). The driver:
+The host starts `ruby --disable-gems --disable=error_highlight -I<bundled gem libs> /rax/driver.rb <project>
+<scratch>`, without a JIT (D-0015); the driver is `core/guest/driver.rb`, outside `core/lib`, which never evaluates
+anything. error_highlight is off in the guest because the host draws the caret (7.5). The driver:
 
 1. captures the methods it relies on as `UnboundMethod`s and calls them with `bind_call`: `IO#syswrite`,
    `IO#sysread`, `Marshal.dump`, `Marshal.load`, `JSON.generate`, `JSON.parse`, `Kernel#inspect`, `Module#name`,
@@ -274,7 +285,10 @@ The host starts `ruby --disable-gems -I<bundled gem libs> /rax/driver.rb`, witho
 2. requires json, set, date, time, pp, stringio, strscan, digest and did_you_mean, loaded through the ISeq cache;
 3. sets `Regexp.timeout`, installs the `Warning.warn` capture and the definition hooks (7.2), and defines `PROJECT`
    and `SCRATCH` as `Pathname`s;
-4. sends `boot` with the Ruby version, the containment self-report (5.4) and the boot time.
+4. ignores `SIGXFSZ`, so a write past `RLIMIT_FSIZE` fails with `EFBIG` instead of killing the guest [measured];
+5. freezes its own module, so that the LLM's code cannot redefine it. A patch of the driver would be a definition
+   statement (8.4), run again on every restore, and would break every later guest of the session [measured];
+6. sends `boot` with the Ruby version, the containment self-report (5.4) and the boot time.
 
 The `-I` list holds the bundled gems scripts commonly require: csv, bigdecimal, base64, rexml, matrix, prime,
 ostruct, benchmark and logger. Fiddle is left out because it makes native calls. The ISeq cache lives under
@@ -429,7 +443,7 @@ recorded.
 | `session_open` | `project`, `ruby`, `platform`, `rax_version` |
 | `guest_start` | `reason` (`new`, `restore`, `kill`), `boot_ms`, `restore_ms`, `failed_definitions`, `dropped` |
 | `turn_begin` | `turn`, `code_ref` |
-| `turn_end` | `turn`, `status` (`ok`, `error`, `timeout`), `value_ref`, `output_ref`, `error_ref`, `changes_ref`, `definitions` (line ranges, 8.4), `snapshot` (turn number or null), `ms`, `allocated` |
+| `turn_end` | `turn`, `status` (`ok`, `error`, `timeout`), `code_ref`, `value_ref`, `output_ref`, `error_ref`, `changes_ref`, `definitions` (`line`, `last_line` and the byte offsets `from`, `to` of each statement, 8.4), `snapshot` (turn number or null), `locals` (the session's locals, the scope the next turn is parsed in), `losses`, `ms`, `allocated` |
 | `turn_killed` | `turn`, `limit`, `output_ref` |
 | `session_reset` | `archive` |
 
@@ -506,17 +520,21 @@ There is no replay, so there are no pins: `Time`, `Random`, `SecureRandom` and t
 
 ### 10.1 Layout
 
-The repository is its own plugin marketplace:
+The repository is its own plugin marketplace, and the plugin is the repository root (`"source": "./"`): Claude
+Code copies only the plugin's directory into its cache, so `bin/rax` could not reach `core/` from a subdirectory
+[docs: https://code.claude.com/docs/en/plugins/loading.md].
 
 ```
-.claude-plugin/marketplace.json     # lists the plugin in plugin/
-plugin/
-  .claude-plugin/plugin.json
-  .mcp.json                         # server "rax": ${CLAUDE_PLUGIN_ROOT}/bin/rax mcp
-  hooks/hooks.json                  # SessionStart: ${CLAUDE_PLUGIN_ROOT}/bin/rax hook session-start
-  skills/ruby-workspace/SKILL.md
-  bin/rax                           # finds Ruby 4.0.10, runs core/lib/rax/cli.rb
+.claude-plugin/marketplace.json     # the marketplace "rax", listing the plugin at ./
+.claude-plugin/plugin.json          # the plugin, with its MCP server "rax": ${CLAUDE_PLUGIN_ROOT}/bin/rax mcp
+hooks/hooks.json                    # SessionStart: ${CLAUDE_PLUGIN_ROOT}/bin/rax hook session-start
+skills/ruby-workspace/SKILL.md
+bin/rax                             # finds Ruby 4.0.10, runs core/lib/rax/cli.rb
 ```
+
+The MCP server is declared in `plugin.json`, not in a root `.mcp.json`, which Claude Code would also read as the
+project's own MCP configuration when it runs in this repository. The server finds the project through
+`CLAUDE_PROJECT_DIR`, which Claude Code sets for it.
 
 ### 10.2 Tools
 
@@ -532,10 +550,9 @@ The tool descriptions are short, because they are paid for in every session. The
 - that there is no network;
 - which libraries are preloaded.
 
-Permissions: the person allows `ruby` once, so Claude uses it without prompts; `ruby_reset` keeps asking. They grant
-it with `/permissions`, or through the setting the install step writes (10.5). Whether a plugin may grant its own
-tool's permission is [unverified]; if it cannot, the install step adds the rule to the person's settings, with their
-OK.
+Permissions: the person allows `ruby` once, so Claude uses it without prompts; `ruby_reset` keeps asking. The rule
+is `mcp__plugin_rax_rax__ruby`, granted with `/permissions`. A plugin cannot ship permission rules for its own tools
+[docs: https://code.claude.com/docs/en/plugins/security.md], so the README tells the person how.
 
 ### 10.3 The SessionStart hook
 
@@ -564,7 +581,7 @@ The `ruby-workspace` skill tells Claude when the Ruby session pays off, and how 
 
 ### 10.5 Install
 
-1. Add the marketplace and install the plugin: `/plugin marketplace add ryosk7/RAX`, then `/plugin install rax`.
+1. Add the marketplace and install the plugin: `/plugin marketplace add ryosk7/RAX`, then `/plugin install rax@rax`.
 2. Ruby 4.0.10 must be installed. `bin/rax` looks for it in `RAX_RUBY`, then on `PATH`, then in rv's and rbenv's
    default locations, and reports what it found and what it needs.
 3. `rax doctor` checks the containment requirements (5.4), builds the ISeq cache, runs a contained test turn, and

@@ -37,7 +37,7 @@ module Rax
       @guest = nil
       @ephemeral = !@store.lock!
       if @ephemeral
-        @scratch = Dir.mktmpdir("rax-ephemeral-")
+        @scratch = File.realpath(Dir.mktmpdir("rax-ephemeral-"))
         records = @store.exist? ? Journal.read(@store.dir) : []
         @journal = nil
       else
