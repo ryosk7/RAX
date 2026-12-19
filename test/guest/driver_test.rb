@@ -144,9 +144,10 @@ module Rax
 
     def test_the_soft_clock_does_not_leak_into_the_next_turn
       g = start_guest
-      reply = run_in_guest("sleep 0.25; 1", guest: g, soft_ms: 300)
+      # Turn 1's clock would fire after it ended, while nothing runs; the margin is wide for a slow first turn.
+      reply = run_in_guest("sleep 0.25; 1", guest: g, soft_ms: 1500)
       assert_equal "ok", reply["status"]
-      sleep 0.2
+      sleep 1.5
       reply = run_in_guest("sleep 0.2; 2", guest: g, turn: 2, soft_ms: 5000)
       assert_equal "ok", reply["status"]
       assert_equal "2", value_of(reply)
