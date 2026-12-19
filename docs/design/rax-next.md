@@ -140,6 +140,10 @@ code before the box sees it.
    sandbox-exec) is gone. Not yet on macOS: the file gate uses Linux's `openat2(RESOLVE_BENEATH)` and needs a
    macOS form, and the CI workflow needs the `rax-box` branch published to build the box Ruby.
 6. The Codex plugin; hooks; the G5' measurement.
+   Done: the Codex plugin (the skill; README adds the server and the hook, see section 2), the SessionStart hook as
+   JSON context, `keep "note"` for notes that survive compaction. G5' (`experiments/g5p/results.md`): in Claude
+   Code equal success with 16.1% fewer tokens and 21.3% less cost; in Codex equal success with 58.6% more tokens,
+   from more turns, so it does not hold there yet.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4. B3 done: only copies of plain data
    cross (`const_set` in, `eval` results out), anything else is a `TypeError`; every escape of the suite fails.
    B8 done as `ObjectSpace.watch_writes(roots) { }`: a turn's reply lists the values it changed in place
