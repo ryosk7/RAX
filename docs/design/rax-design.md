@@ -833,7 +833,7 @@ Acceptance: budgets stop sessions deterministically; S9's metrics are reported f
 
 ## 15. Literature behind this design
 
-Summarized from the 2026 survey `/home/olares/research/reports/RAX 設計見直しの最新論文.md` (outside the repository):
+Summarized from the 2026 literature survey (kept outside the repository):
 in controlled comparisons the harness changes pass rates little and tokens and cost a lot (up to about 40 times);
 ETAS (arXiv 2607.17780) types tool calls, model calls and approvals as effects with handlers, the closest prior work;
 "program owns the loop" designs (LLM-as-Code, Jac/byLLM) appeared in 2026; deterministic monitors outside the model
