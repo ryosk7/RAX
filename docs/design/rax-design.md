@@ -24,7 +24,7 @@ Fiber effect handler as the trusted centre). It follows D-0010, D-0011, D-0012, 
 | D-0015 | The guest runs without a JIT. The time spent running Ruby is recorded every turn. |
 | D-0016 | macOS is verified on GitHub Actions macOS runners. |
 | D-0019 | RAX's own loop is the harness again; Claude is one of its models, through `claude -p` with no tools (no API key). The plugin stays as a way in from Claude Code. G5 is measured as RAX with Claude against Claude Code alone. Supersedes D-0010's "the front is Claude Code". |
-| D-0020 | `rax run` stages project changes in `SCRATCH/out` and `SCRATCH/out.delete`; the host checks the paths, shows the changes and writes them only after the person approves. C7 is accepted by a real `claude -p --plugin-dir` session. |
+| D-0020 (pending) | `rax run` stages project changes in `SCRATCH/out` and `SCRATCH/out.delete`; the host checks the paths, shows the changes and writes them only after the person approves. C7 is accepted by a real `claude -p --plugin-dir` session. |
 | D-0017 | A failed turn keeps its changes. The guest reads the project read-only, writes only its scratch directory, has no network. Values Marshal refuses are reported and dropped on restore; definitions are restored by running their code again; no full replay. One session per project. Exact replay verification is dropped. |
 
 Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
@@ -722,8 +722,9 @@ platforms.
 
 `rax mcp` (stdio JSON-RPC, at the MCP revision Claude Code negotiates, checked against the specification), the tools
 (10.2), the hook (10.3), the skill (10.4), the marketplace and `rax doctor` (10.5). Accepted when the scripted MCP
-client passes, and a real Claude Code session (`claude -p --plugin-dir`) has called the ruby tool and answered right
-(D-0020; done on 2026-12-19).
+client passes, and the person has installed the plugin and used it in a real Claude Code session. (A real
+`claude -p --plugin-dir` session called the ruby tool and answered right on 2026-12-19; whether that is enough waits
+for the person, D-0020.)
 
 ### C8: The standalone loop on CRuby
 
