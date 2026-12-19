@@ -745,6 +745,13 @@ Result (`experiments/c9/results.md`): 33/33 successes in both arms and 6.0% more
 never called the ruby tool in the 22 counted runs, so G5 is neither shown nor refuted in Claude Code. What makes
 Claude choose the tool (10.1-10.4) is sent back first [measured: C9, Opus 5.5, 66 runs].
 
+After D-0022 the plugin marks the ruby tool `anthropic/alwaysLoad` (Claude Code then shows it without a tool
+search) and gives server instructions on when to use it. Claude then used it in 22 of 33 runs (39 ruby turns), at
+33/33 successes, but with 12.1% more tokens and 12.8% more reported cost than the plain arm: on tasks of 2 to 5
+turns, a ruby turn replaces a Read or a Grep of similar size, and Claude Code's own context, read again each turn,
+is most of the tokens [measured: C9 after D-0022, Opus 5.5, 33 runs]. As a plugin inside Claude Code, RAX does not
+save tokens on these tasks; G5 holds with Ruby as the harness (C10). Larger tasks were not measured.
+
 ### C10: Ruby as the harness, with Claude as the model
 
 `Rax::Model::ClaudeCode` runs one long-lived `claude -p` with `--tools ""`, RAX's own `--system-prompt`, no MCP

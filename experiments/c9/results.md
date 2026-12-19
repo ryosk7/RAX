@@ -34,3 +34,24 @@ with one turn in the journal.
 ## Spend
 
 4.57 USD in reported cost for all 66 runs, plus 0.15 USD for the two C7 smoke tests, against the 20-66 USD estimate.
+
+## Again after D-0022: the tool presented upfront
+
+2026-12-19, the rax arm only, after the plugin marked the ruby tool `anthropic/alwaysLoad` and gave the server
+instructions on when to use it (D-0022). Same tasks, checks, flags and model; three runs each. Raw lines:
+`results/opus-rax-d22.jsonl`. It is compared with the plain arm above, measured earlier the same day.
+
+| arm | success | turns | input | cache creation | cache read | output | total tokens | reported cost |
+|---|---|---|---|---|---|---|---|---|
+| plain (above) | 33/33 | 100 | 200 | 199,799 | 1,879,670 | 16,978 | 2,096,647 | 2.315 USD |
+| rax, D-0022 | 33/33 | 108 | 216 | 223,885 | 2,106,898 | 19,863 | 2,350,862 | 2.611 USD |
+
+- Claude now used the tool: 39 ruby turns, in 22 of the 33 runs (every r2 and r3 run; none of t05 and t06).
+- Criterion 1 does not hold: success is equal, and the rax arm used 12.1% more tokens and 12.8% more reported cost.
+- By task, the rax arm used fewer tokens only on r1 (-20.0%) and r3 (-7.0%), and more on the other nine (+3.4% to
+  +30.2%). Each run is 2 to 5 turns, and nearly all of its tokens are Claude Code's own context read again each turn;
+  a ruby turn replaced a Read or a Grep of similar size, and added turns and the tool's description.
+- So, for these small tasks, the plugin in Claude Code costs more, not less. G5 is shown where RAX is the harness
+  (C10: 92.7% fewer tokens on the same tasks), not as a plugin inside Claude Code. Larger tasks, where data kept in
+  the session saves rereading, were not measured.
+- Spend: 2.611 USD, against the estimate of about 2.3 USD and the 5 USD stop.
