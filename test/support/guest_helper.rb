@@ -4,17 +4,17 @@ require "tmpdir"
 require "fileutils"
 require "rax/guest"
 
-# Real guests for tests (design 13): a project with a file, scratch, and an outside directory with a secret,
-# all in fresh temporary directories that are real paths.
+# Real guests for tests (design 13): a project with a file, a journal directory, and an outside directory with a
+# secret, all in fresh temporary directories that are real paths.
 module GuestHelper
   MiB = 1024 * 1024
 
   def make_dirs
     @root = File.realpath(Dir.mktmpdir("rax-test-"))
     @project = File.join(@root, "project")
-    @scratch = File.join(@root, "scratch")
+    @journal = File.join(@root, "journal")
     @outside = File.join(@root, "outside")
-    [@project, @scratch, @outside].each { Dir.mkdir(_1, 0o700) }
+    [@project, @journal, @outside].each { Dir.mkdir(_1, 0o700) }
     File.write(File.join(@project, "a.txt"), "hello\n")
     @secret = File.join(@outside, "secret.txt")
     File.write(@secret, "rax-test-secret\n")
@@ -26,16 +26,15 @@ module GuestHelper
   end
 
   def test_limits(**over)
-    Rax::Limits.default.with(memory_bytes: 512 * MiB, scratch_bytes: 64 * MiB, scratch_file_bytes: 32 * MiB,
-                             soft_ms: 10_000, hard_extra_ms: 3000, nofile: 64, tasks: 64, boot_ms: 20_000, **over)
+    Rax::Limits.default.with(memory_bytes: 512 * MiB, soft_ms: 10_000, hard_extra_ms: 3000, boot_ms: 20_000, **over)
   end
 
   def spec(**over)
-    Rax::Guest::Spec.new(ruby: Rax::RubyInstall.current, project: @project, scratch: @scratch, limits: test_limits(**over))
+    Rax::Guest::Spec.new(ruby: Rax::RubyInstall.current, project: @project, journal: @journal, limits: test_limits(**over))
   end
 
-  def start_guest(launcher: Rax::Guest.launcher, **over)
-    guest = Rax::Guest.start(spec(**over), launcher: launcher)
+  def start_guest(**over)
+    guest = Rax::Guest.start(spec(**over))
     (@guests ||= []) << guest
     guest
   end
@@ -60,13 +59,15 @@ module GuestHelper
         "ALLOWED \#{r.inspect[0, 100]}"
       rescue SystemCallError => e
         e.class.name.split("::").last
-      rescue SocketError, IOError, NotImplementedError => e
+      rescue IOError, NotImplementedError, SecurityError => e
+        e.class.name
+      rescue StandardError => e
+        raise unless e.class.name == "SocketError"
+
         e.class.name
       end
     RUBY
   end
 
   def value_of(reply) = reply.dig("value", "text")
-  def linux? = RUBY_PLATFORM.include?("linux")
-  def macos? = RUBY_PLATFORM.include?("darwin")
 end

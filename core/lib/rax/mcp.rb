@@ -5,7 +5,8 @@ require "rax/session"
 
 module Rax
   # `rax mcp` (design 10.2): the MCP server Claude Code starts over stdio. Newline-delimited JSON-RPC 2.0; the
-  # tools ruby and ruby_reset. Each request runs in its own thread, so pings are answered during a long turn;
+  # tools ruby, ruby_undo and ruby_reset. The project's code runs in a restricted Ruby::Box of this process
+  # (rax-next 4); the wire uses copies of fd 0 and 1, and the box's fd 0, 1 and 2 are not the wire (Guest.stdio). Each request runs in its own thread, so pings are answered during a long turn;
   # the session serializes the turns. Nothing but JSON-RPC is written to stdout.
   class MCP
     PROTOCOL_VERSIONS = %w[2025-11-25 2025-06-18 2025-03-26 2024-11-05].freeze
@@ -15,12 +16,13 @@ module Rax
       "name" => "ruby",
       "description" => "Run Ruby code in this project's persistent CRuby 4.0.10 session. Locals, methods, classes " \
                        "and constants stay for later calls and later Claude Code sessions in this project. The " \
-                       "working directory is the project, which is read-only except its .rax directory: keep " \
-                       "knowledge worth reusing as Ruby in .rax/<topic>.rb (loaded at every session start); " \
-                       "scratch files go under SCRATCH (a Pathname). No network, no subprocesses. json, set, date, time, pp, stringio, strscan " \
+                       "working directory is the project: read and edit its files with File, Dir and Prism (.git " \
+                       "is read-only); ruby_undo puts a call's writes back. Keep " \
+                       "knowledge worth reusing as Ruby in .rax/<topic>.rb (loaded at every session start). " \
+                       "No network, no subprocesses, nothing outside the project. json, set, date, time, pp, stringio, strscan " \
                        "and digest are loaded; csv, bigdecimal, base64 and other bundled gems can be required. " \
-                       "Returns the value (as inspect, truncated), the output, what the code defined, values " \
-                       "that will not survive a restart, and errors with their line.",
+                       "Returns the value (as inspect, truncated), the output, what the code defined, the files it " \
+                       "wrote with line counts, values that will not survive a restart, and errors with their line.",
       "inputSchema" => {
         "type" => "object",
         "properties" => {
@@ -42,10 +44,17 @@ module Rax
                    "or takes several steps over the same data: do the work in Ruby and bring back only the result. " \
                    "Values and methods stay for later calls and sessions; reusable knowledge goes in .rax/<topic>.rb."
 
+    UNDO_TOOL = {
+      "name" => "ruby_undo",
+      "description" => "Put back the project files that the latest ruby call with writes changed, as they were " \
+                       "before it. Each call goes one such ruby call further back.",
+      "inputSchema" => { "type" => "object", "properties" => {}, "additionalProperties" => false },
+    }.freeze
+
     RESET_TOOL = {
       "name" => "ruby_reset",
-      "description" => "Discard this project's Ruby session and start an empty one. The old session, scratch " \
-                       "included, is archived, not deleted.",
+      "description" => "Discard this project's Ruby session and start an empty one. The old session is " \
+                       "archived, not deleted; the project's files stay as they are.",
       "inputSchema" => {
         "type" => "object",
         "properties" => { "confirm" => { "type" => "boolean", "const" => true } },
@@ -106,7 +115,7 @@ module Rax
         case message["method"]
         when "initialize" then initialize_result(params)
         when "ping" then {}
-        when "tools/list" then { "tools" => [RUBY_TOOL, RESET_TOOL] }
+        when "tools/list" then { "tools" => [RUBY_TOOL, UNDO_TOOL, RESET_TOOL] }
         when "tools/call" then call_tool(params)
         else return { "jsonrpc" => "2.0", "id" => id, "error" => { "code" => -32_601, "message" => "method not found" } }
         end
@@ -157,6 +166,8 @@ module Rax
 
           timeout = args["timeout_s"]
           session.run(code, timeout_s: timeout.is_a?(Integer) ? timeout : nil)
+        when "ruby_undo"
+          session.undo
         when "ruby_reset"
           return tool_error("ruby_reset needs confirm: true") unless args["confirm"] == true
 

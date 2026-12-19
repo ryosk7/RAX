@@ -78,7 +78,7 @@ module Rax
     end
 
     def test_a_rax_that_is_not_a_directory_stops_the_session
-      File.symlink(@scratch, File.join(@project, ".rax"))
+      File.symlink(@outside, File.join(@project, ".rax"))
       s = open_session
       r = s.run("1")
       assert r.error
@@ -87,10 +87,37 @@ module Rax
 
     def test_the_project_gets_a_rax_directory_the_guest_can_write
       s = open_session
-      r = s.run("File.write('.rax/k.rb', 'K = 1'); File.write('other.rb', '') rescue $!.class")
-      assert_match(/=> Errno::E(ROFS|ACCES|PERM)/, r.text)
+      s.run("File.write('.rax/k.rb', 'K = 1')")
       assert_equal "K = 1", File.read(File.join(@project, ".rax/k.rb"))
-      refute File.exist?(File.join(@project, "other.rb"))
+    end
+
+    def test_writes_are_listed_and_undone_turn_by_turn
+      Dir.mkdir(File.join(@project, ".git"))
+      File.write(File.join(@project, "b.txt"), "one\ntwo\n")
+      s = open_session
+      r = s.run("File.write('a.txt', \"hello\\nworld\\n\"); File.write('new.rb', 'x = 1'); File.delete('b.txt')\n" \
+                "File.write('.git/HEAD', 'x') rescue $!.class")
+      assert_match(/=> Errno::EACCES/, r.text)
+      assert_includes r.text, "files written: a.txt (+1 -0), new.rb (new, +1), b.txt (deleted, -2)"
+      r = s.run("File.write('a.txt', 'third')")
+      assert_includes r.text, "files written: a.txt (+1 -2)"
+      assert_equal "turn 2 undone: a.txt", s.undo.text
+      assert_equal "hello\nworld\n", File.read(File.join(@project, "a.txt"))
+      s = reopen(s)
+      assert_equal "turn 1 undone: a.txt, new.rb, b.txt", s.undo.text
+      assert_equal "hello\n", File.read(File.join(@project, "a.txt"))
+      assert_equal "one\ntwo\n", File.read(File.join(@project, "b.txt"))
+      refute File.exist?(File.join(@project, "new.rb"))
+      assert_equal "no turn has writes left to undo", s.undo.text
+    end
+
+    def test_writes_of_a_killed_turn_can_be_undone
+      s = open_session(soft_ms: 200, hard_extra_ms: 500)
+      r = s.run("File.write('a.txt', 'changed')\nloop { begin; sleep; rescue Exception; end }")
+      assert r.error
+      assert_includes r.text, "files written: a.txt"
+      assert_equal "turn 1 undone: a.txt", s.undo.text
+      assert_equal "hello\n", File.read(File.join(@project, "a.txt"))
     end
 
     def test_a_syntax_error_does_not_reach_the_guest_or_use_a_turn
@@ -98,7 +125,7 @@ module Rax
       r = s.run("def f(")
       assert r.error
       assert_match(/\Aturn 1 not run: syntax error/, r.text)
-      assert_nil s.guest_pid
+      refute s.guest_alive?
       assert_match(/\Aturn 1 ok/, s.run("1").text)
     end
 
@@ -147,7 +174,7 @@ module Rax
       s.run("def keep = :kept\nkept = [1]")
       r = s.run("lost = 1\ndef gone = 1\na = []; loop { a << ('x' * 10_000_000) }")
       assert r.error
-      assert_match(/\Aturn 2 killed: it passed the memory limit\nthe turn's changes are lost; the session was restored to the end of turn 1/, r.text)
+      assert_match(/\Aturn 2 killed: it allocated past the memory limit\nthe turn's changes are lost; the session was restored to the end of turn 1/, r.text)
       assert_match(/restored session: 2 turns, 1 definitions, 1 values/, r.text)
       assert_equal '[:kept, [1], nil, nil]', value(s.run("[keep, kept, defined?(lost), defined?(gone)]"))
     end
@@ -157,15 +184,6 @@ module Rax
       r = s.run("x = 1\nRax::Driver.define_singleton_method(:run) { |f| { 't' => 'result', 'turn' => 999 } }")
       assert_match(/\Aturn 1 error.*\nFrozenError: /, r.text)
       assert_equal "1", value(s.run("x"))
-    end
-
-    def test_a_forged_result_frame_kills_and_restores
-      s = open_session
-      s.run("x = 1")
-      forged = '{"t":"result","turn":999,"status":"ok"}'
-      r = s.run("IO.for_fd(4, autoclose: false).syswrite(#{(forged + "\n").inspect}); y = 2")
-      assert_match(/\Aturn 2 killed: the driver broke the protocol/, r.text)
-      assert_equal "[1, nil]", value(s.run("[x, defined?(y)]"))
     end
 
     def test_a_failing_definition_is_reported_and_not_fatal
@@ -233,11 +251,12 @@ module Rax
 
     def test_reset_archives_the_session_and_starts_empty
       s = open_session
-      s.run("x = 1\nFile.write(File.join(SCRATCH, 'f'), 'y')")
+      s.run("x = 1\nFile.write('f', 'y')")
       r = s.reset
       refute r.error
       archive = r.text[/old one is in (.*)\z/, 1]
-      assert File.exist?(File.join(archive, "scratch", "f"))
+      assert_equal 1, Dir.glob(File.join(archive, "edits", "*", "index")).size
+      assert_equal "y", File.read(File.join(@project, "f"))
       r = s.run("defined?(x)")
       assert_match(/\Aturn 1 ok/, r.text)
       assert_equal "nil", value(r)

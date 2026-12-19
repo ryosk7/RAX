@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 #
-# The guest driver (design 6). The host starts it inside the guest's containment as
-#   ruby --disable-gems --disable=error_highlight -I<bundled gem libs> driver.rb <project> <scratch>
-# It reads frames on fd 3, writes frames on fd 4, and runs each turn of the LLM's Ruby in TOPLEVEL_BINDING
-# as turn-NNNN.rb. Everything here runs with the LLM's rights; the host trusts none of it (design 3.2).
+# The guest driver (design 6; rax-next 4). The host evaluates this file in the project's restricted Ruby::Box and
+# calls Rax::Driver.boot and Rax::Driver.handle with JSON strings; each returns a JSON string. It runs each turn of
+# the LLM's Ruby in the box's TOPLEVEL_BINDING as turn-NNNN.rb. Everything here runs with the box's rights, not
+# the host's: the host trusts none of it (design 3.2), and passes it no object but strings.
 #
 # The driver defines no top-level locals: they would be the LLM's (design 4).
 
@@ -16,9 +16,7 @@ module Rax
     # Methods captured at boot and called with bind_call, so that the LLM's monkey patches do not change the
     # driver's own I/O, dumping and reflection (design 6.1).
     M = {
-      write: IO.instance_method(:write),
       load: Kernel.instance_method(:load),
-      gets: IO.instance_method(:gets),
       flush: IO.instance_method(:flush),
       klass: Kernel.instance_method(:class),
       is_a: Kernel.instance_method(:is_a?),
@@ -51,87 +49,34 @@ module Rax
     MARSHAL_DUMP = Marshal.method(:dump)
     MARSHAL_LOAD = Marshal.method(:load)
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
-    MAX_FRAME = 64 * 1024 * 1024
     MAIN = TOPLEVEL_BINDING.receiver
     # The driver's mutable state; the module itself is frozen after boot.
-    S = Struct.new(:input, :output, :warnings, :recording, :baseline).new
+    S = Struct.new(:warnings, :recording, :baseline).new
     BIND = TOPLEVEL_BINDING
 
     def self.call(name, receiver, *args, **kw, &blk) = M.fetch(name).bind_call(receiver, *args, **kw, &blk)
 
-    # ---------------------------------------------------------------- wire
-
-    def self.wire_setup
-      S.input = IO.for_fd(3, "rb", autoclose: false)
-      S.output = IO.for_fd(4, "wb", autoclose: false)
-      S.input.sync = true
-      S.output.sync = true
-    end
-
-    def self.send_frame(frame)
-      line = JSON_GENERATE.call(frame)
-      call(:write, S.output, line + "\n") # write, not syswrite: fd 4 may be non-blocking, and write finishes a partial write
-    end
-
-    def self.read_frame
-      line = call(:gets, S.input, "\n", MAX_FRAME)
-      exit!(0) if line.nil? # the host is gone (design 5.1)
-      exit!(3) unless line.end_with?("\n")
-      JSON_PARSE.call(line)
-    end
-
     # ---------------------------------------------------------------- boot
 
-    def self.boot(project, scratch, knowledge)
+    def self.boot(project)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       %w[json set date time pp stringio strscan digest pathname did_you_mean].each { require _1 } # Guest::BOOT_LIBS
       const_set(:JSON_GENERATE, JSON.method(:generate))
       const_set(:JSON_PARSE, JSON.method(:parse))
-      Regexp.timeout = 10.0
-      # Past RLIMIT_FSIZE a write fails with EFBIG instead of killing the guest (design 5.1).
-      Signal.trap("XFSZ", "IGNORE")
       ::Object.const_set(:PROJECT, Pathname.new(project).freeze)
-      ::Object.const_set(:SCRATCH, Pathname.new(scratch).freeze)
       S.warnings = nil
       S.recording = nil
       install_warning_capture
       install_definition_hooks
-      S.baseline = call(:constants, ::Object).to_h { [_1, true] }
-      wire_setup
+      S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
       # The LLM's code cannot redefine the driver: a patch would also be a definition statement, run again on
       # every restore, and would break every later guest of the session (design 8.4, 11 T8).
       [self, singleton_class, Limited, Limited::Full].each(&:freeze)
-      send_frame("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
-                 "containment" => containment_report(project, scratch, knowledge),
-                 "boot_ms" => elapsed_ms(started), "locals" => [])
-    end
-
-    # What the guest can see of its own containment (design 5.4). The host decides whether it is enough.
-    def self.containment_report(project, scratch, knowledge)
-      report = {}
-      if File.readable?("/proc/self/status")
-        status = File.read("/proc/self/status")
-        %w[Seccomp NoNewPrivs CapEff CapBnd].each { report[_1] = status[/^#{_1}:\s*(\S+)/, 1] }
-        report["cgroup"] = File.read("/proc/self/cgroup").strip
-      end
-      # Writes that must fail: the project, and a path outside the project and scratch.
-      report["write_project"] = probe_write(File.join(project, ".rax-containment-probe"))
-      report["write_outside"] = probe_write(File.join(File.dirname(scratch), ".rax-containment-probe"))
-      report["write_scratch"] = probe_write(File.join(scratch, ".rax-containment-probe"))
-      report["write_knowledge"] = probe_write(File.join(knowledge, ".rax-containment-probe")) if knowledge
-      report
-    end
-
-    def self.probe_write(path)
-      File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o600) { |f| f.write("x") }
-      File.delete(path)
-      "allowed"
-    rescue SystemCallError => e
-      e.class.name.split("::").last
+      JSON_GENERATE.call("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
+                         "boot_ms" => elapsed_ms(started), "locals" => [])
     end
 
     def self.install_warning_capture
-      driver = self
       Warning.singleton_class.prepend(Module.new do
         define_method(:warn) do |message, category: nil, **|
           list = S.warnings
@@ -172,7 +117,7 @@ module Rax
     def self.locals = call(:local_variables, BIND) - [:_]
 
     def self.value_constants
-      call(:constants, ::Object).filter_map do |name|
+      call(:constants, ::Object, false).filter_map do |name|
         next if S.baseline.key?(name)
         next unless call(:const_defined, ::Object, name, false)
 
@@ -250,7 +195,7 @@ module Rax
         info = method_info(::Object, name)
         info if info && info["at"]
       end
-      modules = call(:constants, ::Object).filter_map do |name|
+      modules = call(:constants, ::Object, false).filter_map do |name|
         next if S.baseline.key?(name)
         next unless call(:const_defined, ::Object, name, false)
 
@@ -269,7 +214,7 @@ module Rax
       {
         locals: call(:local_variables, BIND).to_h { [_1, call(:local_get, BIND, _1)] },
         ivars: call(:ivars, MAIN).to_h { [_1, call(:ivar_get, MAIN, _1)] },
-        consts: call(:constants, ::Object).to_h { [_1, call(:const_get, ::Object, _1, false)] },
+        consts: call(:constants, ::Object, false).reject { S.baseline.key?(_1) }.to_h { [_1, call(:const_get, ::Object, _1, false)] },
         methods: object_methods.to_h { [_1, true] },
       }
     end
@@ -589,40 +534,22 @@ module Rax
       }
     end
 
-    # ---------------------------------------------------------------- main loop
+    # ---------------------------------------------------------------- the host's calls
 
     def self.elapsed_ms(started) = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round(3)
 
-    def self.main(project, scratch, knowledge)
-      boot(project, scratch, knowledge)
-      loop do
-        frame = read_frame
-        reply =
-          case frame["t"]
-          when "run" then run(frame)
-          when "restore" then restore(frame)
-          when "load" then load_knowledge(frame)
-          else exit!(4)
-          end
-        flush_output
-        send_frame(reply)
-      end
+    # One request from the host: a JSON frame in, a JSON frame out.
+    def self.handle(json)
+      frame = JSON_PARSE.call(json)
+      reply =
+        case frame["t"]
+        when "run" then run(frame)
+        when "restore" then restore(frame)
+        when "load" then load_knowledge(frame)
+        else { "t" => "unknown", "request" => frame["t"].to_s }
+        end
+      flush_output
+      JSON_GENERATE.call(reply)
     end
   end
 end
-
-# The ISeq cache (design 6.1): files the host compiled, found by path, size and mtime; anything else compiles.
-if (Rax::Driver::ISEQ = ARGV[2]) != "-"
-  class << RubyVM::InstructionSequence
-    def load_iseq(path)
-      st = File.stat(path)
-      file = File.join(Rax::Driver::ISEQ, "#{path.tr('/', '%')}-#{st.size}-#{st.mtime.to_i}.bin")
-      File.exist?(file) ? load_from_binary(File.binread(file)) : nil
-    rescue StandardError
-      nil
-    end
-  end
-end
-
-# No top-level locals here: they would leak into the binding the LLM's code runs in.
-Rax::Driver.main(*ARGV.shift(4).then { |a| [a[0], a[1], a[3] == "-" ? nil : a[3]] })

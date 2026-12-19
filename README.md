@@ -4,16 +4,20 @@ An experimental execution model for LLM agents on CRuby.
 
 RAX gives Claude Code one tool, `ruby`, that runs real CRuby 4.0.10 in a persistent session per project. Locals,
 methods, classes and constants survive across calls and across Claude Code sessions, so Claude can keep its working
-notes and intermediate data as Ruby values and bring back only what it needs. The Ruby runs in a separate process
-that the operating system contains: it reads the project, writes only its own scratch directory, has no network and
-starts no process (bwrap, seccomp and a systemd scope on Linux; sandbox-exec on macOS).
+notes and intermediate data as Ruby values and bring back only what it needs. The Ruby runs in a restricted
+`Ruby::Box` of RAX's own process, on a CRuby built with RAX's patches (box/): it reads and edits the project except
+`.git/`, has no network and starts no process, and every write is journaled so a call's edits can be undone.
+
+Status: the box guest passes its containment and escape suites on Linux and is not yet tested on macOS. There is no
+second wall under the box: a memory-safety bug in CRuby becomes an escape into your account. Do not use it on
+projects you care about yet.
 
 Design: [docs/design/rax-design.md](docs/design/rax-design.md).
 
 ## Install
 
-Requirements: Ruby 4.0.10, and on Linux bubblewrap, a systemd user instance with cgroup delegation, and
-unprivileged user namespaces. macOS 15 and 26 are tested.
+Requirements: the CRuby 4.0.10 that `box/build-ruby` builds from the `rax-box` branch (installed to
+`~/dev/cruby/install`, or set `RAX_RUBY` to its `ruby`). `bin/rax` runs it with `RUBY_BOX=1`.
 
 In Claude Code:
 
@@ -29,17 +33,17 @@ Then check the host:
 ```
 
 To let Claude use the tool without a prompt each time, allow `mcp__plugin_rax_rax__ruby` in `/permissions`.
-`ruby_reset` keeps asking.
+`ruby_undo` and `ruby_reset` keep asking.
 
 ## Commands
 
 - `rax doctor`: checks the requirements and runs a contained test turn.
-- `rax reset [dir]`: archives the project's session and starts an empty one.
-- Knowledge: the Ruby session can write one place in your project, `.rax/`. The model keeps reusable knowledge
-  there as Ruby files (`.rax/<topic>.rb`: methods, classes, constants, data), and every session loads them at the
-  start. They are ordinary files you can read, edit and commit; the rest of the project stays read-only to Ruby.
+- `rax undo [dir]`: puts back the files the latest call with writes changed; again goes one call further back.
+- `rax reset [dir]`: archives the project's session and starts an empty one; the project's files stay.
+- Knowledge: the model keeps reusable knowledge in `.rax/<topic>.rb` (methods, classes, constants, data), and every
+  session loads them at the start. They are ordinary files you can read, edit and commit.
 
 ## Development
 
-`make verify` checks the Ruby pin and runs every test, the containment tests with real guests included. The
-macOS suite runs in GitHub Actions on macos-15 and macos-26.
+`make verify` checks the Ruby pin and runs every test on the box Ruby, the containment tests with real guests
+included. `make box-escapes` runs the escape suite of the box itself (box/README.md).

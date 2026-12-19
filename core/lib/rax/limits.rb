@@ -3,16 +3,13 @@
 require "json"
 
 module Rax
-  # The person's limits for a guest and its turns (design 7.3). The defaults
+  # The person's limits for a guest and its turns (design 7.3). Disk and open files have no limit of RAX's own: those
+  # are the operating system's (rax-next 5). The defaults
   # are first values; $RAX_HOME/config.json may override any of them by name.
   class Limits < Data.define(
     :soft_ms,            # soft wall clock per turn: the driver raises Rax::TurnTimeout
     :hard_extra_ms,      # the host kills the guest this long after the soft deadline
-    :memory_bytes,       # guest memory (Linux: MemoryMax; macOS: the footprint watchdog)
-    :scratch_bytes,      # scratch in all (the host's poll)
-    :scratch_file_bytes, # one file in scratch (RLIMIT_FSIZE)
-    :nofile,             # open files (RLIMIT_NOFILE)
-    :tasks,              # Linux: TasksMax
+    :memory_bytes,       # bytes one turn may allocate in all, garbage included (the box's allocation budget)
     :output_bytes,       # output kept per turn and stream; the rest is counted
     :snapshot_bytes,     # a snapshot; names past it are losses
     :value_chars,        # characters of a rendered value in the observation
@@ -22,8 +19,7 @@ module Rax
     MiB = 1024 * 1024
 
     DEFAULTS = {
-      soft_ms: 60_000, hard_extra_ms: 10_000, memory_bytes: 2048 * MiB, scratch_bytes: 1024 * MiB,
-      scratch_file_bytes: 256 * MiB, nofile: 256, tasks: 256, output_bytes: 16 * MiB, snapshot_bytes: 512 * MiB,
+      soft_ms: 60_000, hard_extra_ms: 10_000, memory_bytes: 8192 * MiB, output_bytes: 16 * MiB, snapshot_bytes: 512 * MiB,
       value_chars: 2000, output_chars: 8000, boot_ms: 30_000
     }.freeze
 

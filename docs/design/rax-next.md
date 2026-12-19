@@ -79,13 +79,13 @@ keyed on the current box is bypassed through them [traced: vm.c:3173, ruby.c:183
 | B7 | **Box image.** Dump and load everything reachable from a box's roots, procs and methods included, as one file; replaces Marshal snapshots plus re-running definitions | large | research |
 | B8 | **Change tracking.** The objects a call wrote, from the write barrier, for the result's "changed" list | ~200 | plausible |
 
-The Ruby API they give: `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:)` makes a
-restricted box whose file gates are rooted at `project`, and `Ruby::Box#stop` ends its running code from another
+The Ruby API they give: `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:, journal: nil)` makes a
+restricted box whose file gates are rooted at `project` (and that journals its writes in `journal`), and `Ruby::Box#stop` ends its running code from another
 thread. RAX uses only this API; there is no fallback to the unrestricted box of stock Ruby.
 
-Disk space and open files get no budget in Ruby; whether Ruby should have one is for Ruby's committers. Within
-today's Ruby the host sets process limits with `Process.setrlimit` (`RLIMIT_FSIZE`, `RLIMIT_NOFILE`) before any
-box runs, and B4 refuses `Process.setrlimit` in a restricted box.
+Disk space and open files get no budget in Ruby; whether Ruby should have one is for Ruby's committers. RAX sets
+none of its own either: the box shares the host's process, so a process limit would bound the host too, and the
+operating system's limits apply. B4 refuses `Process.setrlimit` in a restricted box.
 
 B1, B2, B4 and B5 are the boundary. B6 makes the store work under boxes. B7 and B8 make state persist by Ruby's own
 mechanisms instead of replay.
@@ -126,7 +126,10 @@ code before the box sees it.
    files in its project, the standard library, code in `.rax/` and an `ENV` of its own (box/README.md).
 4. B5, until a kill stops any loop and the budgets hold. Done: `Ruby::Box#stop` and both budgets end the run's threads
    and ractors without the box's `rescue` or `ensure`, and the run raises `Ruby::Box::Stopped`.
-5. B6; the store on boxes; the MCP server and the box in one process; edits with journal and undo. B6 done:
-   Marshal resolves class paths in its caller's box; a top-level ISeq is bound to the first box that evaluates it.
+5. B6; the store on boxes; the MCP server and the box in one process; edits with journal and undo. Done: Marshal
+   resolves class paths in its caller's box and a top-level ISeq is bound to the first box that evaluates it (B6);
+   the guest is a restricted box of the MCP server's process, the session's snapshots and restore run in it, and
+   the box journals its writes, which `ruby_undo` and `rax undo` put back. The OS guest (bwrap, seccomp,
+   sandbox-exec) is gone. Not yet verified on macOS.
 6. The Codex plugin; hooks; the G5' measurement.
 7. B3, B8, B7; ruby-core proposals for B1, B6, B8 and the hooks of B2 and B4.

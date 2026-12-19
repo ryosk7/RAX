@@ -20,18 +20,17 @@ of a session you are told what it already holds.
 
 ## How
 
-- The working directory is the project. It is read-only except `.rax/`: read with `File`, `Dir`, `IO`, `CSV`,
-  `JSON`.
+- The working directory is the project: read and edit it with `File`, `Dir`, `IO`, `CSV`, `JSON`, and `Prism`
+  for Ruby code. `.git/` is read-only. Each call's result lists the files it wrote with line counts; `ruby_undo`
+  puts the latest call's writes back.
 - Keep knowledge worth reusing as Ruby in `.rax/<topic>.rb` (methods, classes, constants, data): every `.rb`
   file there is loaded when a session starts, and the person can read, edit and commit it.
-- Scratch files go under `SCRATCH` (a `Pathname`). Other project files are written with your own editing
-  tools, not from Ruby.
 - There is no network and no subprocess (`system`, backticks and `spawn` fail).
 - End a call with the value you want to see; it comes back as `inspect`, cut at 2,000 characters. Ask for a
   summary (`.size`, `.first(5)`, `.tally`), not the whole value.
 - Keep values dumpable so they survive a restart: no default-proc hashes for state worth keeping
   (`Hash.new(0)` is fine, `Hash.new { ... }` is not), no procs, IO or threads in session values. The tool
   says which values will not be kept.
-- A turn that raises keeps what it did before the error. A turn that is killed (time, memory, disk) loses its
+- A turn that raises keeps what it did before the error. A turn that is killed (time, memory) loses its
   changes, and the session is restored to the end of the previous turn.
 - `ruby_reset` discards the session (it is archived) when you want a clean start.

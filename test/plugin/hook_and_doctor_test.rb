@@ -132,12 +132,10 @@ module Rax
     end
 
     def test_doctor_names_a_missing_requirement
-      launcher = Guest.launcher.clone
-      launcher.singleton_class.remove_method(:check!)
-      launcher.define_singleton_method(:check!) { raise ContainmentUnavailable, "the Linux guest needs: bubblewrap at /usr/bin/bwrap" }
       out = StringIO.new
-      assert_equal 1, Doctor.run(out: out, env: { "RAX_HOME" => @home }, launcher: launcher)
-      assert_match(/^FAIL containment: the Linux guest needs: bubblewrap/, out.string)
+      missing = -> { raise ContainmentUnavailable, "this Ruby has no restricted Ruby::Box" }
+      assert_equal 1, Doctor.run(out: out, env: { "RAX_HOME" => @home }, check_box: missing)
+      assert_match(/^FAIL containment: this Ruby has no restricted Ruby::Box/, out.string)
       refute_match(/contained test turn/, out.string)
     end
   end

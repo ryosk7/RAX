@@ -9,7 +9,7 @@ module Rax
   # A project's directory in the session store (design 8.1):
   #
   #   $RAX_HOME/projects/<name>-<hash>/
-  #     project.json  lock  journal.jsonl  blobs/  snapshots/<turn>.bin  index.json  scratch/
+  #     project.json  lock  journal.jsonl  blobs/  snapshots/<turn>.bin  index.json  edits/
   #
   # Files are 0600 and directories 0700; snapshots, the index and project.json are written atomically.
   class Store
@@ -52,12 +52,12 @@ module Rax
     end
 
     def path(*parts) = File.join(@dir, *parts)
-    def scratch = path("scratch")
+    def edits = path("edits")
     def exist? = File.directory?(@dir)
 
     # Creates the directory and its fixed parts; the owner only.
     def create!
-      [@home, File.join(@home, "projects"), @dir, path("snapshots"), scratch].each do |d|
+      [@home, File.join(@home, "projects"), @dir, path("snapshots"), edits].each do |d|
         next if File.directory?(d)
 
         Dir.mkdir(d, 0o700)
@@ -120,7 +120,7 @@ module Rax
       nil
     end
 
-    # Moves the project's directory, scratch included, to archive/ (design 8.7). Returns the archive's path.
+    # Moves the project's directory, edits included, to archive/ (design 8.7). Returns the archive's path.
     def archive!
       dest_root = File.join(@home, "archive")
       Dir.mkdir(dest_root, 0o700) unless File.directory?(dest_root)

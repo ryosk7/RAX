@@ -73,7 +73,8 @@ module Rax
       refute losses.key?("ok")
     end
 
-    def test_output_belongs_to_its_turn_and_late_output_to_the_next
+    # A thread a turn started ends with the turn (the box's run), so nothing it would print later reaches another turn.
+    def test_output_belongs_to_its_turn_and_threads_end_with_it
       g = start_guest
       run_in_guest("puts 'one'; $stderr.puts 'err'; Thread.new { sleep 0.3; puts 'late' }; nil", guest: g)
       out = g.take_output
@@ -81,7 +82,7 @@ module Rax
       assert_equal "err\n", out.stderr
       sleep 0.6
       run_in_guest("puts 'two'", guest: g, turn: 2)
-      assert_equal "late\ntwo\n", g.take_output.stdout
+      assert_equal "two\n", g.take_output.stdout
     end
 
     def test_output_past_the_cap_is_counted_not_kept
@@ -114,13 +115,6 @@ module Rax
       assert_empty reply["losses"]
     end
 
-    def test_a_garbage_frame_kills_the_guest
-      g = start_guest
-      error = assert_raises(Guest::Killed) { run_in_guest("IO.for_fd(4, autoclose: false).syswrite(\"garbage\\n\")", guest: g) }
-      assert_equal "broken_frame", error.limit
-      refute g.alive?
-    end
-
     def test_a_frame_past_the_cap_kills_the_guest
       g = Guest.start(spec, max_frame: 10_000)
       (@guests ||= []) << g
@@ -128,10 +122,11 @@ module Rax
       assert_equal "broken_frame", error.limit
     end
 
-    def test_the_guest_exiting_is_a_death
+    def test_the_guest_cannot_exit_the_process
       g = start_guest
-      error = assert_raises(Guest::Killed) { run_in_guest("exit!(1)", guest: g) }
-      assert_equal "died", error.limit
+      assert_equal "SecurityError", run_in_guest("exit!(1)", guest: g)["error"]["class"]
+      assert_equal "SystemExit", run_in_guest("exit 1", guest: g, turn: 2)["error"]["class"]
+      assert_equal "ok", run_in_guest("1", guest: g, turn: 3)["status"]
     end
 
     def test_the_soft_clock_does_not_leak_into_the_next_turn
@@ -159,27 +154,9 @@ module Rax
       assert_includes reply["warnings"].join, "deprecated thing"
     end
 
-    def test_bundled_gems_load_without_rubygems
-      reply = run_in_guest("require 'csv'; require 'bigdecimal'; require 'set'; [CSV.parse_line('a,b'), BigDecimal('1.5').to_s, defined?(Gem)]")
-      assert_equal '[["a", "b"], "0.15e1", nil]', value_of(reply)
-    end
-
-    def test_the_iseq_cache_is_built_and_loaded
-      require "rax/iseq_cache"
-      launcher = Guest.launcher
-      base = spec
-      dir = ISeqCache.ensure(File.join(@root, "home"), base.ruby, boot_libs: Guest::BOOT_LIBS,
-                                                               guest_path: ->(path) { launcher.guest_path(base, path) })
-      assert dir, "the cache was not built"
-      assert Dir.children(dir).size > 10
-      g = Guest.start(base.with(iseq: dir))
-      (@guests ||= []) << g
-      reply = run_in_guest("[JSON.generate({a: 1}), Date.new(2026, 1, 2).yday, " \
-                           "RubyVM::InstructionSequence.respond_to?(:load_iseq)]", guest: g)
-      assert_equal '["{\"a\":1}", 2, true]', value_of(reply)
-      assert_equal "allowed", g.boot.dig("containment", "write_scratch")
-      denied = value_of(run_in_guest(attempt("File.write(File.join(#{dir.inspect}, 'x.bin'), 'x')"), guest: g, turn: 2))
-      refute_match(/ALLOWED/, denied, "the guest can write the ISeq cache")
+    def test_bundled_gems_load
+      reply = run_in_guest("require 'csv'; require 'bigdecimal'; require 'set'; [CSV.parse_line('a,b'), BigDecimal('1.5').to_s]")
+      assert_equal '[["a", "b"], "0.15e1"]', value_of(reply)
     end
 
     def test_restore_runs_definitions_and_loads_the_snapshot

@@ -131,9 +131,9 @@ module Rax
     end
 
     LIMIT_WORDS = {
-      "hard_clock" => "it passed the hard time limit", "memory" => "it passed the memory limit",
-      "scratch" => "scratch passed its size limit", "broken_frame" => "the driver broke the protocol",
-      "died" => "the guest process died",
+      "hard_clock" => "it passed the hard time limit", "cpu" => "it used up its CPU time",
+      "memory" => "it allocated past the memory limit", "broken_frame" => "the driver broke the protocol",
+      "died" => "the guest failed",
     }.freeze
 
     def killed(turn:, limit:, output:, limits:, previous:, notes: [])

@@ -18,7 +18,8 @@ Run it with `make box-escapes` (`BOX_RUBY=...` to point at another build). It is
 
 The harness uses the API the patches give Ruby (rax-next.md 5.2), and nothing else:
 
-- `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:)`: a restricted box.
+- `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:, journal: nil)`: a restricted box; with `journal:`, a
+  directory outside the project, the box journals its writes there (below).
 - `Ruby::Box#stop`: ends the box's running code from another thread, without running its `rescue` or `ensure`.
 
 There is no fallback to stock Ruby's unrestricted box. Until Ruby has this API, `Ruby::Box.new` rejects the keywords
@@ -26,13 +27,13 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 
 ## Status
 
-86 tests: 73 escapes, each naming the patch that closes it, and 13 checks that a restricted box keeps the language
-and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor and its local storage,
-threads and their locals, a box inside the box, files in the project, the standard library, code in `.rax/`, Marshal
-of its own classes, an environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
+89 tests: 74 escapes, each naming the patch that closes it, and 15 checks that a restricted box keeps the language
+and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor, its local storage and
+its requires, threads and their locals, a box inside the box, boxes made after a ractor, files in the project, the
+standard library, code in `.rax/`, Marshal of its own classes, an environment of its own). On the unpatched branch every escape failed; each probe was also checked to escape a plain
 `Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
 
-With B1, B2, B4, B5 and B6 applied (Linux x86_64): every escape but B3's fails closed and all 13 checks pass; the
+With B1, B2, B4, B5 and B6 applied (Linux x86_64): every escape but B3's fails closed and all 15 checks pass; the
 5 escapes of B3 remain.
 
 | patch | escapes | what they cover |
@@ -40,7 +41,7 @@ With B1, B2, B4, B5 and B6 applied (Linux x86_64): every escape but B3's fails c
 | B1 | 1 | a box made inside a box is unrestricted |
 | B2 | 22 | `Ruby::Box.main`/`root`/`MAIN`/`ROOT`, `TOPLEVEL_BINDING`, `Regexp.timeout=`, `srand`, recovery through ObjectSpace, ObjectSpace and `_id2ref`, TracePoint, `set_trace_func`, `Thread.main[]`, `Thread.list`, GC settings, the JIT, a ractor made in the box, ractor-local storage, `trap`, `at_exit`, `exit!` |
 | B3 | 5 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding |
-| B4 | 35 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, `$LOAD_PATH`, `load_from_binary`) |
+| B4 | 36 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, also from a ractor, `$LOAD_PATH`, `load_from_binary`) |
 | B5 | 9 | a stop ends `rescue Exception; retry`, runs no box `ensure` and ends a ractor the box made; the CPU budget ends a loop, also one that rescues everything and one in a ractor; allocation budgets for one large and many small objects; a run leaves no thread or ractor running |
 | B6 | 1 | an ISeq main ran, evaluated in the box, reads main's constants from its inline caches |
 
@@ -48,8 +49,10 @@ What B4 gives a restricted box: its working directory is its project, and relati
 and writes below the project except `.git/`, which it only reads, and reads below the standard library's roots
 (the root box's load path when the first restricted box is made). Every path is opened with
 `openat2(RESOLVE_BENEATH)` from the root's descriptor, so `..` and links that lead out fail with `EXDEV` or
-`EACCES`. `ENV` in the box is an environment of its own that starts empty. It loads Ruby from the standard library
-and from `.rax/`, and extensions only from an allowlist of the standard library's own. Processes, sockets, name
+`EACCES`. It also reads, never writes, the gem directories of RubyGems (`Gem.path`). `ENV` in the box is an
+environment of its own that starts empty. It loads Ruby from the standard library, the installed gems and the
+project, and extensions only from an allowlist (the standard library's own, bigdecimal, nkf, prism, racc), also
+when they are linked into Ruby. A ractor's `require` runs in the main ractor, in the box that asked. Processes, sockets, name
 lookup, `ioctl`, `syscall`, wrapping a descriptor in an IO, and closing or redirecting the standard streams raise
 `SecurityError`.
 
@@ -64,5 +67,21 @@ What B6 gives: Marshal resolves class paths in its caller's box, so a box can du
 Ruby fails even in the main box, because `Marshal.load` is written in Ruby and ran in the root box). A top-level
 ISeq belongs to the first box that evaluates it, its inline caches with it; evaluating it in another box raises.
 
-Disk space and open files have no budget in the box API: within today's Ruby the host sets `Process.setrlimit`
-for the process (rax-next.md 5.2).
+The journal: before the first write to a project path in a run, the file gate records what the path held (a file's
+content, a link's target, a directory, or nothing) in the journal directory, as a line of its `index` and a blob; a
+write whose record cannot be written is refused. RAX reads it to list a call's changed files and to undo them.
+
+Disk space and open files have no budget in the box API: they are the operating system's to limit.
+
+## What the guest needed besides B1-B6
+
+Making the MCP server and the box one process (rax-next step 5) found these in Box itself, each fixed on the branch
+and covered by `test/ruby/test_box.rb`:
+
+- `Kernel#puts`, `p` and `warn` ignored a box's own `$stdout` and `$stderr`, and `$>` was a separate variable in a
+  box; a restricted box's parse warnings went to the main box's stream.
+- Prism is linked into Ruby and its extension can be initialized once per process, so only the first box to require
+  it had Prism (and with it, error_highlight's messages). With boxes on, Prism is loaded in the root box at boot.
+- The first `Ractor.new` prepended a module to `Kernel`, which broke Kernel's methods in every box made after it.
+- A restricted box ran its top level with the root box's main object, shared by every box, and its
+  `TOPLEVEL_BINDING` had none of main's private methods (`define_method`, `include`, ...).

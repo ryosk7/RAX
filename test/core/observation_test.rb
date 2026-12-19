@@ -134,7 +134,7 @@ module Rax
 
     def test_a_killed_turn
       text = Observation.killed(turn: 14, limit: "memory", output: NO_OUTPUT, limits: LIMITS, previous: 13)
-      assert_equal "turn 14 killed: it passed the memory limit\nthe turn's changes are lost; the session was restored to the end of turn 13", text
+      assert_equal "turn 14 killed: it allocated past the memory limit\nthe turn's changes are lost; the session was restored to the end of turn 13", text
     end
 
     def test_a_syntax_error

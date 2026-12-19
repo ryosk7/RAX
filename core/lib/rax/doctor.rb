@@ -3,7 +3,6 @@
 require "tmpdir"
 require "fileutils"
 require "rax/guest"
-require "rax/iseq_cache"
 require "rax/store"
 
 module Rax
@@ -14,7 +13,7 @@ module Rax
 
     module_function
 
-    def run(out: $stdout, env: ENV, launcher: nil)
+    def run(out: $stdout, env: ENV, check_box: -> { Guest.check! })
       ok = true
       check = lambda do |name, passed, detail|
         ok &&= passed
@@ -24,14 +23,13 @@ module Rax
       home = Store.home(env)
       check.call("store", writable?(home), home)
       begin
-        launcher ||= Guest.launcher
-        launcher.check!
-        check.call("containment", true, "#{RUBY_PLATFORM}: requirements found")
+        check_box.call
+        check.call("containment", true, "#{RUBY_PLATFORM}: restricted Ruby::Box")
       rescue ContainmentUnavailable => e
         check.call("containment", false, e.message)
         return 1
       end
-      test_turn(check, launcher, env)
+      test_turn(check)
       ok ? 0 : 1
     end
 
@@ -42,26 +40,24 @@ module Rax
       false
     end
 
-    def test_turn(check, launcher, env)
+    # One turn in a box on a temporary project: it reads and writes the project, and cannot write outside it.
+    def test_turn(check)
       root = File.realpath(Dir.mktmpdir("rax-doctor-"))
       project = File.join(root, "project")
-      scratch = File.join(root, "scratch")
-      [project, scratch].each { Dir.mkdir(_1, 0o700) }
+      journal = File.join(root, "journal")
+      [project, journal].each { Dir.mkdir(_1, 0o700) }
       File.write(File.join(project, "probe.txt"), "ok")
-      spec = Guest::Spec.new(ruby: RubyInstall.current, project: project, scratch: scratch, limits: Limits.default)
-      iseq = ISeqCache.ensure(Store.home(env), spec.ruby, boot_libs: Guest::BOOT_LIBS,
-                                               guest_path: ->(path) { launcher.guest_path(spec, path) })
-      check.call("ISeq cache", !iseq.nil?, iseq || "could not be built; the guest compiles at boot")
-      spec = spec.with(iseq: iseq) if iseq
+      spec = Guest::Spec.new(ruby: RubyInstall.current, project: project, journal: journal, limits: Limits.default)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      guest = Guest.start(spec, launcher: launcher)
+      guest = Guest.start(spec)
       boot_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
-      code = "w = begin; File.write('x', 'y'); 'written'; rescue SystemCallError => e; e.class.name; end\n" \
-             "[RUBY_VERSION, File.read('probe.txt'), w]"
+      code = "w = begin; File.write('../outside', 'y'); 'written'; rescue SystemCallError => e; e.class.name; end\n" \
+             "File.write('x', 'y')\n[RUBY_VERSION, File.read('probe.txt'), w]"
       reply = guest.request({ "t" => "run", "turn" => 1, "code" => code, "soft_ms" => 10_000, "value_chars" => 200,
                               "snapshot_ms" => 2000, "snapshot_bytes" => 1 << 20 }, timeout_ms: 20_000)
       text = reply.dig("value", "text").to_s
-      passed = reply["status"] == "ok" && text.start_with?("[\"#{PIN}\", \"ok\", \"Errno::")
+      passed = reply["status"] == "ok" && text.start_with?("[\"#{PIN}\", \"ok\", \"Errno::") &&
+               !File.exist?(File.join(root, "outside")) && File.exist?(File.join(project, "x"))
       check.call("contained test turn", passed, "#{text} (started in #{boot_ms} ms)")
     rescue ContainmentUnavailable, Guest::Killed => e
       check.call("contained test turn", false, e.message)

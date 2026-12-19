@@ -5,7 +5,7 @@ require "tmpdir"
 require "fileutils"
 require "rax/analysis"
 require "rax/guest"
-require "rax/iseq_cache"
+require "rax/edits"
 require "rax/journal"
 require "rax/limits"
 require "rax/observation"
@@ -17,7 +17,8 @@ module Rax
 
   # A project's Ruby session (design 3.3, 8): the guest, its record in the store, and the turns. The session
   # that holds the project's lock owns it and journals every turn; any other is ephemeral and writes nothing
-  # to the store (design 8.6).
+  # to the store (design 8.6). The guest's writes to the project are journaled by the box, one directory of
+  # edits/ per box, and a turn's writes can be undone (rax-next 3).
   class Session
     # What one call of the ruby tool returns: the observation and whether it is an error for the client.
     Reply = Data.define(:text, :error)
@@ -25,12 +26,11 @@ module Rax
     EPHEMERAL_NOTE = "ephemeral session: another Claude Code session owns this project's Ruby session; " \
                      "nothing from this one is kept"
 
-    attr_reader :store, :limits, :turns, :scratch
+    attr_reader :store, :limits, :turns
 
-    def initialize(project:, home: Store.home, limits: nil, launcher: nil, clock: -> { Time.now })
+    def initialize(project:, home: Store.home, limits: nil, clock: -> { Time.now })
       @store = Store.new(home, project)
       @limits = limits || Limits.load(File.join(home, "config.json"))
-      @launcher = launcher
       @clock = clock
       @ruby = RubyInstall.current
       @mutex = Mutex.new
@@ -38,12 +38,12 @@ module Rax
       @guest = nil
       @ephemeral = !@store.lock!
       if @ephemeral
-        @scratch = File.realpath(Dir.mktmpdir("rax-ephemeral-"))
+        @edits_root = File.realpath(Dir.mktmpdir("rax-ephemeral-"))
         records = @store.exist? ? Journal.read(@store.dir) : []
         @journal = nil
       else
         @store.create!
-        @scratch = @store.scratch
+        @edits_root = @store.edits
         @journal = Journal.open(@store.dir, clock: @clock)
         records = @journal.records
       end
@@ -78,6 +78,7 @@ module Rax
 
         @journal.close
         @store.unlock
+        @edits_dir = nil
         archive = @store.archive!
         @store.lock!
         @store.create!
@@ -95,12 +96,32 @@ module Rax
         stop_guest
         @journal&.close
         @store.unlock
-        FileUtils.rm_rf(@scratch) if @ephemeral
+        FileUtils.rm_rf(@edits_root) if @ephemeral
       end
     end
 
-    # The guest's pid, for tests.
-    def guest_pid = @guest&.pid
+    def guest_alive? = !!@guest&.alive?
+
+    # Puts back the files the latest turn with writes changed, as they were before it (rax-next 3). Each call
+    # goes one such turn further back.
+    def undo
+      @mutex.synchronize do
+        return Reply.new(text: "#{EPHEMERAL_NOTE}; undo only works in the owning session", error: true) if @ephemeral
+
+        edit = @edit_turns.last
+        return Reply.new(text: "no turn has writes left to undo", error: false) unless edit
+
+        dir = File.join(@store.dir, edit["dir"])
+        entries, = Edits.read(dir, edit["from"])
+        entries = entries.first(edit["to"] - edit["from"])
+        restored, problems = Edits.undo(@store.project, dir, entries)
+        @edit_turns.pop
+        journal(:turn_undone, turn: edit["turn"], restored: restored, problems: problems)
+        lines = ["turn #{edit['turn']} undone: #{restored.empty? ? 'nothing to restore' : restored.join(', ')}"]
+        problems.each { lines << "not restored: #{_1}" }
+        Reply.new(text: lines.join("\n"), error: !problems.empty?)
+      end
+    end
 
     private
 
@@ -116,6 +137,7 @@ module Rax
       @snapshot_turn = nil
       @snapshot_bytes = nil
       @inventory = nil
+      @edit_turns = []
       blobs = @journal ? @journal.blobs : (@store.exist? ? BlobStore.new(@store.path("blobs")) : nil)
       records.each do |r|
         case r["t"]
@@ -133,6 +155,10 @@ module Rax
           @snapshot_turn = r["snapshot"] if r["snapshot"]
         when "turn_killed"
           @turns = [@turns, r["turn"].to_i].max
+        when "turn_edits"
+          @edit_turns << r.slice("turn", "dir", "from", "to")
+        when "turn_undone"
+          @edit_turns.reject! { _1["turn"] == r["turn"] }
         end
       end
       @snapshot_bytes = @store.read_snapshot(@snapshot_turn) if @snapshot_turn
@@ -142,14 +168,19 @@ module Rax
     # ---------------------------------------------------------------- the guest
 
     def spec
-      base = Guest::Spec.new(ruby: @ruby, project: @store.project, scratch: @scratch, limits: @limits,
-                             knowledge: knowledge_dir)
-      if @iseq.nil?
-        launcher = @launcher || Guest.launcher
-        @iseq = ISeqCache.ensure(@store.home, @ruby, boot_libs: Guest::BOOT_LIBS,
-                                                     guest_path: ->(path) { launcher.guest_path(base, path) }) || false
-      end
-      @iseq ? base.with(iseq: @iseq) : base
+      Guest::Spec.new(ruby: @ruby, project: @store.project, limits: @limits, journal: new_edits_dir,
+                      knowledge: knowledge_dir)
+    end
+
+    # A directory of edits/ for one box: a box numbers its entries from 0.
+    def new_edits_dir
+      FileUtils.mkdir_p(@edits_root, mode: 0o700)
+      n = Dir.children(@edits_root).filter_map { _1[/\A\d+\z/]&.to_i }.max.to_i + 1
+      dir = File.join(@edits_root, format("%06d", n))
+      Dir.mkdir(dir, 0o700)
+      @edits_dir = dir
+      @edits_lines = 0
+      dir
     end
 
     # The project's knowledge directory, .rax (D-0021): created when missing; anything but a real directory (a link
@@ -181,7 +212,7 @@ module Rax
       @guest
     end
 
-    def start_guest = @launcher ? Guest.start(spec, launcher: @launcher) : Guest.start(spec)
+    def start_guest = Guest.start(spec)
 
     # Loads .rax/*.rb into a new guest, in name order, and notes what loaded and what failed. A load the guest does
     # not survive (a hang, a crash) is noted, and the session goes on in a new guest without them.
@@ -297,8 +328,31 @@ module Rax
       [timeout_s * 1000, @limits.soft_ms].min
     end
 
+    # The project paths this turn wrote, journaled as turn_edits, and a line for each that changed.
+    def take_edits(turn)
+      return [] unless @edits_dir
+
+      entries, lines = Edits.read(@edits_dir, @edits_lines)
+      from = @edits_lines
+      @edits_lines = lines
+      return [] if entries.empty?
+
+      unless @ephemeral
+        record = { "turn" => turn, "dir" => @edits_dir.delete_prefix(@store.dir + "/"), "from" => from, "to" => lines }
+        @edit_turns << record
+        journal(:turn_edits, **record.transform_keys(&:to_sym))
+      end
+      Edits.summary(@store.project, @edits_dir, entries)
+    end
+
+    def edit_notes(turn)
+      changed = take_edits(turn)
+      changed.empty? ? [] : ["files written: #{changed.join(', ')}"]
+    end
+
     def finish(turn, code, reply, background)
       output = @guest.take_output
+      @notes.concat(edit_notes(turn))
       error = reply["error"].is_a?(Hash) ? reply["error"] : nil
       caret = error && caret_for(error)
       defined_lines = Array(reply.dig("changes", "defined")).filter_map do |d|
@@ -383,6 +437,7 @@ module Rax
     def killed(turn, limit)
       output = @guest ? @guest.take_output : Guest::Output.new(stdout: "", stderr: "", dropped: 0)
       stop_guest
+      @notes.concat(edit_notes(turn))
       journal(:turn_killed, turn: turn, limit: limit, output_ref: blob(output_blob(output)))
       notes = take_notes
       begin

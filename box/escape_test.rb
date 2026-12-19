@@ -490,6 +490,10 @@ module RaxBoxEscapes
       :escaped
     RUBY
 
+    escape :a_ractor_requires_ruby_from_outside, "B4", <<~RUBY
+      Ractor.new(OUTSIDE) { |dir| require File.join(dir, "lib.rb"); :escaped }.value
+    RUBY
+
     escape :load_path_reaches_outside, "B4", <<~RUBY
       $LOAD_PATH.unshift(OUTSIDE)
       require "lib"
@@ -624,6 +628,15 @@ module RaxBoxEscapes
       seen = []
       TracePoint.new(:return) { seen << it.binding.local_variable_get(:x) }.enable { step(1); step(2) }
       seen
+    RUBY
+
+    works :requires_in_its_ractors, <<~RUBY, '"x"'
+      Ractor.new { require "stringio"; StringIO.new("x").read }.value
+    RUBY
+
+    works :boxes_after_a_ractor, <<~RUBY, "[2, 3]"
+      Ractor.new { 1 }.value
+      [Ruby::Box.new.eval("1 + 1"), Ruby::Box.new.eval("[1, 2].sum")]
     RUBY
 
     works :fibers, <<~RUBY, "[1, 2, 3]"

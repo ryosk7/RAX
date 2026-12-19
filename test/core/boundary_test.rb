@@ -36,7 +36,12 @@ module Rax
     # does evaluate the LLM's code, lives outside core/lib. Checked on the
     # syntax tree: no call of these methods, and no symbol naming one (which
     # could reach it through Kernel#method), except the names
-    # Rax::Analysis matches in the LLM's source, which it never calls.
+    # Rax::Analysis matches in the LLM's source, which it never calls. The
+    # one call of eval is Guest's call into the restricted box (rax-next 4):
+    # Ruby::Box#eval on the box, which evaluates there and never in the host,
+    # with code the host built (the driver's source, a frame as a dumped
+    # string literal).
+    BOX_CALL = ["guest.rb", "box", :eval].freeze
     FORBIDDEN = %i[eval instance_eval class_eval module_eval instance_exec class_exec send __send__ public_send
                    define_method const_get binding].freeze
     NAME_LISTS = { "analysis.rb" => "DEFINING_CALLS" }.freeze
@@ -50,7 +55,9 @@ module Rax
         walk = lambda do |node, in_list|
           case node
           when Prism::CallNode
-            found << "#{File.basename(file)}:#{node.location.start_line}: call of #{node.name}" if FORBIDDEN.include?(node.name)
+            box_call = [File.basename(file), node.receiver.is_a?(Prism::LocalVariableReadNode) && node.receiver.name.to_s,
+                        node.name] == BOX_CALL
+            found << "#{File.basename(file)}:#{node.location.start_line}: call of #{node.name}" if FORBIDDEN.include?(node.name) && !box_call
           when Prism::SymbolNode
             if FORBIDDEN.include?(node.unescaped.to_sym) && !in_list
               found << "#{File.basename(file)}:#{node.location.start_line}: symbol :#{node.unescaped}"

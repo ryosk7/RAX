@@ -2,9 +2,10 @@
 
 RAX (Ruby Agent Execution) gives an LLM agent a real CRuby to think in. Inside Claude Code, a plugin adds a `ruby`
 tool that runs CRuby 4.0.10 in a persistent session per project; the session survives across Claude Code sessions.
-The Ruby runs in a separate guest process contained by the OS (bwrap, seccomp and a systemd scope on Linux;
-sandbox-exec on macOS): it reads the project, writes only its scratch directory, has no network and starts no
-process. RAX's own loop can also drive a local model over the same guest.
+The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rax-box` branch
+(docs/design/rax-next.md, box/README.md): it reads and writes the project except `.git/`, has no network and starts
+no process; every write is journaled and can be undone. RAX's own loop can also drive a local model over the same
+guest.
 
 Design: docs/design/rax-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
 under experiments/. Read the sections your task names before writing code.
@@ -13,10 +14,11 @@ a decision needs the person's OK first. Roadmap: docs/roadmaps/core.md; its step
 acceptance criteria in the design's section 16 under the same name.
 
 Architecture in one paragraph: the host (`rax`, trusted Ruby) is the MCP server or the standalone loop. It owns the
-per-project store (journal, blobs, snapshots, index, lock, scratch) and one guest. The guest (CRuby, no JIT,
-`--disable-gems`) runs a small driver that evaluates each turn in `TOPLEVEL_BINDING` as `turn-NNNN.rb` and talks
-JSON lines over fds 3 and 4. The trust boundary is the process: the guest, the driver included once LLM code has run,
-is untrusted. Restore runs the turns' definition statements again and loads a Marshal snapshot inside a new guest.
+per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box with
+the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
+evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.
+The trust boundary is the box, its gates in C (rax-next 5): the guest, the driver included once LLM code has run, is
+untrusted. Restore runs the turns' definition statements again and loads a Marshal snapshot inside a new box.
 
 What good work looks like here:
 - Ruby 4.0.x as pinned in `.ruby-version`; standard library and bundled gems only unless the spec adds a dependency.
@@ -34,7 +36,8 @@ What good work looks like here:
 
 For reviewers:
 - A blocking finding needs a concrete failing scenario inside the spec's input domain, and how to reproduce it.
-- Containment findings are blocking when they give guest code a path to anything outside the project (read), scratch
-  (write) and the Ruby install, to the network, to a process, or into the host; cite the design section.
+- Containment findings are blocking when they give guest code a path to anything outside the project and the Ruby
+  install (read), outside the project or into `.git/` (write), to the network, to a process, or into the host or
+  another box; cite the design section.
 - Inputs the spec lists as out of scope, unlikely pathological values, style and taste are minor, never blocking.
 - Prefer one precise finding with evidence over many speculative ones.
