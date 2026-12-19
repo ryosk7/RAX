@@ -727,6 +727,9 @@ client passes, and the person has installed the plugin and used it in a real Cla
 `rax run` drives a local model through an OpenAI-compatible server. The model's ```ruby blocks become turns of the same
 session machinery. S9's tasks run again on CRuby, against JSON tool calling: the local half of G5.
 
+Result (`experiments/c8/results.md`): RAX succeeded on 11 of 12 tasks against 10, with 23,725 tokens against 51,393
+(53.8% fewer) and 37 model calls against 43 [measured: C8, one run per arm on the local 27B model].
+
 ### C9: The measurement in Claude Code
 
 A task set runs through `claude -p`, with and without the plugin: S9's tasks adapted, plus tasks that read and

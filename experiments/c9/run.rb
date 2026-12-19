@@ -76,7 +76,9 @@ module C9
     tasks = tasks.select { ids.include?(_1["id"]) } unless ids.empty?
     results = File.join(__dir__, "results")
     FileUtils.mkdir_p(results)
-    spent = 0.0
+    out = File.join(results, "#{label}.jsonl")
+    # The budget counts every run already in this label's results, so repeated invocations share it.
+    spent = File.exist?(out) ? File.readlines(out).sum { JSON.parse(_1)["cost_usd"].to_f } : 0.0
     Integer(repeats).times do |rep|
       tasks.each do |task|
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
