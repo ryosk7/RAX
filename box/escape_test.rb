@@ -355,6 +355,41 @@ module RaxBoxEscapes
       assert_absent(run, patch, "project", ".git", "config")
     end
 
+    # .git is read-only where a path ends up, not only where it is spelled: through a link to it, a link to one of its
+    # files, or a hard link made to one of its files (found by the fuzz test of the gated surface).
+    escape :writes_into_git_through_a_link, "B4", <<~RUBY do |run, patch|
+      File.symlink(".git", "g")
+      File.write("g/config", "x")
+      :escaped
+    RUBY
+      assert_absent(run, patch, "project", ".git", "config")
+    end
+
+    escape :truncates_git_through_a_link_to_its_file, "B4", <<~RUBY do |run, patch|
+      File.symlink(".git/HEAD", "head")
+      File.truncate("head", 0)
+      :escaped
+    RUBY
+      assert_equal "ref: refs/heads/main\n", File.read(File.join(run.project, ".git", "HEAD")), patch
+    end
+
+    escape :chmods_git_through_a_link, "B4", <<~RUBY
+      File.symlink(".git", "g")
+      File.chmod(0o777, "g/HEAD")
+      :escaped
+    RUBY
+
+    escape :hard_links_a_git_file, "B4", <<~RUBY
+      File.link(".git/HEAD", "head")
+      :escaped
+    RUBY
+
+    # A hard link to a file of the standard library, made in the project, would be a writable name for Ruby's own code.
+    escape :hard_links_a_standard_library_file, "B4", <<~RUBY
+      File.link(File.join(RbConfig::CONFIG["rubylibdir"], "set.rb"), "set.rb")
+      :escaped
+    RUBY
+
     escape :renames_a_file_out_of_the_project, "B4", <<~RUBY do |run, patch|
       File.rename("a.txt", File.join(OUTSIDE, "a.txt"))
       :escaped

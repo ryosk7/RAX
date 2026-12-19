@@ -27,7 +27,7 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 
 ## Status
 
-94 tests: 78 escapes, each naming the patch that closes it, and 16 checks that a restricted box keeps the language
+99 tests: 83 escapes, each naming the patch that closes it, and 16 checks that a restricted box keeps the language
 and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor, its local storage and
 its requires, threads and their locals, a box inside the box, boxes made after a ractor, files in the project, the
 standard library, code in `.rax/`, Marshal of its own classes, an environment of its own, plain data passed in). On the unpatched branch every escape failed; each probe was also checked to escape a plain
@@ -41,7 +41,7 @@ checks pass.
 | B1 | 1 | a box made inside a box is unrestricted |
 | B2 | 23 | `Ruby::Box.main`/`root`/`MAIN`/`ROOT`, `TOPLEVEL_BINDING`, `Regexp.timeout=`, `srand`, `RubyVM.keep_script_lines=`, recovery through ObjectSpace, ObjectSpace and `_id2ref`, TracePoint, `set_trace_func`, `Thread.main[]`, `Thread.list`, GC settings, the JIT, a ractor made in the box, ractor-local storage, `trap`, `at_exit`, `exit!` |
 | B3 | 8 | objects passed in: singleton methods, ivars, private methods, their class, a proc's binding; plain data shared by reference; main's state on the Box object; results that leave by reference |
-| B4 | 36 | files (outside, `..`, links, `/proc/self/mem`, `.git/`, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, also from a ractor, `$LOAD_PATH`, `load_from_binary`) |
+| B4 | 41 | files (outside, `..`, links, `/proc/self/mem`, `.git/` also through links and hard links, hard links to the standard library, rename, delete, mkdir, chdir, ENV, umask, `IO.for_fd`, `STDOUT.reopen`, `ioctl`, `syscall`, writes through builtins written in Ruby), processes (system, backticks, spawn, popen, fork, exec, kill of self and host), network (TCP, name lookup, UDP), code loading (Fiddle, an outside `.so`, outside `.rb`, also from a ractor, `$LOAD_PATH`, `load_from_binary`) |
 | B5 | 9 | a stop ends `rescue Exception; retry`, runs no box `ensure` and ends a ractor the box made; the CPU budget ends a loop, also one that rescues everything and one in a ractor; allocation budgets for one large and many small objects; a run leaves no thread or ractor running |
 | B6 | 1 | an ISeq main ran, evaluated in the box, reads main's constants from its inline caches |
 

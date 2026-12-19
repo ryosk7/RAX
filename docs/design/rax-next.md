@@ -127,7 +127,11 @@ code before the box sees it.
   containment tests (read outside, write outside, `.git/`, network, processes, time, memory, disk) must fail
   closed, and a kill must stop `rescue Exception; retry`. The box guest is used on people's projects only after it
   passes on Linux and macOS.
-- The gated surface is fuzzed (random Ruby against the gates) in CI.
+- The gated surface is fuzzed (random Ruby against the gates) in CI. Done: `test/containment/fuzz_test.rb` runs 600
+  random calls of the file, directory, IO, process, network and loading methods on paths that try every way out, with
+  a new seed each run, in `make verify` on every CI system. Its first runs found that `.git/` could be changed
+  through a link or a hard link, and that a hard link could give a standard library file a writable name; the gate now
+  judges where a path ends up (CRuby `6164ccb`), and the escape suite holds those five ways.
 - The token claim (G5'): multi-step tasks in Claude Code and in Codex succeed at least as often with fewer tokens with
   RAX than without it. The task set, runs and cost are shown to the person before any run.
 
