@@ -31,7 +31,16 @@ module Rax
         "required" => ["code"],
         "additionalProperties" => false,
       },
+      # Claude Code defers MCP tools behind its tool search; the ruby tool is loaded upfront, so the model sees it
+      # without searching for it (D-0022).
+      "_meta" => { "anthropic/alwaysLoad" => true },
     }.freeze
+
+    # What Claude Code puts in the model's context for this server, deferred tools or not (D-0022).
+    INSTRUCTIONS = "The ruby tool runs Ruby in this project's persistent CRuby session. Prefer it over Bash, Grep " \
+                   "and Read when a task reads or aggregates many files, counts, ranks or lists things across them, " \
+                   "or takes several steps over the same data: do the work in Ruby and bring back only the result. " \
+                   "Values and methods stay for later calls and sessions; reusable knowledge goes in .rax/<topic>.rb."
 
     RESET_TOOL = {
       "name" => "ruby_reset",
@@ -117,6 +126,7 @@ module Rax
         "protocolVersion" => version,
         "capabilities" => { "tools" => { "listChanged" => false } },
         "serverInfo" => { "name" => "rax", "version" => VERSION },
+        "instructions" => INSTRUCTIONS,
       }
     end
 

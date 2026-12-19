@@ -61,7 +61,10 @@ module Rax
       assert_equal "2025-06-18", reply.dig("result", "protocolVersion")
       assert_equal "rax", reply.dig("result", "serverInfo", "name")
       assert reply.dig("result", "capabilities", "tools")
+      assert_match(/\AThe ruby tool runs Ruby/, reply.dig("result", "instructions"))
       tools = call("tools/list").dig("result", "tools")
+      assert_equal({ "anthropic/alwaysLoad" => true }, tools.first["_meta"])
+      assert_nil tools.last["_meta"], "ruby_reset stays deferred"
       assert_equal %w[ruby ruby_reset], tools.map { _1["name"] }
       assert_equal ["code"], tools.first.dig("inputSchema", "required")
       assert tools.first["description"].size < 800, "the tool description is paid for in every session"
