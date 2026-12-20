@@ -50,7 +50,7 @@ module Rax
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
     MAIN = TOPLEVEL_BINDING.receiver
     # The driver's mutable state; the module itself is frozen after boot.
-    S = Struct.new(:warnings, :recording, :baseline, :kept, :work).new
+    S = Struct.new(:warnings, :recording, :baseline, :kept).new
     MAX_KEPT = 30
     MAX_KEPT_CHARS = 300
     BIND = TOPLEVEL_BINDING
@@ -71,9 +71,7 @@ module Rax
       S.warnings = nil
       S.recording = nil
       S.kept = []
-      S.work = []
       install_keep
-      install_work
       install_warning_capture
       install_definition_hooks
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
@@ -99,42 +97,6 @@ module Rax
         kept.kept.dup
       end
       ::Object.send(:private, :keep)
-    end
-
-    # Work: the record of the work inside the project (rax-memory.md 4), plain data the host sends with each turn.
-    # `Work.steps`, `Work[id]`, `Work.prompts`, `Work.files`, `Work.find(/re/)`; a step is a Work::Step.
-    def self.install_work
-      list = S.work
-      step = ::Data.define(:id, :at, :kind, :tool, :target, :bytes, :error, :input, :output, :text) do
-        def to_s
-          what = kind == "tool" ? "#{tool} #{target} (#{bytes} bytes#{', failed' if error})" : "the person: #{text.to_s.strip.lines.first.to_s.strip[0, 100]}"
-          "[#{id}] #{what}"
-        end
-
-        def inspect = to_s
-        def pretty_print(q) = q.text(to_s)
-      end
-      work = ::Module.new
-      work.define_singleton_method(:steps) { list.dup }
-      work.define_singleton_method(:[]) { |id| list.find { _1.id == id } }
-      work.define_singleton_method(:prompts) { list.select { _1.kind == "prompt" } }
-      work.define_singleton_method(:files) { list.select { _1.kind == "tool" && !_1.error }.map(&:target).uniq }
-      work.define_singleton_method(:find) do |pattern|
-        list.select { |s| [s.input, s.output, s.text].any? { _1.to_s.match?(pattern) } }
-      end
-      work.const_set(:Step, step)
-      ::Object.const_set(:Work, work)
-      [step, work, work.singleton_class].each(&:freeze)
-    end
-
-    def self.add_work(steps)
-      Array(steps).each do |s|
-        next unless s.is_a?(Hash) && s["id"].is_a?(Integer)
-
-        S.work << ::Work::Step.new(id: s["id"], at: s["at"].to_s, kind: s["kind"].to_s, tool: s["tool"]&.to_s,
-                                   target: s["target"].to_s, bytes: s["bytes"].to_i, error: s["error"] == true,
-                                   input: s["input"]&.to_s, output: s["output"]&.to_s, text: s["text"]&.to_s)
-      end
     end
 
     def self.install_warning_capture
@@ -445,7 +407,6 @@ module Rax
     def self.run(frame)
       turn = Integer(frame.fetch("turn"))
       code = String(frame.fetch("code"))
-      add_work(frame["work"])
       soft = Integer(frame.fetch("soft_ms"))
       file = format("turn-%04d.rb", turn)
       status = "ok"

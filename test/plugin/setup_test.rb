@@ -52,14 +52,9 @@ module Rax
         2.times { assert_equal 0, Setup.claude(home: home, out: StringIO.new) }
         settings = JSON.parse(File.read(File.join(home, "settings.json")))
         assert_equal "x", settings["model"]
-        assert_equal ["Read", "Bash(rax ruby *)", "Bash(rax undo *)", "Bash(rax work *)"], settings.dig("permissions", "allow")
-        assert_equal ["rax ruby *", "rax undo *", "rax work *"], settings.dig("sandbox", "excludedCommands")
+        assert_equal ["Read", "Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
+        assert_equal ["rax ruby *", "rax undo *"], settings.dig("sandbox", "excludedCommands")
         assert_equal HOOK, settings.dig("hooks", "SessionStart")
-        Setup::WORK_HOOKS.each do |event, command|
-          assert_equal [{ "hooks" => [{ "type" => "command", "command" => command, "timeout" => 10 }] }],
-                       settings.dig("hooks", event), event
-        end
-        assert_nil settings["autoCompactWindow"]
         assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
       end
     end
@@ -74,7 +69,7 @@ module Rax
         File.write(File.join(project, "CLAUDE.md"), "# project\n")
         2.times { assert_equal 0, Setup.claude_project(project, out: StringIO.new) }
         settings = JSON.parse(File.read(File.join(project, ".claude", "settings.local.json")))
-        assert_equal ["Bash(rax ruby *)", "Bash(rax undo *)", "Bash(rax work *)"], settings.dig("permissions", "allow")
+        assert_equal ["Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
         assert_equal HOOK, settings.dig("hooks", "SessionStart")
         guide = File.read(File.join(project, "CLAUDE.md"))
         assert guide.start_with?("# project\n\n")
@@ -83,23 +78,6 @@ module Rax
         assert_equal 1, exclude.count(".claude/settings.local.json")
         status, = Open3.capture2("git", "-C", project, "status", "--porcelain")
         assert_equal ["?? CLAUDE.md"], status.lines.map(&:chomp)
-      end
-    end
-
-    # The auto-compaction window is the person's setting: proposed, and written only with --window.
-    def test_the_window_is_written_only_when_asked
-      require "rax/setup"
-      require "tmpdir"
-      require "stringio"
-      Dir.mktmpdir do |home|
-        out = StringIO.new
-        Setup.claude(home: home, out: out)
-        assert_match(/--window 100000/, out.string)
-        assert_nil JSON.parse(File.read(File.join(home, "settings.json")))["autoCompactWindow"]
-        Setup.claude(home: home, out: StringIO.new, window: 100_000)
-        assert_equal 100_000, JSON.parse(File.read(File.join(home, "settings.json")))["autoCompactWindow"]
-        require "rax/cli"
-        capture_io { assert_equal 2, CLI.main(["setup", "claude", "--window", "5000"]) }
       end
     end
 

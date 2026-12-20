@@ -1,8 +1,9 @@
-# RAX memory: the session in place of the context (proposal)
+# RAX memory: the session in place of the context (withdrawn)
 
-Status: steps 1 to 4 of section 9 built (2026-12-20); the quality test (step 5) not run. It changes what RAX is for: from a Ruby the agent calls, to the agent's working
-memory, so that the context each model call carries stays small. Nothing here is built until the person agrees, and
-the quality test (section 8) decides whether it stays. Evidence: `docs/research/where-tokens-go.md`.
+Status: withdrawn. Built, then removed: the long-work test (`experiments/long/results.md`) showed that an early
+compaction window, the only way this design had to drop the context, made the work cost more (2.2 to 4.6 times the
+default arm), and the record and its index only reduced that loss. The replay estimate of section 6 was wrong. The
+proposal as it was:
 
 ## 1. Why
 
@@ -139,25 +140,6 @@ must stay under the cap), and the replay of section 1 with that size.
 3. The index, SessionStart and PreCompact; `rax setup claude` writes the hooks and proposes the window; tests.
 4. The two free checks of section 8.
 5. The quality test, after the person agrees to its plan and cost.
-
-### Built (steps 1 to 4)
-
-- `rax record` (UserPromptSubmit, PostToolUse, PostToolUseFailure, PostCompact) and `rax hook pre-compact`
-  (`core/lib/rax/work.rb`, `hook.rb`): `work.jsonl` and blobs in the project's store, one locked append per step,
-  about 0.16 s a hook. `rax work [list|show ID|find RE|off|on]` reads the record from the agent's shell without a
-  host or a guest (`work_cli.rb`); `rax setup claude` allows it, installs the hooks and proposes the window,
-  `--window N` writes it.
-- `Work` in the guest (`core/guest/driver.rb`): the host sends the steps the guest has not seen with each turn; a
-  new guest gets them all again. Only the person's prompts and calls of Read, Write, Edit, MultiEdit, NotebookEdit,
-  Grep, Glob and LS whose path resolves inside the project (links followed) cross; shell commands and the web do not.
-  `Work.goal`, `Work.decide` and `Work.todo` are not built: `keep` covers notes, and the index works without them.
-- The index (`work_index.rb`), capped at 17,500 bytes, given by SessionStart for `compact`, `clear` and `resume`.
-- Claude Code only: Codex's hooks are not wired yet.
-- The free checks (`experiments/transcripts/index_size.rb`), every transcript fed through the record and indexed at
-  each point a 100,000-token window would compact: 210 compactions; the index takes 1,404 tokens at the median,
-  2,385 at the 90th percentile and at most 5,823 (the cap). Replayed with the index plus 2,000 tokens for Claude
-  Code's summary as the handover: input -60.4% (this repository: -69.3%, median 1,613). The record of all
-  1,450 transcripts takes 121 MB.
 
 This replaces the handle idea of `rax-runtime.md` section 2 (outputs kept as objects) with the record, which keeps
 every output without changing any tool. `Code`, the decisions in Ruby and the rules are left as they are until this

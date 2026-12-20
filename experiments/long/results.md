@@ -21,3 +21,6 @@ were on a claude.ai subscription.
 - The replay of `docs/research/where-tokens-go.md` (-56% to -69%) was wrong for this reason: it assumed the work after
   a restart grows as it did without one, plus at most two calls to look again. The agent spent far more than that.
 - One run per arm, one task: the direction is clear (B and C both above A), the sizes are not.
+
+The design was withdrawn after this test and its code (the work record, its index, `rax work`, the `--window`
+option) removed; arm C of `run.rb` ran on commit 7c9220e and no longer reproduces at later commits.
