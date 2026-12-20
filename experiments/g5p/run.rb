@@ -127,7 +127,7 @@ module G5P
       { answer: r["result"].to_s, is_error: r["is_error"], turns: r["num_turns"], cost_usd: r["total_cost_usd"],
         input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
         cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i,
-        ruby_calls: steps.count { _1.match?(/\ABash: .*\brax (ruby|undo)\b/m) }, steps: }
+        ruby_calls: steps.count { _1.match?(/\ABash: .*\brax (ruby|undo)\b/m) }, steps:, calls: claude_calls(events) }
     else
       events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
       usage = events.select { _1["type"] == "turn.completed" }.map { _1["usage"] || {} }
@@ -155,6 +155,33 @@ module G5P
       input = use["input"] || {}
       "#{use['name']}: #{(input['command'] || input['file_path'] || input['pattern'] || input.to_json).to_s[0, 400]}"
     end
+  end
+
+  # One entry per model call, in order: the tokens it read new, wrote to the cache, read from the cache, wrote out,
+  # and the bytes of tool results that came back before the next call. A message split over several events keeps
+  # one usage, so calls are keyed by message id.
+  def self.claude_calls(events)
+    calls = {}
+    last = nil
+    events.each do |e|
+      case e["type"]
+      when "assistant"
+        id = e.dig("message", "id")
+        u = e.dig("message", "usage") || {}
+        last = calls[id] ||= { input: 0, cache_write: 0, cache_read: 0, output: 0, result_bytes: 0 }
+        last.merge!(input: u["input_tokens"].to_i, cache_write: u["cache_creation_input_tokens"].to_i,
+                    cache_read: u["cache_read_input_tokens"].to_i, output: [last[:output], u["output_tokens"].to_i].max)
+      when "user"
+        next unless last
+
+        Array(e.dig("message", "content")).select { _1.is_a?(Hash) && _1["type"] == "tool_result" }.each do |r|
+          shown = r["content"]
+          shown = shown.map { _1.is_a?(Hash) ? _1["text"].to_s : _1.to_s }.join if shown.is_a?(Array)
+          last[:result_bytes] += shown.to_s.bytesize
+        end
+      end
+    end
+    calls.values
   end
 
   # One Codex step, short: what kind, and the command or tool it ran.
