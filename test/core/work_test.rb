@@ -100,7 +100,7 @@ module Rax
     end
 
     def test_the_index_stays_under_its_cap
-      record(event("UserPromptSubmit", prompt: "first: #{'あ' * 3000}"))
+      record(event("UserPromptSubmit", prompt: "first: #{"\u3042" * 3000}"))
       200.times { |i| record(event("UserPromptSubmit", prompt: "prompt #{i} #{'b' * 500}")) }
       400.times { |i| tool("Read", { "file_path" => File.join(@project, "f#{i}.rb") }, "x") }
       text = Work::Index.text(log, session: "s1")
