@@ -23,7 +23,8 @@ Architecture in one paragraph: the host (`rax host`, trusted Ruby) is one proces
 D-0027). It owns the per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box with
 the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
 evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.
-The trust boundary is the box, its gates in C (rax-next 5): the guest, the driver included once LLM code has run, is
+Claude Code's hooks also record the work (prompts, tool calls, compactions) in the store, for `rax work`, `Work` in
+the guest and the index a new context gets (docs/design/rax-memory.md). The trust boundary is the box, its gates in C (rax-next 5): the guest, the driver included once LLM code has run, is
 untrusted. Restore loads the session's last box image (`Ruby::Box::Image`) into a new box; no turn is run again.
 
 What good work looks like here:

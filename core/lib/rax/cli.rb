@@ -12,10 +12,16 @@ module Rax
         setup codex|claude    let the agent run `rax ruby` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
         setup claude --project [dir]
                               the same for Claude Code in one project only (.claude/settings.local.json, CLAUDE.md)
+        setup claude ... --window N
+                              also set Claude Code's autoCompactWindow to N tokens (at least 100000)
         host PROJECT          the process that owns a project's session; entries start it when it is not running
         stop [dir]            stop the host of the project at dir, so the next call starts one with the current code
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (the agents' SessionStart hook)
+        hook pre-compact      record a compaction and print what its summary should keep (Claude Code's PreCompact)
+        record                record one hook event (JSON on stdin) in the record of the work
+        work [list [N]|show ID|find REGEXP|off|on]
+                              read the record of the work in this project, or stop and resume recording it
         doctor                check the requirements and run a contained test turn
         reset [dir]           archive the session of the project at dir (default: here) and start empty
         version               print the version
@@ -36,17 +42,33 @@ module Rax
       when "setup"
         require "rax/setup"
         require "rax/store"
+        window = nil
+        if (at = rest.index("--window"))
+          window = Integer(rest[at + 1].to_s, exception: false)
+          return usage unless window && window >= Setup::WINDOW
+
+          rest = rest[0...at] + rest[(at + 2)..]
+        end
         case rest
-        in ["codex"] then Setup.codex
-        in ["claude"] then Setup.claude
-        in ["claude", "--project", *dir] if dir.size <= 1 then Setup.claude_project(Store.project_root(dir.first || Dir.pwd))
+        in ["codex"] unless window then Setup.codex
+        in ["claude"] then Setup.claude(window: window)
+        in ["claude", "--project", *dir] if dir.size <= 1
+          Setup.claude_project(Store.project_root(dir.first || Dir.pwd), window: window)
         else usage
         end
       when "hook"
-        return usage unless rest == ["session-start"]
-
         require "rax/hook"
-        Hook.session_start
+        case rest
+        in ["session-start"] then Hook.session_start
+        in ["pre-compact"] then Hook.pre_compact
+        else usage
+        end
+      when "record"
+        require "rax/hook"
+        Hook.record
+      when "work"
+        require "rax/work_cli"
+        WorkCLI.main(rest)
       when "doctor"
         require "rax/doctor"
         Doctor.run
