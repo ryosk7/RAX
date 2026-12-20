@@ -5,7 +5,8 @@
 #   ruby experiments/g5p/run.rb claude|codex plain|rax|rax-noskill|rax-onecall LABEL MODEL REPEATS [task ids...]
 # MODEL "-" leaves Codex on its default model. Codex only: rax-noskill adds the server without the plugin (no skill);
 # rax-onecall runs a copy of RAX whose server instructions ask for the whole task in one ruby call. rax-shell has no MCP
-# server: `rax setup codex` writes the rule that lets `rax ruby` run and the AGENTS.md lines (D-0026).
+# server: `rax setup codex` writes the rule that lets `rax ruby` run and the AGENTS.md lines (D-0026). rax-code is
+# rax-shell once the guide names the guest's Code queries (Prism), to keep its runs apart.
 
 require "json"
 require "open3"
@@ -41,14 +42,14 @@ module G5P
     tools = CLAUDE_TOOLS + (arm == "rax" ? CLAUDE_RAX_TOOLS : [])
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
     # rax-shell: what `rax setup claude` writes, the settings here and its CLAUDE.md lines as system prompt (D-0026).
-    Rax::Setup.claude_settings!(settings) if arm == "rax-shell"
+    Rax::Setup.claude_settings!(settings) if %w[rax-shell rax-code].include?(arm)
     cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--setting-sources", "project",
            "--no-session-persistence", "--settings", JSON.generate(settings),
            "--allowedTools", tools.join(",")]
     # Without a value the flag would take the next argument, and the tools meant to be allowed would be disallowed.
     cmd += ["--disallowedTools", DISALLOWED_MCP] unless DISALLOWED_MCP.empty?
     cmd += ["--plugin-dir", REPO] if arm == "rax"
-    cmd += ["--append-system-prompt", Rax::Setup::GUIDE] if arm == "rax-shell"
+    cmd += ["--append-system-prompt", Rax::Setup::GUIDE] if %w[rax-shell rax-code].include?(arm)
     cmd.reject(&:empty?)
   end
 
@@ -78,7 +79,7 @@ module G5P
     FileUtils.mkdir_p(home)
     FileUtils.cp(File.expand_path("~/.codex/auth.json"), home)
     File.chmod(0o600, File.join(home, "auth.json"))
-    if arm == "rax-shell"
+    if %w[rax-shell rax-code].include?(arm)
       system({ "CODEX_HOME" => home }, File.join(REPO, "bin", "rax"), "setup", "codex", out: File::NULL, exception: true)
     elsif arm.start_with?("rax")
       env = { "CODEX_HOME" => home }
@@ -151,7 +152,7 @@ module G5P
            exception: true)
     env = { "RAX_HOME" => File.join(root, "rax-home") }
     env["CODEX_HOME"] = codex_home(arm, root) if tool == "codex"
-    env["PATH"] = "#{File.join(REPO, 'bin')}#{File::PATH_SEPARATOR}#{ENV['PATH']}" if arm == "rax-shell"
+    env["PATH"] = "#{File.join(REPO, 'bin')}#{File::PATH_SEPARATOR}#{ENV['PATH']}" if %w[rax-shell rax-code].include?(arm)
     cmd = send(tool, arm, model, task.fetch("prompt"), root)
     out, err, status = Open3.capture3(env, "timeout", TIMEOUT.to_s, *cmd, chdir: project)
     reply = parse(tool, out, err)
@@ -166,7 +167,7 @@ module G5P
 
   def self.main(argv)
     tool, arm, label, model, repeats, *ids = argv
-    arms = tool == "codex" ? %w[plain rax rax-noskill rax-onecall rax-shell] : %w[plain rax rax-shell]
+    arms = tool == "codex" ? %w[plain rax rax-noskill rax-onecall rax-shell rax-code] : %w[plain rax rax-shell rax-code]
     unless %w[claude codex].include?(tool) && arms.include?(arm) && repeats
       raise ArgumentError, "usage: run.rb claude|codex plain|rax|rax-noskill|rax-onecall|rax-shell LABEL MODEL REPEATS [ids]"
     end

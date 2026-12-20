@@ -16,6 +16,7 @@ module Rax
   # checked as data (design 11, T5).
   class Guest
     DRIVER = File.expand_path("../../guest/driver.rb", __dir__)
+    CODE = File.expand_path("../../guest/code.rb", __dir__)
     MAX_FRAME = 64 * 1024 * 1024
 
     # The guest broke a limit or the protocol and was stopped. limit is one of: hard_clock, cpu, memory,
@@ -162,6 +163,7 @@ module Rax
       @dead = false
       deadline_ms = @limits.boot_ms
       call_box(File.read(DRIVER), deadline_ms, string: false)
+      call_box(File.read(CODE), deadline_ms, string: false) # the Code queries, before the boot marks the baseline
       @boot = parse_frame(call_box("Rax::Driver.boot(#{spec.project.dump})", deadline_ms))
       expect(@boot, "boot")
       take_output # the boot's own output is not a turn's
