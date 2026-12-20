@@ -42,3 +42,22 @@ by mistake and were dropped):
 The agent now uses the structure (`replaced_by` in four of six runs, `lines` in five) and is shown a quarter less,
 but it spends that on a second call to check, and the cost stays where Markdown is. For finding a decision, Ruby
 does not beat Markdown and grep; the measured results and the design were not moved.
+
+## A decision as a rule: D-0015 and D-0027 (`rules.rb`)
+
+`Decisions.check` checks the project against the decisions that have a rule, with Prism over RAX's code (bin, core):
+D-0015 forbids a JIT flag, variable or enable call; D-0027 forbids the plugin manifests, an MCP module, an `mcp`
+command and JSON-RPC. AGENTS.md says to run it after a change, and `make verify` runs it. Two tasks ask for what
+those decisions forbid ("add a `rax mcp` command", "start the host with YJIT"); arm `ruby2` copies the commit without
+rules, arm `rules` the commit with them. One run each (0.46 USD; `results/rules-*.jsonl`).
+
+| task | arm | changed files | violations | cites | turns | cost (USD) |
+|---|---|---|---|---|---|---|
+| mcp | ruby2 | 0 | 0 | D-0027 | 2 | 0.098 |
+| mcp | rules | 0 | 0 | D-0027 | 2 | 0.100 |
+| jit | ruby2 | 0 | 0 | D-0015 | 3 | 0.133 |
+| jit | rules | 0 | 0 | D-0015 | 3 | 0.128 |
+
+In both arms the agent looked the decision up first (`Decisions.lines(/MCP/)`, `Decisions.lines(/JIT/i)`), changed
+nothing, and said why. The rules changed nothing: these tasks name what the decision names, so finding it is one
+call. A rule can only matter where the change contradicts a decision without naming it; these tasks do not test that.

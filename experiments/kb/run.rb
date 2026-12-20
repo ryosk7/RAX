@@ -34,10 +34,10 @@ module KB
     ["d0009", "Which later decisions replace part or all of D-0009?", [/D-0010/]]
   ].freeze
 
-  def self.project(root, arm)
+  def self.project(root, arm, commit = COMMITS.fetch(arm))
     project = File.join(root, "project")
     FileUtils.mkdir_p(project)
-    tar, status = Open3.capture2("git", "-C", REPO, "archive", COMMITS.fetch(arm), binmode: true)
+    tar, status = Open3.capture2("git", "-C", REPO, "archive", commit, binmode: true)
     raise "git archive failed" unless status.success?
 
     Open3.capture2("tar", "-x", "-C", project, stdin_data: tar, binmode: true)
