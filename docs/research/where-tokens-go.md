@@ -111,3 +111,16 @@ Both are upper bounds: a repeated command still needs its result judged, and a l
 been read to decide. Coding work here repeats less than the web and game tasks those papers measure. The largest
 figure stays the size of the context each call carries (about half, above), which is also what Recursive Language
 Models set against compaction: the data and the state live in the REPL and the context stays small.
+
+Claude Code cannot be told to clear its context by a hook; what drops it is auto-compaction, whose window is at least
+100,000 tokens. Replayed with that threshold (`replay_window` in `handover.rb`; the compaction call counted at the
+size it reads):
+
+| window | H | all transcripts | this repository |
+|---|---|---|---|
+| 100,000 | 5,000 | -60.2% | -68.8% |
+| 100,000 | 10,000 | -58.5% | -67.1% |
+| 100,000 | 20,000 | -55.8% | -63.0% |
+| 150,000 | 10,000 | -55.5% | -64.2% |
+
+`docs/design/rax-memory.md` turns this into a design and a test of its quality.

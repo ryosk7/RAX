@@ -41,6 +41,25 @@ def replay(ts, n, h, write, relook)
   total
 end
 
+# The context is dropped when a call would carry more than WINDOW tokens (an auto-compaction threshold); the
+# compaction itself is one call at the full size, then the work goes on from F + H.
+def replay_window(ts, window, h)
+  f = ts.first
+  total = 0
+  base = nil # recorded size where the current restarted context began
+  start = f + h
+  ts.each_with_index do |t, i|
+    sim = base ? start + [t - base, 0].max : t
+    if sim > window
+      total += sim # the compaction call
+      base = t
+      sim = start
+    end
+    total += sim
+  end
+  total
+end
+
 all = Dir.glob("#{ROOT}/#{ENV.fetch('PROJ', '*')}/**/*.jsonl").map { calls(_1) }.reject(&:empty?)
 recorded = all.sum(&:sum)
 puts "transcripts #{all.size}, calls #{all.sum(&:size)}, recorded input #{recorded}"
@@ -50,4 +69,8 @@ puts "transcripts #{all.size}, calls #{all.sum(&:size)}, recorded input #{record
     printf "N=%-3d H=%-6d write=%-5s relook=%d  input %13d  %+6.1f%%\n", n, h, write, relook, sim,
            100.0 * (sim - recorded) / recorded
   end
+end
+[[100_000, 5_000], [100_000, 10_000], [100_000, 20_000], [150_000, 10_000]].each do |w, h|
+  sim = all.sum { replay_window(_1, w, h) }
+  printf "window=%-7d H=%-6d  input %13d  %+6.1f%%\n", w, h, sim, 100.0 * (sim - recorded) / recorded
 end
