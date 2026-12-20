@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
-# Decisions: the person's fixed constraints on this project; Decisions.list, Decisions["D-0026"], Decisions.search(/MCP/).
+# Decisions: the person's fixed constraints on this project. Decisions.list prints one line each; Decisions["D-0026"].text;
+# Decisions.lines(/MCP/) prints the matching lines; search, active and all return decisions, which show as one line.
 #
 # This file is where decisions are kept (it replaced docs/decisions/*.md). Each one is the person's: never contradict
 # one, and add or change one only with the person's OK. `text` is the decision as the person made it; `replaces`
@@ -20,6 +21,8 @@ module Decisions
       later = replaced_by.map { |by, what| what == "all of it" ? "replaced by #{by}" : "replaced in part by #{by}" }
       "#{id} (#{[date, status, *later].join(', ')}): #{headline}"
     end
+    alias_method :inspect, :to_s
+    def pretty_print(q) = q.text(to_s)
   end
 
   STATUSES = %w[active superseded].freeze
@@ -38,8 +41,17 @@ module Decisions
     def [](id) = @all.find { _1.id == id } || raise(KeyError, "no decision #{id}")
     def active = @all.select { _1.status == "active" }
     def search(pattern) = @all.select { _1.text.match?(pattern) }
-    # One line per decision.
-    def list(decisions = @all) = decisions.map(&:to_s)
+    # Prints one line per decision.
+    def list(decisions = @all)
+      puts decisions
+      nil
+    end
+
+    # Prints each line of the decisions' texts that matches, after the decision's id.
+    def lines(pattern, decisions = @all)
+      decisions.each { |d| d.text.each_line { |l| puts "#{d.id}: #{l.strip}" if l.match?(pattern) } }
+      nil
+    end
   end
 end
 
