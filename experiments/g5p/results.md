@@ -98,3 +98,23 @@ Claude Code: 3.97 USD reported for the 36 counted runs, plus 0.23 USD for the sm
 estimate. Codex: the ChatGPT plan's usage, 36 runs plus about eight short runs to find how Codex starts plugin
 servers (`docs/design/rax-next.md` section 2); then 36 more for the two arms above, plus one smoke run; then 20 for rax-shell (two probes). Claude Code rax-shell:
 1.48 USD for 18 runs, 0.18 USD for the two probes, 0.93 USD for the two probes the runner broke.
+
+## The guest's Code queries (Prism), one run each
+
+`Code` in the guest answers from Prism (definitions, calls, constants, comments, a method rename) and the guide names
+it (arm `rax-code`, `results/claude-opus-rax-code.jsonl`; Claude Code, Opus 5.5, one run per task, 0.54 USD).
+Against the rax-shell runs above (three per task):
+
+| task | rax-shell input | rax-code input | rax-shell cost | rax-code cost |
+|---|---|---|---|---|
+| m1 rename | 77,260 | 73,295 | 0.104 | 0.128 |
+| m2 frozen string line | 65,408 | 67,120 | 0.087 | 0.103 |
+| m3 unused settings | 93,584 | 109,669 | 0.089 | 0.098 |
+| m4 group files | 41,077 | 41,456 | 0.064 | 0.064 |
+| m5 TODO comments | 70,092 | 85,066 | 0.088 | 0.088 |
+| m6 three questions | 40,971 | 41,364 | 0.058 | 0.058 |
+| per run | 64,732 | 69,661 | 0.082 | 0.090 |
+
+18/18 and 6/6 right. No gain: these tasks are about text (a first line, a key, a comment, file names) more than about
+Ruby's structure, and m3 did not call `rax ruby` at all. The runner does not record which calls were made, so whether
+m1 used `Code.rename` is not known.
