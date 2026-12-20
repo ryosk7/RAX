@@ -88,6 +88,13 @@ and covered by `test/ruby/test_box.rb`:
   box; a restricted box's parse warnings went to the main box's stream.
 - Prism is linked into Ruby and its extension can be initialized once per process, so only the first box to require
   it had Prism (and with it, error_highlight's messages). With boxes on, Prism is loaded in the root box at boot.
+  Its autoloads (`Prism::Visitor`, `Dispatcher`, ...) then belonged to the root box: a restricted box could not load
+  them, and autoload state is the process's, so a box that loaded one would take it from every other box. Prism's
+  parts now load at boot too (about 27 ms); only Translation's parsers, which need other gems, stay autoloads
+  (commit `da7ea71`).
+- A box made inside a restricted box loads RubyGems before it is linked to its parent, so RubyGems' own
+  `Ruby::Box.current` was refused and the box could not be made with gems on; it is now linked first, and the gem
+  prelude takes a refused `Ruby::Box.current` as "not the main box" (`da7ea71`).
 - The first `Ractor.new` prepended a module to `Kernel`, which broke Kernel's methods in every box made after it.
 - A file a box loads runs with the box as its top-level wrapper, so a module at its top level was named under the
   box (`#<...>::K`) instead of `K`, and a session image could not load it; images also took that box, which main is

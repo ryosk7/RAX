@@ -42,6 +42,18 @@ module Rax
       assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> "HELLO\\n" \(String, 6 B\)\nassigned: x \(String, 6 B\)(\nsaving the session took [\d.]+ ms)?\z/, r.text)
     end
 
+    # The guest has all of Prism (its visitors load at boot in the root box) and can make a box of its own.
+    def test_prism_visitors_and_a_box_inside_the_guest
+      s = open_session
+      r = s.run(<<~RUBY)
+        v = Class.new(Prism::Visitor) { def visit_integer_node(n) = ((@ints ||= []) << n.value; super) }.new
+        Prism.parse("a = 1 + 2").value.accept(v)
+        [v.instance_variable_get(:@ints), Prism::Dispatcher.name, Ruby::Box.new.eval("1 + 2")]
+      RUBY
+      refute r.error, r.text
+      assert_equal '[[1, 2], "Prism::Dispatcher", 3]', value(r)
+    end
+
     # A reply frame larger than a pipe's buffer (the snapshot of a big value) must arrive whole: fd 4 can be
     # non-blocking, where one syswrite writes only part of it.
     def test_a_big_value_comes_back_in_one_frame
