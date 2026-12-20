@@ -90,3 +90,24 @@ About half the input tokens, against at most 13% for any design above. The figur
 the later work needs: that is the open question. Restarting alone is something the CLI can already do (a clear, a
 compaction, a new session); what decides the gain is whether the work goes on as well as without the restart. Its
 cost side is fixed above; its quality side needs a test on long work.
+
+## Programs instead of calls, data instead of context
+
+Two lines of work cut agent tokens by more than shortening anything: keeping the data in a REPL variable that the
+model handles with code and never reads whole (Recursive Language Models, arXiv:2512.24601; programmatic tool
+calling), and turning a solved run into a program that later runs with few or no model calls (Agentic Plan Caching,
+arXiv:2506.14852; AgentRR, arXiv:2505.17716; programmatic skills, arXiv:2504.06821 and 2608.11338). `reuse.rb` bounds
+both on these transcripts (this repository in brackets):
+
+| bound | share of all input |
+|---|---|
+| calls that only repeat an earlier call of the project, exactly | 4.7% (1.1%) |
+| the same, by shape (paths, numbers and quoted text abstracted) | 15.6% (12.9%) |
+| the same, by a shape seen three times or more | 9.4% (7.6%) |
+| tool-result lines re-read until a compaction | 17.6% (17.1%) |
+| of those, lines nothing later mentions (no path or identifier from them) | 6.8% (6.0%) |
+
+Both are upper bounds: a repeated command still needs its result judged, and a line not quoted later may still have
+been read to decide. Coding work here repeats less than the web and game tasks those papers measure. The largest
+figure stays the size of the context each call carries (about half, above), which is also what Recursive Language
+Models set against compaction: the data and the state live in the REPL and the context stays small.
