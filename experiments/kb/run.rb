@@ -5,7 +5,7 @@
 # Each run is a copy of this repository at one commit: arm "md" at the commit before the decisions moved, arm "ruby" at
 # the commit that moved them. Nothing else differs. Both arms have `rax ruby` set up as `rax setup claude` sets it up.
 # Usage, from the repository root:
-#   ruby experiments/kb/run.rb md|ruby LABEL MODEL REPEATS [question ids...]
+#   ruby experiments/kb/run.rb md|ruby|ruby2 LABEL MODEL REPEATS [question ids...]
 # One JSON line per run goes to experiments/kb/results/LABEL.jsonl.
 
 require "json"
@@ -16,7 +16,7 @@ require_relative "../../core/lib/rax/setup"
 
 module KB
   REPO = File.expand_path("../..", __dir__)
-  COMMITS = { "md" => "d817dd5^", "ruby" => "d817dd5" }.freeze
+  COMMITS = { "md" => "d817dd5^", "ruby" => "d817dd5", "ruby2" => "b25e8d2" }.freeze
   TIMEOUT = 900
   BUDGET_USD = Float(ENV.fetch("KB_BUDGET_USD", "8"))
   TOOLS = %w[Read Glob Grep Bash].freeze
@@ -48,18 +48,31 @@ module KB
     project
   end
 
+  # Each tool call and what came back to the agent, as the agent saw it.
+  def self.steps(events)
+    results = events.select { _1["type"] == "user" }.flat_map { Array(_1.dig("message", "content")) }
+                    .select { _1.is_a?(Hash) && _1["type"] == "tool_result" }.to_h { [_1["tool_use_id"], _1["content"]] }
+    events.select { _1["type"] == "assistant" }.flat_map { Array(_1.dig("message", "content")) }
+          .select { _1["type"] == "tool_use" }.map do |use|
+      shown = results[use["id"]]
+      shown = Array(shown).map { _1.is_a?(Hash) ? _1["text"].to_s : _1.to_s }.join if shown.is_a?(Array)
+      { tool: use["name"], input: use["input"], result_bytes: shown.to_s.bytesize, result: shown.to_s[0, 4000] }
+    end
+  end
+
   def self.run_one(arm, model, question)
     root = File.realpath(Dir.mktmpdir("rax-kb-"))
     project = project(root, arm)
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
     Rax::Setup.claude_settings!(settings)
-    cmd = ["claude", "-p", question[1] + SUFFIX, "--output-format", "json", "--model", model,
+    cmd = ["claude", "-p", question[1] + SUFFIX, "--output-format", "stream-json", "--verbose", "--model", model,
            "--setting-sources", "project", "--no-session-persistence", "--settings", JSON.generate(settings),
            "--allowedTools", TOOLS.join(",")]
     env = { "RAX_HOME" => File.join(root, "rax-home"),
             "PATH" => "#{File.join(REPO, 'bin')}#{File::PATH_SEPARATOR}#{ENV['PATH']}" }
     out, err, status = Open3.capture3(env, "timeout", TIMEOUT.to_s, *cmd, chdir: project)
-    r = JSON.parse(out)
+    events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
+    r = events.find { _1["type"] == "result" } or raise JSON::ParserError
     u = r["usage"].is_a?(Hash) ? r["usage"] : {}
     answer = r["result"].to_s
     journals = Dir.glob(File.join(root, "rax-home", "projects", "*", "journal.jsonl"))
@@ -69,17 +82,23 @@ module KB
       input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
       cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i,
       ruby_turns: journals.sum { |j| File.readlines(j).count { _1.match?(/"t":"turn_(end|killed)"/) } },
-      answer: answer[0, 600] }
+      steps: steps(events), answer: answer[0, 600] }
   rescue JSON::ParserError
     { question: question[0], arm:, model:, success: false, is_error: true, error: "#{out.to_s[0, 300]} #{err.to_s[0, 300]}" }
   ensure
     system("pkill", "-f", "cli.rb host #{project}") if project
+    # KB_KEEP=dir keeps each run's RAX store (journal and blobs) as dir/<arm>-<question>-<n>.
+    if ENV["KB_KEEP"] && root && Dir.exist?(File.join(root, "rax-home"))
+      keep = File.join(ENV["KB_KEEP"], "#{arm}-#{question[0]}-#{Time.now.strftime('%H%M%S')}")
+      FileUtils.mkdir_p(keep)
+      FileUtils.cp_r(Dir.glob(File.join(root, "rax-home", "projects", "*")), keep)
+    end
     FileUtils.rm_rf(root) if root
   end
 
   def self.main(argv)
     arm, label, model, repeats, *ids = argv
-    raise ArgumentError, "usage: run.rb md|ruby LABEL MODEL REPEATS [ids]" unless COMMITS.key?(arm) && repeats
+    raise ArgumentError, "usage: run.rb md|ruby|ruby2 LABEL MODEL REPEATS [ids]" unless COMMITS.key?(arm) && repeats
 
     questions = ids.empty? ? QUESTIONS : QUESTIONS.select { ids.include?(_1[0]) }
     out = File.join(__dir__, "results", "#{label}.jsonl")
@@ -90,7 +109,7 @@ module KB
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         line = run_one(arm, model, q).merge(rep:, seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round)
         File.open(out, "a") { |f| f.puts(JSON.generate(line)) }
-        puts JSON.generate(line.slice(:question, :arm, :rep, :success, :turns, :ruby_turns, :input, :output, :cost_usd))
+        puts JSON.generate(line.slice(:question, :arm, :rep, :success, :turns, :ruby_turns, :input, :output, :cost_usd).merge(shown: line[:steps].to_a.sum { _1[:result_bytes] }))
         $stdout.flush
         spent += line[:cost_usd].to_f
         abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
