@@ -52,6 +52,63 @@ module Decisions
       decisions.each { |d| d.text.each_line { |l| puts "#{d.id}: #{l.strip}" if l.match?(pattern) } }
       nil
     end
+
+    # Checks the project against every decision that has a rule, and prints what it checked and each violation.
+    # Run it after a change; a violation means the change contradicts a decision, which needs the person's OK.
+    def check(root = Dir.pwd)
+      found = Rules::ALL.flat_map { |id, rule| Rules.send(rule, root).uniq.map { "#{id}: #{_1}" } }
+      puts "checked #{Rules::ALL.keys.join(', ')} (the decisions with a rule) over #{Rules.code(root).size} files: " \
+           "#{found.empty? ? 'no violations' : "#{found.size} violations"}"
+      puts found
+      nil
+    end
+  end
+
+  # Rules: what a decision forbids, as checks over the project's files. Each returns violations as strings.
+  module Rules
+    ALL = { "D-0015" => :no_jit, "D-0027" => :no_mcp_server }.freeze
+    CODE_DIRS = %w[bin core].freeze
+
+    # The Ruby that RAX runs (bin, core): the files these rules read.
+    def self.code(root)
+      CODE_DIRS.flat_map { Dir.glob("#{_1}/**/*", base: root) }
+               .select { File.file?(File.join(root, _1)) && (_1.end_with?(".rb") || _1.start_with?("bin/")) }.sort
+    end
+
+    # Every string literal and every constant name in a file, with its line.
+    def self.words(root, rel)
+      found = []
+      walk = lambda do |node|
+        case node
+        when Prism::StringNode then found << [node.unescaped, node.location.start_line]
+        when Prism::ConstantReadNode, Prism::ConstantWriteNode then found << [node.name.to_s, node.location.start_line]
+        when Prism::ModuleNode, Prism::ClassNode then found << [node.constant_path.slice, node.location.start_line]
+        end
+        node.compact_child_nodes.each(&walk)
+      end
+      walk.(Prism.parse_file(File.join(root, rel)).value)
+      found
+    end
+
+    # D-0015: the guest runs without a JIT. No JIT flag, JIT variable or JIT enable call in RAX's code.
+    def self.no_jit(root)
+      code(root).flat_map do |rel|
+        words(root, rel).filter_map do |word, line|
+          "#{rel}:#{line} names #{word.inspect}" if word.match?(/\A--(yjit|zjit|jit)\b|\ARUBY_(YJIT|ZJIT)_ENABLE\z|\A(YJIT|ZJIT)\z/)
+        end
+      end
+    end
+
+    # D-0027: no MCP server and no plugins. No plugin manifest, MCP module, `mcp` command or JSON-RPC in RAX's code.
+    def self.no_mcp_server(root)
+      plugins = %w[.claude-plugin .codex-plugin .agents/plugins hooks/hooks.json skills core/lib/rax/mcp.rb]
+                .select { File.exist?(File.join(root, _1)) }.map { "#{_1} exists (a plugin or the MCP server)" }
+      plugins + code(root).flat_map do |rel|
+        words(root, rel).filter_map do |word, line|
+          "#{rel}:#{line} names #{word.inspect}" if word.match?(/\A(Mcp|MCP|mcp|jsonrpc|mcp_servers|mcpServers)\z|::(Mcp|MCP)\b/)
+        end
+      end
+    end
   end
 end
 
