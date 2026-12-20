@@ -7,12 +7,14 @@
 # rax-onecall runs a copy of RAX whose server instructions ask for the whole task in one ruby call. rax-shell has no MCP
 # server: `rax setup codex` writes the rule that lets `rax ruby` run and the AGENTS.md lines (D-0026). rax-code is
 # rax-shell once the guide names the guest's Code queries (Prism), to keep its runs apart.
+# Task ids s1 and s2 (structure.rb) run only when named.
 
 require "json"
 require "open3"
 require "tmpdir"
 require "fileutils"
 require_relative "tasks"
+require_relative "structure"
 require_relative "../../core/lib/rax/setup"
 
 module G5P
@@ -43,14 +45,24 @@ module G5P
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
     # rax-shell: what `rax setup claude` writes, the settings here and its CLAUDE.md lines as system prompt (D-0026).
     Rax::Setup.claude_settings!(settings) if %w[rax-shell rax-code].include?(arm)
-    cmd = ["claude", "-p", prompt, "--output-format", "json", "--model", model, "--setting-sources", "project",
+    cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model,
+           "--setting-sources", "project",
            "--no-session-persistence", "--settings", JSON.generate(settings),
            "--allowedTools", tools.join(",")]
     # Without a value the flag would take the next argument, and the tools meant to be allowed would be disallowed.
     cmd += ["--disallowedTools", DISALLOWED_MCP] unless DISALLOWED_MCP.empty?
     cmd += ["--plugin-dir", REPO] if arm == "rax"
-    cmd += ["--append-system-prompt", Rax::Setup::GUIDE] if %w[rax-shell rax-code].include?(arm)
+    cmd += ["--append-system-prompt", guide(arm)] if %w[rax-shell rax-code].include?(arm)
     cmd.reject(&:empty?)
+  end
+
+  # The guide that `rax setup` writes; rax-shell runs without its sentence on the guest's Code queries.
+  CODE_SENTENCE = / For Ruby code, `Code` answers.*?and nothing\s+else\./m
+
+  def self.guide(arm)
+    return Rax::Setup::GUIDE if arm == "rax-code"
+
+    Rax::Setup::GUIDE.sub(CODE_SENTENCE, "").tap { raise "the guide changed" if _1 == Rax::Setup::GUIDE }
   end
 
   # A Codex home per run: the person's login, no config, hooks, skills or MCP servers of theirs; in the rax arm the
@@ -105,14 +117,17 @@ module G5P
     cmd + [prompt]
   end
 
-  # Claude Code prints one JSON object; Codex prints JSONL events, whose turn.completed events carry the usage.
+  # Both print JSONL events: Claude Code's result event carries the usage, Codex's turn.completed events do.
   def self.parse(tool, out, err)
     if tool == "claude"
-      r = JSON.parse(out)
+      events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
+      r = events.find { _1["type"] == "result" } or raise JSON::ParserError
+      steps = events.flat_map { claude_steps(_1) }
       u = r["usage"].is_a?(Hash) ? r["usage"] : {}
       { answer: r["result"].to_s, is_error: r["is_error"], turns: r["num_turns"], cost_usd: r["total_cost_usd"],
         input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
-        cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i, ruby_calls: nil }
+        cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i,
+        ruby_calls: steps.count { _1.match?(/\ABash: .*\brax (ruby|undo)\b/m) }, steps: }
     else
       events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
       usage = events.select { _1["type"] == "turn.completed" }.map { _1["usage"] || {} }
@@ -130,6 +145,16 @@ module G5P
     end
   rescue JSON::ParserError
     { answer: "", is_error: true, error: "unparsable output: #{out[0, 300]} #{err[0, 300]}" }
+  end
+
+  # The tool calls in one Claude Code event, short: the tool and its command, file or pattern.
+  def self.claude_steps(event)
+    return [] unless event["type"] == "assistant"
+
+    Array(event.dig("message", "content")).select { _1["type"] == "tool_use" }.map do |use|
+      input = use["input"] || {}
+      "#{use['name']}: #{(input['command'] || input['file_path'] || input['pattern'] || input.to_json).to_s[0, 400]}"
+    end
   end
 
   # One Codex step, short: what kind, and the command or tool it ran.
@@ -172,7 +197,7 @@ module G5P
       raise ArgumentError, "usage: run.rb claude|codex plain|rax|rax-noskill|rax-onecall|rax-shell LABEL MODEL REPEATS [ids]"
     end
 
-    tasks = G5P.tasks
+    tasks = ids.empty? ? G5P.tasks : G5P.tasks + G5P.structure_tasks
     tasks = tasks.select { ids.include?(_1["id"]) } unless ids.empty?
     results = File.join(__dir__, "results")
     FileUtils.mkdir_p(results)

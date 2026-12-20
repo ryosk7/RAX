@@ -118,3 +118,22 @@ Against the rax-shell runs above (three per task):
 18/18 and 6/6 right. No gain: these tasks are about text (a first line, a key, a comment, file names) more than about
 Ruby's structure, and m3 did not call `rax ruby` at all. The runner does not record which calls were made, so whether
 m1 used `Code.rename` is not known.
+
+## Two tasks about Ruby's structure, with the calls recorded
+
+`structure.rb` adds two tasks where text is not enough: s1 lists the calls to `encode` that pass keyword arguments
+in the standard library (5 calls; 86 lines name `encode`), s2 renames the method `status` to `state` in an app where
+`status` is also a writer, a local variable, a parameter, a symbol, a hash key and a string (103 places). The runner
+now records Claude Code's tool calls (`steps`), and rax-shell gets the guide without its sentence on `Code`
+(`results/claude-opus-structure.jsonl`; Opus 5.5, one run each, 0.53 USD):
+
+| task | arm | right | input | cost (USD) | what it ran |
+|---|---|---|---|---|---|
+| s1 | rax-shell | yes | 66,669 | 0.115 | a Prism walk, then a check |
+| s1 | rax-code | yes | 63,339 | 0.089 | a Prism walk, then the lines |
+| s2 | rax-shell | yes | 100,296 | 0.161 | a Prism walk, `cat` of three files, a Prism rename |
+| s2 | rax-code | yes | 106,548 | 0.160 | `Code.calls` and grep, `Code.rename`, `git diff` and `ruby -c` |
+
+All four right in four turns or fewer. Without being told, the rax-shell arm wrote its own Prism walk: what does the
+work is Prism in the session, not `Code`. With `Code` named, s1 still wrote its own walk, and s2 used `Code.rename`
+and then spent the saving on checking it. One run each, so the cost differences are within noise.
