@@ -69,3 +69,24 @@ is the number of calls the model makes to look, in long sessions: a row of looks
   tasks.
 - Before any paid run, estimate a design's effect by replay as above; run paid tests only to confirm an effect
   larger than their noise.
+
+## Dropping the context and going on from a handover
+
+The cost per call grows with the context: the harness keeps every result in it, so state kept in RAX's session was a
+copy of what the context held, never a replacement. `handover.rb` replays the transcripts as if the context were
+dropped every N calls and the work went on from a handover of H tokens; a restart pays the first call's size again,
+plus, in the stricter rows, one call at the full size to write the handover and two calls to look again:
+
+| N | H | write + look again | all transcripts | this repository |
+|---|---|---|---|---|
+| 25 | 5,000 | no | -58.0% | -61.3% |
+| 25 | 10,000 | no | -56.1% | -59.2% |
+| 25 | 10,000 | yes | -51.2% | -53.6% |
+| 25 | 20,000 | yes | -47.0% | -49.1% |
+| 50 | 10,000 | yes | -44.7% | -45.5% |
+| 15 | 10,000 | yes | -51.7% | -54.6% |
+
+About half the input tokens, against at most 13% for any design above. The figure assumes the handover loses nothing
+the later work needs: that is the open question. Restarting alone is something the CLI can already do (a clear, a
+compaction, a new session); what decides the gain is whether the work goes on as well as without the restart. Its
+cost side is fixed above; its quality side needs a test on long work.
