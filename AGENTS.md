@@ -1,7 +1,7 @@
 # RAX: brief for every agent
 
-RAX (Ruby Agent Execution) gives an LLM agent a real CRuby to think in. Inside Claude Code, a plugin adds a `ruby`
-tool that runs CRuby 4.0.10 in a persistent session per project; the session survives across Claude Code sessions.
+RAX (Ruby Agent Execution) gives an LLM agent a real CRuby to think in. From any agent's shell, `rax ruby` runs CRuby
+4.0.10 in a persistent session per project; the session survives across agent sessions.
 The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rax-box` branch
 (docs/design/rax-next.md, box/README.md): it reads and writes the project except `.git/`, has no network and starts
 no process; every write is journaled and can be undone. RAX's own loop can also drive a local model over the same
