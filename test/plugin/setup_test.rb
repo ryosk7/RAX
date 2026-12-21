@@ -55,6 +55,7 @@ module Rax
         assert_equal ["Read", "Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
         assert_equal ["rax ruby *", "rax undo *"], settings.dig("sandbox", "excludedCommands")
         assert_equal HOOK, settings.dig("hooks", "SessionStart")
+        assert_equal [Setup::TRACE_HOOK] * 2, settings["hooks"].values_at("PostToolUse", "PostToolUseFailure").flatten
         assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
       end
     end

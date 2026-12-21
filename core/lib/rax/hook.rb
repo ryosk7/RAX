@@ -36,6 +36,19 @@ module Rax
 
     # Claude Code and Codex both read hook output as JSON whose additionalContext reaches the model; it is printed at
     # startup, on resume and after a compaction of the context.
+    # `rax hook post-tool` (Claude Code's PostToolUse and PostToolUseFailure on Bash; a failed test run exits non-zero): when the agent's test run failed, the traced rerun of
+    # the failing tests (Rerun) goes next to the result. Prints nothing otherwise; never fails the agent's session.
+    def post_tool(stdin: $stdin, stdout: $stdout, env: ENV)
+      require "rax/rerun"
+      input = JSON.parse(stdin.read.to_s)
+      text = input.is_a?(Hash) ? Rerun.context_for(input, env: env) : nil
+      stdout.write(JSON.generate({ "hookSpecificOutput" => { "hookEventName" => input["hook_event_name"] || "PostToolUse", "additionalContext" => text } }) + "\n") if text
+      0
+    rescue StandardError => e
+      log(Store.home(env), e, "post-tool")
+      0
+    end
+    
     def output(text) = { "hookSpecificOutput" => { "hookEventName" => "SessionStart", "additionalContext" => text } }
 
     # knowledge: Knowledge.note for the project, or nil.
@@ -70,10 +83,10 @@ module Rax
 
     def clean(text) = Terminal.sanitize(text.to_s)[0, 200]
 
-    def log(home, error)
+    def log(home, error, hook = "session-start")
       Dir.mkdir(home, 0o700) unless File.directory?(home)
       File.open(File.join(home, "hook.log"), File::WRONLY | File::APPEND | File::CREAT, 0o600) do |f|
-        f.puts("#{Time.now.utc.strftime('%FT%TZ')} session-start: #{error.class}: #{error.message}")
+        f.puts("#{Time.now.utc.strftime('%FT%TZ')} #{hook}: #{error.class}: #{error.message}")
       end
     rescue SystemCallError
       nil
