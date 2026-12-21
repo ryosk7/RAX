@@ -1,0 +1,73 @@
+# Ruby behind the agent
+
+Status: withdrawn. The traced rerun of failing tests was built, and failed the free check of section 5.
+
+## 1. The idea
+
+The agent keeps Claude Code as it is: its tools, its loop, what the person sees. RAX does not wait to be called
+(arm R of `experiments/long` called `rax ruby` 0 to 2 times a run). It works behind the agent, through Claude Code's
+hooks, at the moments where Ruby's own machinery knows something the model would otherwise spend calls and thinking
+to find, and puts that fact next to the result the agent already gets (`additionalContext` of PostToolUse and
+PostToolUseFailure, a system reminder beside the tool result).
+
+## 2. Where it pays, measured first
+
+`experiments/transcripts/behind.rb` on the sessions that edited Ruby (this repository's, nearly all of them), as a
+share of the price-weighted cost:
+
+| moment | the calls a fact could make unneeded | bound |
+|---|---|---|
+| right after an edit | calls that only run the tests | 1.5% |
+| right after reading a file | calls that only search for a name the file defines | 0.0% |
+| after a failed test, until the next edit | calls that only read, search or rerun tests | 7.6% |
+
+So the first one built is the last: what failed, and why, from the run itself.
+
+## 3. What is built
+
+When a Bash command that runs tests (make verify, rake, ruby ..._test.rb, ...) shows minitest failures, `rax hook
+post-tool` reruns each failing test (at most two) on its own with `core/trace/trace.rb` loaded. With TracePoint
+(`:call`, `:return`, `:raise`) it keeps, for the project's own code outside test/: the last calls with their
+arguments and return values, and each exception with where it was raised and the locals there. The hook puts that,
+at most 3,000 bytes, next to the test output. Example (`test/core/rerun_test.rb`):
+
+    CartTest#test_total (test/cart_test.rb):
+      last calls into the project's code, oldest first:
+        Cart#discount() -> 1  lib/cart.rb:5
+        Cart#total() -> 30  lib/cart.rb:4
+
+The rerun is the project's own test, run as the agent has just run it, outside the box (the box contains LLM-written
+Ruby; this is the person's test suite), with a 30-second limit. `rax setup claude` installs the hooks.
+
+## 4. The test, and why it is measured differently
+
+The earlier tests ran a few long tasks and compared total cost: one task, three runs an arm, and the cost moved by
+up to 20% between runs of one arm, more than any effect worth having; and a mechanism that acts at one moment was
+diluted in everything else. This one is measured where it acts, in many small paired trials:
+
+- Tasks: one-token mutations of commit a74e84e's code (`experiments/behind/mutate.rb`: Prism finds the operators,
+  comparisons, literals and booleans; a fixed seed shuffles them; one is kept when `make verify` then fails in 1 to
+  4 tests). Twelve, fixed in `mutations.json` before any run. Each is a real bug in real code with its own tests as
+  the oracle.
+- Arms, the same prompt ("`make verify` fails ... find the cause and fix it"): A, Claude Code's defaults; T, A with
+  the two hooks and nothing else, no guide text. The agent is not told.
+- Per pair: success (`make verify` passes, test/ unchanged), cost, model calls, output tokens, seconds, test runs,
+  and how many traces were added (the mechanism acted or not).
+- Fixed before the runs: T stays if it succeeds in at least as many tasks as A, and, over the pairs where both
+  succeed and T added a trace, T costs less in at least two thirds of them with a median cost ratio T/A of 0.9 or
+  less. Otherwise the hook is removed.
+
+## 5. The free check before the paired runs, and the result
+
+The paired runs cost model time; whether the hook can help at all does not. `experiments/behind/locate.rb` passes
+each mutation's failing `make verify` output through the hook as Claude Code would, with no model, and records
+whether the mutated line is among the five suspects (Coverage over the failing tests' files, ranked by Ochiai), how
+long the hook took, and what it added (`results/locate.jsonl`). The hook ranked the mutated line among its five
+suspects in 2 of the 12 tasks (ranks 3 and 4); it took 0.3 to 78 seconds (median 14.5; four runs hit a limit) and
+added 0.7 to 3 KB to the context of every failed run. The traced calls showed values, but not where the bug was:
+in code that every test runs, a one-token bug leaves no line that only the failing tests reach, and the last calls
+before a failure are mostly helpers.
+
+So the paired runs were not made: a fact that points the wrong way in ten tasks of twelve can only add tokens and
+waiting. The hook, `core/trace` and `Rerun` were removed (the next commit); this section, the mutations and the
+check stay as the record. `locate.rb` and `run.rb` need the hook and run only at the commit that added this section.

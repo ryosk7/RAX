@@ -6,7 +6,8 @@ module Rax
   # Loaded with `ruby -r` into a rerun of one failing test (`rax hook post-tool`, docs/design/ruby-behind.md), never
   # into RAX itself. With TracePoint it keeps, for the project's own code (under RAX_TRACE_ROOT, outside test/ and
   # vendored gems), the last calls with their arguments and return values, and where exceptions were raised with the
-  # locals there; at exit it writes them as JSON to RAX_TRACE_OUT.
+  # locals there, leaving out those the project's code rescued itself (TracePoint's :rescue); at exit it writes them
+  # as JSON to RAX_TRACE_OUT.
   module Trace
     LAST = 12
     RAISES = 3
@@ -51,7 +52,7 @@ module Rax
       calls = []
       stack = []
       raises = []
-      @trace = TracePoint.new(:call, :return, :raise) do |tp|
+      @trace = TracePoint.new(:call, :return, :raise, :rescue) do |tp|
         next unless own?(tp.path, root)
 
         case tp.event
@@ -64,14 +65,16 @@ module Rax
           calls.shift while calls.size > LAST
         when :raise
           locals = tp.binding.local_variables.first(8).to_h { [_1.to_s, short(tp.binding.local_variable_get(_1))] }
-          raises << { "raised" => "#{tp.raised_exception.class}: #{tp.raised_exception.message.to_s[0, 200]}",
-                      "at" => where(tp, root), "locals" => locals }
-          raises.shift while raises.size > RAISES
+          raises << { "id" => tp.raised_exception.object_id, "at" => where(tp, root), "locals" => locals,
+                      "raised" => "#{tp.raised_exception.class}: #{tp.raised_exception.message.to_s[0, 200]}" }
+        when :rescue
+          raises.reject! { _1["id"] == tp.raised_exception.object_id }
         end
       end
       @trace.enable
       at_exit do
         @trace.disable
+        raises = raises.last(RAISES).map { _1.except("id") }
         File.write(out, JSON.generate({ "calls" => calls, "raises" => raises, "unfinished" => stack.last(3) }))
       end
     end

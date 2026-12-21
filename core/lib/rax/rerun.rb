@@ -17,7 +17,13 @@ module Rax
     MAX_TESTS = 2
     TIMEOUT_S = 30
     MAX_BYTES = 3_000
-    TRACE = File.expand_path("../../trace/trace.rb", __dir__) # outside core/lib: it runs in the project's test process
+    LINE = 240
+    # Outside core/lib: they run in the project's test process, not in RAX.
+    TRACE = File.expand_path("../../trace/trace.rb", __dir__)
+    SPECTRUM = File.expand_path("../../trace/spectrum.rb", __dir__)
+    SPECTRUM_TIMEOUT_S = 60
+    SUSPECTS = 5
+    CALLS = 6
 
     Failing = Data.define(:klass, :name, :file)
 
@@ -36,10 +42,10 @@ module Rax
       return nil if failing.empty?
 
       ruby = which("ruby", env) or return nil
-      parts = failing.filter_map { |f| report(f, trace(f, project, ruby, env)) }
+      parts = [suspects(failing, project, ruby, env), *failing.filter_map { |f| report(f, trace(f, project, ruby, env)) }].compact
       return nil if parts.empty?
 
-      text = "RAX reran the failing tests on their own and traced the project's code (TracePoint):\n#{parts.join("\n")}"
+      text = "RAX reran the failing tests behind you, with Ruby's Coverage and TracePoint:\n#{parts.join("\n")}"
       text.bytesize > MAX_BYTES ? "#{text.byteslice(0, MAX_BYTES).scrub('')}\n(cut)" : text
     end
 
@@ -71,16 +77,39 @@ module Rax
       (%w[test lib] + Dir.glob("*/lib", base: project)).select { File.directory?(File.join(project, _1)) }
     end
 
-    # Runs the one test with the tracer; returns its trace, or nil.
-    def trace(failing, project, ruby, env)
+    # Runs the failing tests' files whole with Coverage, and ranks the project's lines by how much more the failing
+    # tests ran them than the passing ones (Ochiai: ef / sqrt(failing * (ef + ep))).
+    def suspects(failing, project, ruby, env)
+      tests = failing.map(&:file).uniq.flat_map do |file|
+        run_child(project, ruby, env, "RAX_SPECTRUM_OUT", SPECTRUM, [file], SPECTRUM_TIMEOUT_S) || []
+      end
+      failed = tests.reject { _1["passed"] }
+      return nil if failed.empty?
+    
+      ef = Hash.new(0)
+      ep = Hash.new(0)
+      failed.each { |t| t["lines"].each { ef[_1] += 1 } }
+      tests.select { _1["passed"] }.each { |t| t["lines"].each { ep[_1] += 1 if ef.key?(_1) } }
+      ranked = ef.keys.sort_by { |l| [-(ef[l] / Math.sqrt(failed.size * (ef[l] + ep[l]))), l] }.first(SUSPECTS)
+      lines = ranked.map do |l|
+        path, n = l.split(":")
+        code = File.readlines(File.join(project, path))[n.to_i - 1].to_s.strip
+        "  #{l}  #{code[0, 120]}  (failing #{ef[l]}/#{failed.size}, passing #{ep[l]}/#{tests.size - failed.size})"
+      end
+      "Lines of the project's code the failing tests ran and the passing tests in the same files ran least " \
+        "(Coverage, #{tests.size} tests):\n#{lines.join("\n")}"
+    end
+    
+    # Runs ruby on args in the project with lib on the load path and one of the scripts in core/trace loaded; returns
+    # what it wrote to the file named by var, parsed, or nil.
+    def run_child(project, ruby, env, var, script, args, timeout)
       Dir.mktmpdir("rax-trace-") do |dir|
-        out = File.join(dir, "trace.json")
-        child_env = env.to_h.merge("RUBY_BOX" => nil, "RUBYOPT" => nil, "RAX_TRACE_ROOT" => project, "RAX_TRACE_OUT" => out)
-        cmd = [ruby, "-W0", *load_paths(project).map { "-I#{_1}" }, "-r#{TRACE}", failing.file,
-               "-n", "/\\A#{Regexp.escape(failing.name)}\\z/"]
+        out = File.join(dir, "out.json")
+        child_env = env.to_h.merge("RUBY_BOX" => nil, "RUBYOPT" => nil, "RAX_TRACE_ROOT" => project, var => out)
+        cmd = [ruby, "-W0", *load_paths(project).map { "-I#{_1}" }, "-r#{script}", *args]
         pid = Process.spawn(child_env, *cmd, chdir: project, in: File::NULL, out: File::NULL, err: File::NULL,
                                                  pgroup: true)
-        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + TIMEOUT_S
+        deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + timeout
         until Process.wait(pid, Process::WNOHANG)
           if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
             Process.kill("KILL", -pid)
@@ -95,6 +124,11 @@ module Rax
       nil
     end
 
+    # Runs the one test with the tracer; returns its trace, or nil.
+    def trace(failing, project, ruby, env)
+      run_child(project, ruby, env, "RAX_TRACE_OUT", TRACE, [failing.file, "-n", "/\\A#{Regexp.escape(failing.name)}\\z/"], TIMEOUT_S)
+    end
+
     def report(failing, trace)
       return nil unless trace.is_a?(Hash)
 
@@ -103,11 +137,11 @@ module Rax
         locals = r["locals"].to_h.map { "#{_1}=#{_2}" }.join(", ")
         lines << "  raised #{r['raised']} at #{r['at']}#{locals.empty? ? '' : "; locals there: #{locals}"}"
       end
-      calls = Array(trace["calls"])
+      calls = Array(trace["calls"]).last(CALLS)
       lines << "  last calls into the project's code, oldest first:" unless calls.empty?
       calls.each { |c| lines << "    #{c['call']} -> #{c['returned']}  #{c['at']}" }
       Array(trace["unfinished"]).each { |c| lines << "  still running when it ended: #{c['call']}  #{c['at']}" }
-      lines.size > 1 ? lines.join("\n") : nil
+      lines.size > 1 ? lines.map { _1.size > LINE ? "#{_1[0, LINE - 3]}..." : _1 }.join("\n") : nil
     end
   end
 end

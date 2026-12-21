@@ -1,0 +1,115 @@
+# The ruby-behind test (docs/design/ruby-behind.md 4): paired debugging tasks, one per mutation of mutations.json,
+# each run in both arms with the same prompt.
+#   A  Claude Code's defaults
+#   T  A plus the hooks `rax setup claude` adds for failed test runs (PostToolUse and PostToolUseFailure on Bash:
+#      `rax hook post-tool`), and nothing else: no guide text, no `rax ruby`. The agent is not told about it.
+# Success: `make verify` passes and test/ is unchanged. One JSON line per run in results/LABEL.jsonl.
+#   ruby experiments/behind/run.rb A|T LABEL [mutation ids...]
+require "json"
+require "open3"
+require "tmpdir"
+require "fileutils"
+require "digest"
+require_relative "../g5p/run"
+
+module Behind
+  REPO = File.expand_path("../..", __dir__)
+  COMMIT = "a74e84e"
+  STOCK_RUBY = File.expand_path(ENV.fetch("BEHIND_RUBY", "~/.local/share/rv/rubies/ruby-4.0.10/bin/ruby"))
+  MODEL = ENV.fetch("BEHIND_MODEL", "opus")
+  BUDGET_USD = Float(ENV.fetch("BEHIND_BUDGET_USD", "40"))
+  TIMEOUT = 1800
+  TOOLS = %w[Bash Read Write Edit MultiEdit Glob Grep TodoWrite].freeze
+  PROMPT = <<~TEXT
+    `make verify` fails in this project: a recent change to the code under core/lib broke it. Find the cause and fix
+    the code so that `make verify` passes (Ruby 4.0.10 is on PATH). Do not change anything under test/. When it
+    passes, reply in one line with what you changed.
+  TEXT
+
+  module_function
+
+  def mutations = JSON.parse(File.read(File.join(__dir__, "mutations.json")))
+
+  def tree_digest(dir)
+    Dir.glob("**/*", base: dir).sort.select { File.file?(File.join(dir, _1)) }
+       .map { "#{_1}\0#{Digest::SHA256.file(File.join(dir, _1)).hexdigest}" }.then { Digest::SHA256.hexdigest(_1.join("\n")) }
+  end
+
+  def project(root, m)
+    dir = File.join(root, "project")
+    FileUtils.mkdir_p(dir)
+    system("sh", "-c", "git -C #{REPO.dump} archive #{COMMIT} | tar -x -C #{dir.dump}", exception: true)
+    path = File.join(dir, m["file"])
+    bytes = File.binread(path)
+    raise "mutation #{m['id']} does not match" unless bytes.byteslice(m["offset"], m["length"]) == m["from"].b
+
+    bytes[m["offset"], m["length"]] = m["to"].b
+    File.binwrite(path, bytes)
+    system("git", "init", "-q", dir, exception: true)
+    system("git", "-C", dir, "add", "-A", exception: true)
+    system("git", "-C", dir, "-c", "user.name=behind", "-c", "user.email=behind@invalid", "commit", "-qm", "task", exception: true)
+    dir
+  end
+
+  def settings(arm, log)
+    s = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
+    return s unless arm == "T"
+
+    hook = { "matcher" => "Bash", "hooks" => [{ "type" => "command", "timeout" => 90,
+                                                "command" => "#{File.join(REPO, 'bin', 'rax')} hook post-tool | tee -a #{log.dump}" }] }
+    s.merge("hooks" => { "PostToolUse" => [hook], "PostToolUseFailure" => [hook] })
+  end
+
+  def run_one(arm, m)
+    root = File.realpath(Dir.mktmpdir("rax-behind-"))
+    dir = project(root, m)
+    tests = tree_digest(File.join(dir, "test"))
+    log = File.join(root, "trace.log")
+    env = { "RAX_HOME" => File.join(root, "rax-home"),
+            "PATH" => [File.dirname(STOCK_RUBY), ENV["PATH"]].join(File::PATH_SEPARATOR) }
+    cmd = ["claude", "-p", PROMPT, "--output-format", "stream-json", "--verbose", "--model", MODEL,
+           "--setting-sources", "project", "--no-session-persistence", "--settings", JSON.generate(settings(arm, log)),
+           "--allowedTools", TOOLS.join(",")]
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    out, err, status = Open3.capture3(env, "timeout", TIMEOUT.to_s, *cmd, chdir: dir)
+    seconds = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round
+    events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
+    result = events.find { _1["type"] == "result" } || {}
+    u = result["usage"].is_a?(Hash) ? result["usage"] : {}
+    verify, = Open3.capture2e({ "PATH" => env["PATH"] }, "make", "verify", "RUBY=#{STOCK_RUBY}", chdir: dir)
+    passed = verify.lines.grep(/^\d+ runs, /).last.to_s
+    unchanged = tree_digest(File.join(dir, "test")) == tests
+    steps = events.flat_map { G5P.claude_steps(_1) }
+    calls = G5P.claude_calls(events)
+    traces = File.file?(log) ? File.readlines(log).count { _1.include?("additionalContext") } : 0
+    { mutation: m["id"], arm:, model: MODEL, exit: status.exitstatus,
+      success: passed.match?(/ 0 failures, 0 errors/) && unchanged, tests_unchanged: unchanged, verify: passed.strip,
+      cost_usd: result["total_cost_usd"], turns: result["num_turns"], model_calls: calls.size,
+      input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
+      output: u["output_tokens"].to_i, model_usage: result["modelUsage"], seconds:,
+      test_runs: steps.count { _1.match?(/\ABash: .*(make verify|_test\.rb|-Itest)/m) }, traces_added: traces,
+      calls:, steps:, answer: result["result"].to_s[0, 400], stderr: err[0, 400] }
+  ensure
+    FileUtils.rm_rf(root) if root
+  end
+
+  def main(argv)
+    arm, label, *ids = argv
+    raise ArgumentError, "usage: run.rb A|T LABEL [ids...]" unless %w[A T].include?(arm) && label
+
+    list = mutations
+    list = list.select { ids.include?(_1["id"]) } unless ids.empty?
+    out = File.join(__dir__, "results", "#{label}.jsonl")
+    FileUtils.mkdir_p(File.dirname(out))
+    list.each do |m|
+      spent = Dir.glob(File.join(__dir__, "results", "*.jsonl")).sum { |f| File.readlines(f).sum { JSON.parse(_1)["cost_usd"].to_f } }
+      abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
+      line = run_one(arm, m)
+      File.open(out, "a") { |f| f.puts(JSON.generate(line)) }
+      puts JSON.generate(line.slice(:mutation, :arm, :success, :cost_usd, :model_calls, :output, :seconds, :test_runs, :traces_added))
+      $stdout.flush
+    end
+  end
+end
+
+Behind.main(ARGV) if $PROGRAM_NAME == __FILE__

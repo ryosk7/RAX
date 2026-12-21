@@ -1,0 +1,12 @@
+{"id":"m01","target":"core/lib/rax/audit.rb:78","rank":null,"seconds":62.1,"bytes":658,"raised":0}
+{"id":"m02","target":"core/lib/rax/canonical_json.rb:63","rank":null,"seconds":4.0,"bytes":1745,"raised":0}
+{"id":"m03","target":"core/lib/rax/canonical_json.rb:93","rank":null,"seconds":1.1,"bytes":3006,"raised":3}
+{"id":"m04","target":"core/lib/rax/canonical_json.rb:204","rank":null,"seconds":1.2,"bytes":3006,"raised":4}
+{"id":"m05","target":"core/lib/rax/journal.rb:156","rank":null,"seconds":14.5,"bytes":2312,"raised":1}
+{"id":"m06","target":"core/lib/rax/journal.rb:156","rank":null,"seconds":6.7,"bytes":3006,"raised":2}
+{"id":"m07","target":"core/lib/rax/loop.rb:286","rank":4,"seconds":78.3,"bytes":2469,"raised":2}
+{"id":"m08","target":"core/lib/rax/loop.rb:291","rank":null,"seconds":60.9,"bytes":2265,"raised":0}
+{"id":"m09","target":"core/lib/rax/loop.rb:308","rank":null,"seconds":22.5,"bytes":3006,"raised":0}
+{"id":"m10","target":"core/lib/rax/observation.rb:38","rank":null,"seconds":0.6,"bytes":2904,"raised":0}
+{"id":"m11","target":"core/lib/rax/recovery.rb:29","rank":null,"seconds":61.1,"bytes":2165,"raised":0}
+{"id":"m12","target":"core/lib/rax/session_keys.rb:35","rank":3,"seconds":0.3,"bytes":2297,"raised":0}
