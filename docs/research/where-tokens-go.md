@@ -145,3 +145,19 @@ The transcripts show only 56% of the context's growth as text; most of the rest 
 are answered in Ruby and files are read once outside the context bounds at 7.8% (8.8%) of the cost, before the cost
 of its answers and of reading outside, and all tool results together at 14.4%. The context is mostly the model's own
 work and Claude Code's fixed prompt, which RAX cannot take away without taking away what the CLI does.
+
+## Where the output goes (2026-12-21)
+
+Output is priced at five times new input and the thinking in it stays in the context, so it is most of what is left.
+`output.rb` gives each call's output tokens (the last usage of its message) to what the call answered and what it did.
+All transcripts (20.0 million output tokens):
+
+- What the call answered: a file read 26.9%, a search 25.2%, an edit's result 16.3%, the person's prompt 9.0%,
+  another command 8.9%, a test 3.9%; any failed result 6.4%.
+- What it did: an edit 26.5% (38.7% in this repository), a search 13.6%, a read 9.6%, a test 7.1%, a reply 6.4%,
+  other tools (web, plans, MCP) 27.1%.
+
+So half of the output, thinking included, follows reading and searching: the model working out what it saw.
+`written.rb` checks whether what it then writes could be produced mechanically: of 68,118 lines written with Write
+and Edit, 12% (6% of bytes) were already in what the session had read or in the text replaced; in this repository 9%
+(4%). What agents write is new text, not copies a program could make.
