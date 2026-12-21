@@ -476,3 +476,12 @@ seed 9; each checked by eye to be wrong in its context, as `if size <= limit` ra
 names the file, says that one comparison was replaced by its opposite, and asks for its line. `experiments/sessions/
 review.rb apply` amends the flips into the projects' only commit, so git shows nothing; `restore` takes them out.
 Forked from the three sessions, arms P and H, 36 forks; the measure and the rule of section 24.
+
+The result (`experiments/sessions/results/review.jsonl`; the flips taken out again after): every fork of both arms
+found its line. H cost more: by size +71% (131k), -10% (41k), +39% (101k); H lower in 6 of 18 pairs, median ratio
+1.04; 70 model calls against 49. The hook replaced 5 whole reads (87,135 characters shown as 9,247); the agent then
+read ranges, often most of the file, in more calls, and each call at these sizes reads the history again (6k to 10k
+weighted), more than the text left out saves. Many reads were already ranges or a grep of the comparisons, which the
+hook leaves alone. One confound: all six flips were in the project at once, so a test run shows the others, and one
+H fork (v01, 131k) went after them; it is one fork in 18. H fails the rule. Showing an outline in place of a file
+does not pay here: the agent needs the text it would have read, and gets it at the price of more calls.
