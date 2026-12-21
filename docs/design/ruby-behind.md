@@ -71,3 +71,22 @@ before a failure are mostly helpers.
 So the paired runs were not made: a fact that points the wrong way in ten tasks of twelve can only add tokens and
 waiting. The hook, `core/trace` and `Rerun` were removed (the next commit); this section, the mutations and the
 check stay as the record. `locate.rb` and `run.rb` need the hook and run only at the commit that added this section.
+
+## 6. Less reading and searching: the map at session start
+
+What the agent spends is mostly reading and searching to find where things are: in the three default runs of the
+journal task (`experiments/long`, arm A) the agent read 12 or 13 files of core/lib whole, 79 to 87 KB, to change 4 or
+5 of them; their signatures with line ranges are 9 to 10% of those bytes. Every byte read stays in the context and is
+read again, at the cache price, by every later call.
+
+So RAX gives the agent, at session start and without being asked, the map of the project's Ruby code: each file's
+classes, modules, constants, attributes and method signatures, from Prism, each with its line range, and the test
+files with their test counts (`Rax::Map`, `rax hook session-start`, capped at 32 KB, about 8,000 tokens; 25 KB for
+the project at a74e84e, 7 KB for this repository). The agent then knows where a thing is without searching, and can
+read the lines it needs instead of the whole file. Claude Code is unchanged: its tools, its loop, what the person
+sees; the map is one more piece of the context it already loads.
+
+The test, fixed before the runs: the twelve mutation tasks of section 4, arms A (defaults) and P (A with the map
+hook and nothing else; `experiments/behind/run.rb`). P stays if it succeeds in at least as many tasks as A, and, over
+the pairs where both succeed, P costs less in at least two thirds of them with a median cost ratio P/A of 0.9 or
+less. Otherwise the map is removed. Reads and searches per run are recorded to see where a difference comes from.

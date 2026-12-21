@@ -3,8 +3,10 @@
 #   A  Claude Code's defaults
 #   T  A plus the hooks `rax setup claude` adds for failed test runs (PostToolUse and PostToolUseFailure on Bash:
 #      `rax hook post-tool`), and nothing else: no guide text, no `rax ruby`. The agent is not told about it.
+#      (Removed with the hook; runs only at the commit that added it.)
+#   P  A plus the map of the project's Ruby code at session start (Rax::Map, a SessionStart hook), nothing else.
 # Success: `make verify` passes and test/ is unchanged. One JSON line per run in results/LABEL.jsonl.
-#   ruby experiments/behind/run.rb A|T LABEL [mutation ids...]
+#   ruby experiments/behind/run.rb A|P LABEL [mutation ids...]
 require "json"
 require "open3"
 require "tmpdir"
@@ -53,11 +55,12 @@ module Behind
 
   def settings(arm, log)
     s = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
-    return s unless arm == "T"
-
-    hook = { "matcher" => "Bash", "hooks" => [{ "type" => "command", "timeout" => 90,
-                                                "command" => "#{File.join(REPO, 'bin', 'rax')} hook post-tool | tee -a #{log.dump}" }] }
-    s.merge("hooks" => { "PostToolUse" => [hook], "PostToolUseFailure" => [hook] })
+    return s unless arm == "P"
+    
+    map = "puts JSON.generate({ 'hookSpecificOutput' => { 'hookEventName' => 'SessionStart', " \
+          "'additionalContext' => Rax::Map.text(Dir.pwd) } })"
+    cmd = "#{STOCK_RUBY} -I#{File.join(REPO, 'core', 'lib')} -rjson -rrax/map -e #{map.dump} | tee -a #{log.dump}"
+    s.merge("hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command", "timeout" => 30, "command" => cmd }] }] })
   end
 
   def run_one(arm, m)
@@ -88,6 +91,8 @@ module Behind
       input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
       output: u["output_tokens"].to_i, model_usage: result["modelUsage"], seconds:,
       test_runs: steps.count { _1.match?(/\ABash: .*(make verify|_test\.rb|-Itest)/m) }, traces_added: traces,
+      reads: steps.count { _1.match?(/\A(Read: |Bash: (cat|sed -n|head|tail|nl) )/) },
+      searches: steps.count { _1.match?(/\A(Grep: |Glob: |Bash: (grep|rg|git grep|find) )/) },
       calls:, steps:, answer: result["result"].to_s[0, 400], stderr: err[0, 400] }
   ensure
     FileUtils.rm_rf(root) if root
@@ -95,7 +100,7 @@ module Behind
 
   def main(argv)
     arm, label, *ids = argv
-    raise ArgumentError, "usage: run.rb A|T LABEL [ids...]" unless %w[A T].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|P LABEL [ids...]" unless %w[A P].include?(arm) && label
 
     list = mutations
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?
@@ -106,7 +111,7 @@ module Behind
       abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
       line = run_one(arm, m)
       File.open(out, "a") { |f| f.puts(JSON.generate(line)) }
-      puts JSON.generate(line.slice(:mutation, :arm, :success, :cost_usd, :model_calls, :output, :seconds, :test_runs, :traces_added))
+      puts JSON.generate(line.slice(:mutation, :arm, :success, :cost_usd, :model_calls, :output, :seconds, :test_runs, :reads, :searches, :traces_added))
       $stdout.flush
     end
   end

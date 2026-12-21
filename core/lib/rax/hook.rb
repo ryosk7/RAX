@@ -3,6 +3,7 @@
 require "json"
 require "rax/store"
 require "rax/knowledge"
+require "rax/map"
 require "rax/terminal"
 
 module Rax
@@ -26,7 +27,7 @@ module Rax
         dir = input.is_a?(Hash) && input["cwd"].is_a?(String) ? input["cwd"] : (env["CLAUDE_PROJECT_DIR"] || Dir.pwd)
         project = Store.project_root(dir)
         index = Store.new(home, project).read_index
-        text = summary(index, Knowledge.note(project))
+        text = [summary(index, Knowledge.note(project)), Map.text(project)].reject(&:empty?).join("\n")
         stdout.write(JSON.generate(output(text)) + "\n") unless text.empty?
       rescue StandardError => e
         log(home, e)
