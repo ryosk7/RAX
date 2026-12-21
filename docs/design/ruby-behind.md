@@ -359,3 +359,17 @@ raises it, as the path and line of its def, its required positional parameters, 
 its name. The method is known only from a search's result, then its def is read and its calls counted. Forked from
 the same three sessions (41k, 101k, 131k), arms P and K as in section 18, 36 forks at once, weighed from their own
 calls. The rule of section 18.
+
+The result (`experiments/sessions/results/discovery.jsonl`, 36 forks in 20 seconds): 32 of 36 succeeded; the
+failures are task d03's second fact in both arms (the method is named `user`, and its calls by that name are
+counted differently by grep and by Prism). The tasks made the chains they were meant to: a search, the def read, a
+search for the calls (about 4 calls a task). Over the 15 pairs where both succeeded K cost less in 9, median ratio
+0.99; by size: 131k -7% in total but 1 of 5 lower, 41k +2%, 101k -5% with a median of 0.80. K fails, and the sizes
+disagree with each other as much as the arms do. Where the steps did not depend on each other the agent already
+made them in one call, as parallel tool calls (the two reads after the first search, above); the steps left are the
+ones that do depend on what came before, and no paragraph folds them.
+
+So, over sections 14 to 19: with the project's CLAUDE.md, in short tasks and in sessions of 41k to 131k tokens,
+asking the agent to fold its steps (in the shell or in Ruby) saves nothing that the runs can tell from noise.
+Claude Code already folds what can be folded. The sessions grown here are kept (`results/warm-*.json`, their files
+under ~/.claude/projects) so that later ideas can be forked from them in a minute.
