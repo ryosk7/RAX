@@ -421,3 +421,21 @@ Loose, counting any word that comes back: 20% (Read 24%, Bash 15%, tests 22%), t
 back anyway. So lines never used are between 20% and 64% of the tool results' cost, 5% to 17% of all cost; thinking
 is not in the transcripts, so a use only there is not seen, and the transcripts cannot narrow it further. That is
 the most a tool could save by leaving out what the agent does not use, if it knew in advance what that is.
+
+## 23. A way into Claude Code: a PostToolUse hook replaces what the model sees
+
+Claude Code 2.1.353 takes `hookSpecificOutput.updatedToolOutput` from a PostToolUse hook and sends it to the model in
+place of the tool's output, for any tool, if it has the tool's own output shape (otherwise the original goes on).
+Checked with one run: a hook that put "CHERRY" into the Read result's `file.content` (the shape is `{type: "text",
+file: {filePath, content, numLines, startLine, totalLines}}`) made the model report CHERRY as the file's first line;
+a plain string was ignored. So Ruby can stand between every tool result and the context, with no proxy and no
+change to Claude Code: keep the whole result as a Ruby object in the project's session and give the model a shorter
+form with a way to reach the rest through `rax ruby`, where every reach is seen (TracePoint, Coverage) instead of
+guessed (section 22).
+
+What is worth replacing (all transcripts, each result priced by its characters x (1.25 + 0.1 x later calls)):
+results under 2,000 characters are 18.8% of the tool results' cost, 2,000 to 8,000 39.2%, 8,000 to 20,000 24.2%,
+20,000 to 50,000 7.8%, 50,000 and over 10.0% (86 results). A result left out that the model then asks for costs one
+more call, about 0.1 x the context (10k at 100k tokens) plus its output; a result of 8,000 characters or more (about
+3k tokens, 42% of the tool results' cost, about 11% of all cost) costs more than that to keep, so the replacing pays
+only from about that size up.
