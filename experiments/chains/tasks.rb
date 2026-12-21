@@ -122,3 +122,111 @@ module Chains
     end
   end
 end
+
+# Tasks where the facts are a step toward an edit (docs/design/ruby-behind.md 16), made the same way: each has one to
+# three parts drawn by quota from three kinds, checked on the files after the run.
+#   annotate  count the call sites of a method in core/lib and put "# callers: N" on the line above its def
+#   rename    rename a method at its definition and every call in core/lib and test/
+#   counts    write core/lib/rax/test_counts.rb with Rax::TEST_COUNTS, a Hash of test files to their test counts or
+#             to the runs that running them reports
+module Chains
+  EDIT_SEED = 4
+  EDIT_KINDS = %i[annotate rename counts].freeze
+  PARTS = [1, 1, 2, 2, 2, 3].freeze
+
+  module_function
+
+  def edit_tasks(dir, ruby)
+    rng = Random.new(EDIT_SEED)
+    ix = index(dir)
+    used = []
+    sizes = Array.new(COUNT) { PARTS.sample(random: rng) }
+    kinds = EDIT_KINDS.cycle.first(sizes.sum).shuffle(random: rng)
+    sizes.each_with_index.map do |k, i|
+      parts = kinds.shift(k).uniq.map { edit_part(_1, ix, rng, dir, ruby, used) }
+      { "id" => format("e%02d", i + 1), "facts" => parts.size, "edit" => true, "parts" => parts.map(&:last),
+        "prompt" => "Make these changes in this project.\n" +
+                    parts.each_with_index.map { |(q, _), j| "#{j + 1}. #{q}" }.join("\n") +
+                    "\n\nChange nothing else. When done, reply in one line with what you changed." }
+    end
+  end
+
+  def pick_method(ix, rng, used, tests_ok:)
+    name, ((f, line, _)) = ix[:defs].select do |n, d|
+      d.size == 1 && n.size > 5 && n.match?(/\A[a-z_]+\z/) && (1..4).cover?(ix[:calls].fetch(n, []).size) &&
+        !used.include?(n) && (tests_ok || true)
+    end.to_a.sample(random: rng)
+    used << name
+    [name, f, line]
+  end
+
+  def edit_part(kind, ix, rng, dir, ruby, used)
+    case kind
+    when :annotate
+      name, f, line = pick_method(ix, rng, used, tests_ok: true)
+      n = ix[:calls][name].size
+      ["Count the call sites of the method `#{name}` in core/lib (calls by that name, any receiver) and put a comment " \
+       "line `# callers: N` (N the count) on the line right above its `def`, indented like the `def`.",
+       { "kind" => "annotate", "name" => name, "file" => f, "line" => line, "count" => n }]
+    when :rename
+      name, f, = pick_method(ix, rng, used, tests_ok: true)
+      to = "#{name}_v2"
+      ["Rename the method `#{name}` to `#{to}`: its definition and every call by that name in core/lib and test/.",
+       { "kind" => "rename", "name" => name, "to" => to }]
+    when :counts
+      files = ix[:tests].keys.reject { used.include?(_1) }.sample(2, random: rng)
+      used.concat(files)
+      runs_file = files.last
+      want = { files.first => ix[:tests][files.first], runs_file => runs(dir, runs_file, ruby).to_i }
+      ["Create core/lib/rax/test_counts.rb defining `Rax::TEST_COUNTS`, a frozen Hash: \"#{files.first}\" => the " \
+       "number of test methods (`def test_...`) it defines, and \"#{runs_file}\" => the number of runs reported " \
+       "when you run `ruby -W0 -Itest -Icore/lib #{runs_file}`.", { "kind" => "counts", "want" => want }]
+    end
+  end
+
+  # [ok, why] for an edit task, from the project after the run and a pristine copy.
+  def check_edit(task, dir, pristine, ruby)
+    allowed = []
+    task["parts"].each do |p|
+      case p["kind"]
+      when "annotate"
+        allowed << p["file"]
+        renames = task["parts"].select { _1["kind"] == "rename" }
+        got = File.readlines(File.join(dir, p["file"])).map { |l| renames.reduce(l) { |a, r| a.gsub(/\b#{r['to']}\b/, r["name"]) } }
+        was = File.readlines(File.join(pristine, p["file"]))
+        idx = got.index { _1.strip == "# callers: #{p['count']}" }
+        return [false, "annotate #{p['name']}: no comment"] unless idx
+        return [false, "annotate #{p['name']}: misplaced"] unless got[idx + 1].to_s.match?(/\A\s*def (self\.)?#{p['name']}\b/)
+        return [false, "annotate #{p['name']}: other changes"] unless (got[0...idx] + got[(idx + 1)..]) == was
+      when "rename"
+        files = (Dir.glob("core/lib/**/*.rb", base: pristine) + Dir.glob("test/**/*.rb", base: pristine))
+        old_n = 0
+        files.each do |f|
+          was = File.read(File.join(pristine, f))
+          now = File.read(File.join(dir, f))
+          cnt = nodes(Prism.parse(was).value).count { (_1.is_a?(Prism::DefNode) || _1.is_a?(Prism::CallNode)) && _1.name.to_s == p["name"] }
+          old_n += cnt
+          next if cnt.zero? && now == was
+
+          allowed << f
+          left = nodes(Prism.parse(now).value).count { (_1.is_a?(Prism::DefNode) || _1.is_a?(Prism::CallNode)) && _1.name.to_s == p["name"] }
+          return [false, "rename #{p['name']}: #{f} still has it"] unless left.zero?
+          notes = task["parts"].select { _1["kind"] == "annotate" && _1["file"] == f }.map { "# callers: #{_1['count']}" }
+          back = now.gsub(/\b#{p['to']}\b/, p["name"]).lines.reject { notes.include?(_1.strip) }.join
+          return [false, "rename #{p['name']}: #{f} changed otherwise"] unless back == was
+        end
+      when "counts"
+        allowed << "core/lib/rax/test_counts.rb"
+        path = File.join(dir, "core/lib/rax/test_counts.rb")
+        return [false, "counts: no file"] unless File.file?(path)
+
+        out, = Open3.capture2e(ruby, "-rjson", "-e", "load ARGV[0]; puts JSON.generate(Rax::TEST_COUNTS) if Rax::TEST_COUNTS.frozen?", path)
+        got = (JSON.parse(out.lines.last.to_s) rescue nil)
+        return [false, "counts: #{got.inspect}"] unless got == p["want"]
+      end
+    end
+    changed = `git -C #{dir.dump} status --porcelain --untracked-files=all`.lines.map { _1[3..].strip }
+    extra = changed - allowed.uniq
+    extra.empty? ? [true, ""] : [false, "also changed: #{extra.first(3).join(', ')}"]
+  end
+end

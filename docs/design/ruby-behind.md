@@ -276,3 +276,16 @@ the earlier results against A without a CLAUDE.md, W's and N's savings are to be
 the advantage; the map and the late map (sections 6 to 8) added no CLAUDE.md and stand. Still to check: that R's
 saving holds on tasks that are not questions, where the facts are a step toward an edit, and the 43% of chain steps
 that run commands, which `rax ruby` cannot start.
+
+## 16. Gathering before an edit, and under a real project's CLAUDE.md
+
+Two questions left by section 15, in one batch. Edit tasks (`Chains.edit_tasks`, CHAINS_SET=edit): 16 tasks of one
+to three parts drawn by quota from three kinds where facts lead to an edit, checked on the files after the run
+(the checker passes a programmed correct solution of every task and fails the untouched project): put
+`# callers: N` above a method's def after counting its call sites; rename a method at its def and every call by
+that name in core/lib and test/; write `Rax::TEST_COUNTS` from one file's test count and another's reported runs.
+And the baseline a real project has: a CLAUDE.md with the project's instructions, here `@AGENTS.md` as in this
+repository (arm I), against the same plus the gathering paragraph (arm J). I and J on the 16 question tasks and
+the 16 edit tasks, all 64 runs at once. Fixed before the runs, for each task set: J stays if it succeeds in at least
+as many tasks as I and, over the pairs where both succeed, costs less in at least two thirds with a median ratio J/I
+of 0.9 or less.

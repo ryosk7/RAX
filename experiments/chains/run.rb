@@ -1,11 +1,14 @@
 # The chains test (docs/design/ruby-behind.md 14): the tasks of tasks.rb, each in two arms with the same prompt.
 #   A  Claude Code's defaults (rax on PATH, untold)
 #   P  A plus PLACEBO, a CLAUDE.md with no instruction (section 15)
+#   I  A plus the CLAUDE.md of a real project: `@AGENTS.md`, the project's own instructions (section 16)
+#   J  I plus GATHER
 #   R  A plus a CLAUDE.md that has the agent gather the facts in one `rax ruby` call and print only the answers
 # Success: every answer right and no file changed. One JSON line per run in results/LABEL.jsonl. All tasks of an
 # arm, or both arms, can run at once (start one process per task and arm).
 #   ruby experiments/chains/run.rb A|R LABEL [task ids...]
 #   ruby experiments/chains/run.rb tasks        (prints the tasks)
+# CHAINS_SET=edit takes the edit tasks (section 16) instead of the questions.
 require "json"
 require "open3"
 require "tmpdir"
@@ -58,7 +61,7 @@ module ChainsRun
 
   def tasks
     @tasks ||= Dir.mktmpdir("rax-chains-") do |root|
-      Chains.tasks(project(root), STOCK_RUBY)
+      ENV["CHAINS_SET"] == "edit" ? Chains.edit_tasks(project(root), STOCK_RUBY) : Chains.tasks(project(root), STOCK_RUBY)
     end
   end
 
@@ -66,7 +69,7 @@ module ChainsRun
 
   def run_one(arm, task)
     root = File.realpath(Dir.mktmpdir("rax-chains-"))
-    dir = project(root, work: { "R" => GATHER, "P" => PLACEBO }[arm])
+    dir = project(root, work: { "R" => GATHER, "P" => PLACEBO, "I" => "@AGENTS.md\n", "J" => "@AGENTS.md\n\n#{GATHER}" }[arm])
     clean = digest(dir)
     env = { "RAX_HOME" => File.join(root, "rax-home"),
             "PATH" => [File.dirname(STOCK_RUBY), File.join(REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
@@ -79,8 +82,13 @@ module ChainsRun
     seconds = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round
     events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
     result = events.find { _1["type"] == "result" } || {}
-    ok, why = Chains.check(task, result["result"])
-    unchanged = digest(dir) == clean
+    if task["edit"]
+      ok, why = Chains.check_edit(task, dir, project(File.join(root, "pristine")), STOCK_RUBY)
+      unchanged = true
+    else
+      ok, why = Chains.check(task, result["result"])
+      unchanged = digest(dir) == clean
+    end
     steps = events.flat_map { G5P.claude_steps(_1) }
     calls = G5P.claude_calls(events)
     { task: task["id"], facts: task["facts"], arm:, model: MODEL, exit: status.exitstatus, success: ok && unchanged,
@@ -98,7 +106,7 @@ module ChainsRun
       tasks.each { puts JSON.generate(_1) }
       return
     end
-    raise ArgumentError, "usage: run.rb A|R|P LABEL [ids...]" unless %w[A R P].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|R|P|I|J LABEL [ids...]" unless %w[A R P I J].include?(arm) && label
 
     list = tasks
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?
