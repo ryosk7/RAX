@@ -24,3 +24,19 @@ were on a claude.ai subscription.
 
 The design was withdrawn after this test and its code (the work record, its index, `rax work`, the `--window`
 option) removed; arm C of `run.rb` ran on commit 7c9220e and no longer reproduces at later commits.
+
+## Fewer model calls (`docs/design/fewer-calls.md` 4)
+
+The journal task again, three runs per arm (`results/calls.jsonl`; A's first run is the one above). All six succeeded.
+
+| arm | cost of each run (USD) | mean | model calls | `rax ruby` calls | output tokens |
+|---|---|---|---|---|---|
+| A: Claude Code's defaults | 2.70, 2.28, 2.25 | 2.41 | 27, 22, 15 | - | 56k, 51k, 55k |
+| R: `rax setup claude` and its guide | 2.28, 2.71, 2.88 | 2.62 | 19, 28, 29 | 0, 2, 0 | 55k, 59k, 57k |
+
+- By the rule fixed before the runs, no difference shown: R's mean is above A's, not below it by A's spread (0.45).
+- The agent already folds its looks without RAX: each run had 6 to 10 shell commands that read or searched several
+  files at once (`cat a b c`, `grep ... ; sed -n ...`). The calls `rax ruby` could save are calls Claude Code does
+  not make. R used `rax ruby` twice in one run, to edit a file, not to look.
+- What the work costs is the output (50k to 59k tokens a run, about 40% of the cost) and the reading of what the
+  model needs; the number of calls varies from 15 to 29 within an arm, more than between arms.

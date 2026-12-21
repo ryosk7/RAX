@@ -1,6 +1,6 @@
 # Fewer model calls: what RAX adds to cut the cost of agent work
 
-Status: built from what is measured; decided by the test of section 4. It replaces `rax-memory.md` (withdrawn).
+Status: tested; no difference shown on long work (`experiments/long/results.md`). It replaces `rax-memory.md` (withdrawn).
 
 ## 1. What is known
 
