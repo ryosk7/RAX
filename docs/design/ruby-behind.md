@@ -159,3 +159,11 @@ CLAUDE.md that tells the agent to do its reading, searching and checking of the 
 only for the lines it edits (`WORK` in `run.rb`), and `rax` on PATH (A has it on PATH too, untold). All 24 at once.
 Fixed before the runs: W stays if it succeeds in at least as many tasks as A and, over the pairs where both
 succeed, costs less in at least two thirds with a median ratio W/A of 0.9 or less. Ruby calls per run are recorded.
+
+The result (`results/work.jsonl`, all 24 in 2 minutes): both arms succeeded in all twelve; W cost less in 11 of
+12, median ratio W/A 0.84, total 1.43 USD against 1.70. The rule passes. But the agent hardly worked in Ruby: 6
+`rax ruby` calls in the 12 W runs, none in 6 of them. What changed is how much it read: 90 KB of tool results in W
+against 135 KB in A, with the same number of calls (70 and 71) and output (10,195 and 9,927 tokens); in W it read
+with `grep -n ... -A12` and line ranges where A read whole files. So the saving comes from the instruction's second
+half, to look only at what is printed and open files only for the lines to edit, not from Ruby. Not yet kept: the
+next test separates the two halves.
