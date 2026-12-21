@@ -578,3 +578,19 @@ general-purpose): brief it with what it needs from this conversation, and finish
 100k it adds nothing. Arm R: P's paragraph with this hook, on section 28's fix tasks from the two sessions over 100k
 (101k, 131k), 8 runs, against section 28's P runs of the same tasks and sessions. Fixed before: R passes on section 24's
 rule over section 28's measure at the one-hour price (`JUDGE_SKIP_FIRST=1 JUDGE_WRITE=2.0`).
+
+The result (`experiments/sessions/results/work.jsonl`, arm R; `workR.jsonl` holds the pairs; a first batch of R hit
+the account's five-hour limit, answered nothing in one second each, and was dropped and run again): all 8 runs fixed
+the flip with the other tests passing, and in every one the model handed the work to a subagent (25 main calls, 50
+agent calls, against P's 59 main calls). At the one-hour price with the first call left out: R lower in 6 of 8 pairs,
+median 0.86, -17% at 131k and -7% at 101k in total. R passes the rule, by less than W (section 28, -32% and -29% at
+these sizes): the hook's text asks the model to brief the agent from the conversation, and its agents made more calls.
+R took longer: 1,318 seconds against 790 (+67%). In USD the totals are again dominated by each copy's uncached first
+call (+2%). Eight pairs, and the noise of six-task comparisons was up to 24% (section 26): the direction holds across
+W and R and grows with the context, the size is not settled.
+
+What this does and does not show. Ruby can steer Claude Code from inside it: at a large context, a UserPromptSubmit
+hook moves the turn's middle into a fresh context, and the history then grows by a report instead of by the work.
+The saving is bounded at about 20% of the main sessions' cost (handing off from 100k). Its prices: a turn takes longer
+(+46% to +67% here), and the agent knows of the conversation only what the brief carries; the tasks here needed
+nothing from the history, real turns may.
