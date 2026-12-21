@@ -227,3 +227,26 @@ them. Nothing here is a large read that Ruby could compute instead.
 The reading instruction of arm N (section 10: 15% less, the same successes) is now the last paragraph of the guide
 `rax setup` writes into CLAUDE.md (`Setup::GUIDE`), and of this repository's CLAUDE.md. It is not Ruby; it is what
 these tests found that pays.
+
+## 14. Tasks made to the shape of the chains
+
+Sections 3 to 12 built things that add to the context, which under prefix caching costs more ("Context Has a
+Price", arXiv 2611.22238: retrieved code cut reads and searches by 18-34% and raised cost by 33-42%; "Token
+Reduction Is Not Cost Reduction", arXiv 2607.12161), and tested them on tasks with no room for the idea. What pays
+in the literature and in G5' is fewer model calls, with the intermediate results kept out of the context
+(Programmatic Tool Calling; FlowState, arXiv 2609.34565). `experiments/transcripts/chains.rb` finds that shape in
+the local transcripts: chains of two or more model calls that write no text and little output (under 400 tokens)
+and only call a tool: 2,412 chains, 7,034 calls, 20.8% of the cost; length median 2, 90th percentile 5; reads and
+searches 57% of their tools, commands, tests, scripts and git 43%; 73% of the calls use nothing that only the
+previous result could have told, so a program could have made them.
+
+`experiments/chains/tasks.rb` makes tasks of that shape by computation, in minutes: 16 tasks of 1 to 4 facts about
+the project at a74e84e (drawn so that chain lengths follow the transcripts'), each fact one or two lookups: where a
+method is defined and its parameters, every call site of a method, a constant's value, a test file's test count
+(lookups, 6 of 9) or what running a test file reports (a command, 3 of 9). The answers come from Prism and one run
+of each file, with a fixed seed, and are checked key by key. Arms (`experiments/chains/run.rb`): A, Claude Code's
+defaults; R, A with a CLAUDE.md that has the agent gather the facts in one `rax ruby` call and print only the
+answers (rax cannot start processes, so test runs stay in the shell). All 32 runs at once. Fixed before the runs:
+R stays if it succeeds in at least as many tasks as A and, over the pairs where both succeed, costs less in at least
+two thirds with a median ratio R/A of 0.9 or less. A's calls per task are compared with the transcripts' chains to
+check that the tasks have their shape.
