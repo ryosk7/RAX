@@ -605,3 +605,13 @@ then does not repeat the rule. A run succeeds as in section 28 and if CHANGES.md
 within two of the flip. Arms P and R, 16 runs at once. As the earlier turn has written the history to the cache, the
 task's first call reads it cached, as in a real session, and the measure keeps it (`JUDGE_WRITE=2.0`). Fixed before:
 R passes if it succeeds in at least as many runs as P and on section 24's rule.
+
+The result (`experiments/sessions/results/note.jsonl`): all 16 runs fixed the flip with the other tests passing, and
+all 16 wrote the line the earlier turn asked for: R's model put the rule into the agent's brief each time (43 agent
+calls, 25 main calls against P's 60). At the one-hour price, first call kept: R lower in 6 of 8 pairs, median 0.81,
+-23% at 131k and -12% at 101k in total. R passes. It took longer again: 1,072 seconds against 697 (+54%). The runs'
+USD totals (+1%) hold the earlier turn, which wrote each copy's history uncached, alike in both arms.
+
+So far for the hand-off: at 100k tokens and over, Ruby's hook moves a turn's work into a fresh context; on long fix
+tasks it cost less in 12 of 16 pairs (medians 0.86 and 0.81), kept every run's success, kept a rule from an earlier
+turn, and made turns about half again as long. The bound on real sessions is about 20% of the main sessions' cost.
