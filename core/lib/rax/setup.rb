@@ -26,6 +26,9 @@ module Rax
       each with `under: "dir"`, and `Code.rename(:old, :new)` renames a method's definitions and calls and nothing
       else. Keep knowledge worth reusing as Ruby in `.rax/<topic>.rb` (loaded at every session start); `keep "note"`
       keeps a short note for later sessions and after a compaction.
+
+      Look at code by the lines you need (`grep -n` with context, `sed -n` with a line range), not at whole files.
+      Open a file with Read only for the lines you are about to edit.
     MD
 
     HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze

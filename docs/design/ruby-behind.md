@@ -221,3 +221,9 @@ test's output is followed by the most output.
 So the model does not spend its cost reading much; it spends it thinking after each short result of running
 something. The 17% for design documents in the first default run of the journal task (`experiments/long`) was that task's, which asked for
 them. Nothing here is a large read that Ruby could compute instead.
+
+## 13. Kept
+
+The reading instruction of arm N (section 10: 15% less, the same successes) is now the last paragraph of the guide
+`rax setup` writes into CLAUDE.md (`Setup::GUIDE`), and of this repository's CLAUDE.md. It is not Ruby; it is what
+these tests found that pays.
