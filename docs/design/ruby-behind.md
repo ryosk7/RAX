@@ -206,3 +206,18 @@ right; Ruby's answers were right in half the tasks at best and longer. In this k
 already close to the least it needs (5.2 steps a run against at least 3), and what Ruby can add there is small. Ruby
 paid where it computes what the model would otherwise read and work out: G5' (counting and ranking across 727
 files, 30 to 42% less), the rename, checks across the whole project.
+
+## 12. Where the model reads a lot and works it out
+
+`experiments/transcripts/heavy.rb` charges each tool result, over all local transcripts, with what it costs in the
+context and with what the next call writes, and groups them by what was read and by size. Its absolute shares are
+too high (they sum to 173%: it assumes a result stays in the context to the session's end, while Claude Code clears
+old tool results, and counts 3.5 bytes a token; `material.rb`, which follows the cache, puts all tool results at
+14.4% of the cost), so only the split is used. Of what it charges: after other commands (builds, scripts, runs) 30%,
+after tests 25%, reading code or files 15%, searches 11%, design documents (.md) 6%, the rest 13%. Results of 8 KB
+or more are 15%, 32 KB or more 1%. Most of it is the working out after short results: under 2 KB, a command's or a
+test's output is followed by the most output.
+
+So the model does not spend its cost reading much; it spends it thinking after each short result of running
+something. The 17% for design documents in one journal run (section 9's figures) was that task's, which asked for
+them. Nothing here is a large read that Ruby could compute instead.
