@@ -29,8 +29,6 @@ module Rax
     MD
 
     HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
-    # After the agent's Bash test run fails, the traced rerun of the failing tests (docs/design/ruby-behind.md).
-    TRACE_HOOK = { "matcher" => "Bash", "hooks" => [{ "type" => "command", "command" => "#{BIN} hook post-tool", "timeout" => 90 }] }.freeze
 
     module_function
 
@@ -102,12 +100,6 @@ module Rax
       excluded = ((settings["sandbox"] ||= {})["excludedCommands"] ||= [])
       CLAUDE_COMMANDS.each { |c| excluded << "#{c} *" unless excluded.include?("#{c} *") }
       add_hook!(settings)
-      %w[PostToolUse PostToolUseFailure].each do |event|
-        groups = (settings["hooks"][event] ||= [])
-        present = groups.any? { |g| Array(g["hooks"]).any? { |h| h["command"].to_s.end_with?("rax hook post-tool") } }
-        groups << JSON.parse(JSON.generate(TRACE_HOOK)) unless present
-      end
-      settings
     end
 
     # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape.

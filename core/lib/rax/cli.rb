@@ -16,7 +16,6 @@ module Rax
         stop [dir]            stop the host of the project at dir, so the next call starts one with the current code
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (the agents' SessionStart hook)
-        hook post-tool        after a failed test run, trace the failing tests and add it to the result (PostToolUse)
         doctor                check the requirements and run a contained test turn
         reset [dir]           archive the session of the project at dir (default: here) and start empty
         version               print the version
@@ -44,12 +43,10 @@ module Rax
         else usage
         end
       when "hook"
+        return usage unless rest == ["session-start"]
+
         require "rax/hook"
-        case rest
-        in ["session-start"] then Hook.session_start
-        in ["post-tool"] then Hook.post_tool
-        else usage
-        end
+        Hook.session_start
       when "doctor"
         require "rax/doctor"
         Doctor.run
