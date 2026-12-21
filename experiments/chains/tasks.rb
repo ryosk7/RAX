@@ -326,3 +326,59 @@ module Chains
     tasks.first(6).each_with_index.map { |t, i| { "id" => format("r%02d", i + 1) }.merge(t) }
   end
 end
+
+# Review tasks (docs/design/ruby-behind.md 25): in each of six large files of core/lib, one comparison inside a method
+# is flipped (< and >=, > and <=, == and !=); the task names the file and asks for the line that is now wrong. The
+# flip is put into the project's only commit, so neither git diff nor git log shows it; `review_apply` does that and
+# returns the tasks, `review_restore` puts the files back.
+module Chains
+  REVIEW_SEED = 9
+  FLIP = { "<" => ">=", ">=" => "<", ">" => "<=", "<=" => ">", "==" => "!=", "!=" => "==" }.freeze
+
+  module_function
+
+  def review_tasks(dir)
+    rng = Random.new(REVIEW_SEED)
+    files = Dir.glob("core/lib/**/*.rb", base: dir).select { File.size(File.join(dir, _1)) >= 8_000 }.sort_by { -File.size(File.join(dir, _1)) }
+    files.first(6).each_with_index.map do |f, i|
+      src = File.read(File.join(dir, f))
+      found = []
+      walk = lambda do |n, d|
+        d = n if n.is_a?(Prism::DefNode)
+        found << [n, d] if d && n.is_a?(Prism::CallNode) && FLIP.key?(n.name.to_s) && n.message_loc && n.arguments
+        n.compact_child_nodes.each { walk.(_1, d) }
+      end
+      walk.(Prism.parse(src).value, nil)
+      node, d = found.sample(random: rng)
+      op = node.message_loc
+      line = op.start_line
+      { "id" => format("v%02d", i + 1), "file" => f, "offset" => op.start_offset, "from" => op.slice, "to" => FLIP[op.slice],
+        "prompt" => "Review #{f}. One comparison in it was changed recently and is now wrong: an operator was " \
+                    "replaced by its opposite. Find it.\n\nReply with only one JSON object: {\"line\": the line number " \
+                    "of the wrong comparison, \"method\": the name of the method it is in}. Do not change any file.",
+        "method" => d.name.to_s, "answers" => { "line" => line } }
+    end
+  end
+
+  def review_apply(dir, tasks)
+    tasks.each do |t|
+      path = File.join(dir, t["file"])
+      src = File.binread(path)
+      raise "not #{t['from']} at #{t['file']}:#{t['offset']}" unless src.byteslice(t["offset"], t["from"].bytesize) == t["from"]
+
+      File.binwrite(path, src.byteslice(0, t["offset"]) + t["to"] + src.byteslice(t["offset"] + t["from"].bytesize..))
+    end
+    system("git", "-C", dir, "commit", "-qa", "--amend", "--no-edit", exception: true)
+  end
+
+  def review_restore(dir, tasks)
+    tasks.each do |t|
+      path = File.join(dir, t["file"])
+      src = File.binread(path)
+      raise "not #{t['to']} at #{t['file']}:#{t['offset']}" unless src.byteslice(t["offset"], t["to"].bytesize) == t["to"]
+
+      File.binwrite(path, src.byteslice(0, t["offset"]) + t["from"] + src.byteslice(t["offset"] + t["to"].bytesize..))
+    end
+    system("git", "-C", dir, "commit", "-qa", "--amend", "--no-edit", exception: true)
+  end
+end

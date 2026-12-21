@@ -109,6 +109,8 @@ module Sessions
     task = (case task_id[0]
             when "d" then Dir.mktmpdir { |r| Chains.discovery_tasks(ChainsRun.project(r)) }
             when "r" then Chains.read_tasks(info["dir"])
+            when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
+            when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
             else ChainsRun.tasks
             end)
            .find { _1["id"] == task_id }

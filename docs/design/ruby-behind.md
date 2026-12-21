@@ -459,3 +459,20 @@ characters shown as 1,649) succeeded with an outline read and two reads of range
 Measure: each fork's own weighted calls plus what it leaves in the context priced at 0.1 x 38 a token (section 21).
 Fixed before the runs: H passes if it succeeds in at least as many forks as P and, over the pairs where both succeed,
 costs less in at least two thirds with a median ratio H/P of 0.9 or less.
+
+The result (`experiments/sessions/results/stash.jsonl`, `experiments/sessions/judge.rb stash P H`): the test could
+not show anything. The hook replaced 3 results in 18 forks, and P's forks had 2 results of 8,000 bytes or more: asked
+for facts about named methods, the agent searched and read ranges, as in sections 18 and 19. Tasks r01 and r06 failed
+in every fork of both arms, as the agent counts a rescue's `=> e` as a local the body assigns and the answers do not.
+Over the 12 pairs left H cost less in 8, median 0.97 (-12%, -20%, -7% in total by size), on 3 replacements: noise.
+
+## 25. Review tasks, where the agent reads files whole
+
+In the transcripts the results of 8,000 characters or more that are file text (Read, cat, sed -n; 1,458 in main
+sessions, 274 in agents) come after requests to review a spec or an implementation, to implement from a brief, to
+audit or refactor: work that needs files understood whole, not facts found by a search. `Chains.review_tasks`: in
+each of the six largest files of core/lib one comparison inside a method is flipped (< and >=, > and <=, == and !=;
+seed 9; each checked by eye to be wrong in its context, as `if size <= limit` raising the budget error); the task
+names the file, says that one comparison was replaced by its opposite, and asks for its line. `experiments/sessions/
+review.rb apply` amends the flips into the projects' only commit, so git shows nothing; `restore` takes them out.
+Forked from the three sessions, arms P and H, 36 forks; the measure and the rule of section 24.
