@@ -546,3 +546,20 @@ measure leaves that call out (`JUDGE_SKIP_FIRST=1`). A run succeeds if the flip 
 test/core passes. Arms P and W: "Do this work in one subagent (the Agent tool, general-purpose), and finish from what
 it reports back; do not read, run or change anything yourself." 24 runs at once. A test run of P (x02 at 41k): 11
 calls, fixed, 144 seconds. Fixed before the runs: W passes on section 24's rule over that measure.
+
+The result (`experiments/sessions/results/work.jsonl`): all 12 runs of both arms fixed the flip with the other tests
+passing. W passes. Over the measure fixed before (weighted, the first call left out): W lower in 11 of 12 pairs,
+median 0.61 (-38% to -43% by size). W made 24 main calls against 98, its agents 75, and left about half as much in the
+main context (3,177 against 5,389 tokens at 131k, 2,406 against 9,430 at 41k).
+
+A correction to every weighted figure since section 14: Claude Code writes the one-hour cache (25,200,620 tokens of
+`ephemeral_1h_input_tokens` in these runs' transcripts against 40,630 of five minutes), and a one-hour write costs 2
+times new input, not 1.25. With 2.0 the weights match the USD totals within 7% (10.88 and 11.61 USD a million
+weighted, the agents on the same model, claude-opus-5-5), and a token added to the context costs 2 + 0.1 x 38 = 5.8.
+At 2.0 (`JUDGE_WRITE=2.0`, the agents' calls weighed again): W lower in 11 of 12, median 0.73, -32% (131k), -24%
+(41k), -29% (101k); W still passes, and the saving grows with the context. In USD the runs' totals barely differ
+(+2%), as each run's first call wrote the copied history uncached (about 20 of the 30 USD of each arm, alike in both);
+without it, from the weights' share: P 10.29 USD, W 9.04 USD (-12%), before what W leaves out of the context is read
+again by later calls. W took longer: 1,805 seconds against 1,233 (+46%), as the agent learns the project anew. Earlier
+sections' verdicts were made at 1.25; at 2.0 a write weighs more, which counts against what adds to the context or
+starts fresh contexts, so none of them that failed would pass.

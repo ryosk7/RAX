@@ -1,16 +1,17 @@
 # Judges two arms of forks (docs/design/ruby-behind.md 21, 24): each fork's own weighted calls plus what it leaves in
 # the context at 0.1 x 38 a token, plus its agents' weighted calls; by history size and in all; then in USD.
-#   [JUDGE_SKIP_FIRST=1] ruby experiments/sessions/judge.rb OUT A B
+#   [JUDGE_SKIP_FIRST=1] [JUDGE_WRITE=2.0] ruby experiments/sessions/judge.rb OUT A B
 require "json"
 
 REREAD = 38
 out, a, b = ARGV
 rs = File.readlines(File.join(__dir__, "results", "#{out}.jsonl")).map { JSON.parse(_1) }
 ctx = ->(c) { c["input"].to_i + c["cache_write"].to_i + c["cache_read"].to_i }
-w = ->(c) { c["input"].to_i + 1.25 * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }
+WRITE = Float(ENV.fetch("JUDGE_WRITE", "1.25")) # 2.0 for the one-hour cache Claude Code writes (section 28)
+w = ->(c) { c["input"].to_i + WRITE * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }
 foot = ->(r) { ctx.(r["calls"].last) + r["calls"].last["output"].to_i - ctx.(r["calls"].first) }
 SKIP_FIRST = ENV["JUDGE_SKIP_FIRST"] == "1" # the first call writes a history no fork has cached (section 28)
-cost = ->(r) { r["calls"].drop(SKIP_FIRST ? 1 : 0).sum(&w) + r["agent_cost"].to_f + 0.1 * REREAD * foot.(r) }
+cost = ->(r) { r["calls"].drop(SKIP_FIRST ? 1 : 0).sum(&w) + Array(r["agent"]).sum(&w) + 0.1 * REREAD * foot.(r) }
 usd = ->(r) { r["cost_usd"].to_f }
 med = ->(s) { s = s.sort; s.empty? ? 0 : s.size.odd? ? s[s.size / 2] : (s[s.size / 2 - 1] + s[s.size / 2]) / 2.0 }
 all = []
