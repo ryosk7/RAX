@@ -29,6 +29,9 @@ module Rax
     MD
 
     HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
+    # Only with --handoff (docs/design/ruby-behind.md 31): Claude Code alone, as it reads the transcript's usage.
+    HANDOFF_NOTE = "wrote the UserPromptSubmit hook: from 100k tokens of context, turns go to a subagent (slower)"
+    HANDOFF = { "type" => "command", "command" => "#{BIN} hook user-prompt-submit", "timeout" => 10 }.freeze
 
     module_function
 
@@ -54,29 +57,34 @@ module Rax
     CLAUDE_COMMANDS = ["rax ruby", "rax undo"].freeze
 
     def claude(home: ENV["CLAUDE_CONFIG_DIR"].to_s.empty? ? File.join(Dir.home, ".claude") : ENV["CLAUDE_CONFIG_DIR"],
-               out: $stdout)
+               out: $stdout, handoff: false)
       FileUtils.mkdir_p(home)
       settings_path = File.join(home, "settings.json")
       settings = File.exist?(settings_path) ? JSON.parse(File.read(settings_path)) : {}
       claude_settings!(settings)
+      add_handoff!(settings) if handoff
       File.write(settings_path, JSON.pretty_generate(settings) + "\n")
       write_guide(File.join(home, "CLAUDE.md"))
       out.puts("wrote the RAX entries of #{settings_path}\nwrote the RAX section of #{File.join(home, 'CLAUDE.md')}")
+      out.puts(HANDOFF_NOTE) if handoff
       out.puts("put #{File.dirname(BIN)} on PATH so that `rax` is found") unless on_path?
       0
     end
 
     # Claude Code in one project only: the same entries in the project's .claude/settings.local.json (the person's
     # own settings for the project, which Claude Code keeps out of git) and the guide in the project's CLAUDE.md.
-    def claude_project(project, out: $stdout)
+    def claude_project(project, out: $stdout, handoff: false)
       settings_path = File.join(project, ".claude", "settings.local.json")
       FileUtils.mkdir_p(File.dirname(settings_path))
       settings = File.exist?(settings_path) ? JSON.parse(File.read(settings_path)) : {}
-      File.write(settings_path, JSON.pretty_generate(claude_settings!(settings)) + "\n")
+      claude_settings!(settings)
+      add_handoff!(settings) if handoff
+      File.write(settings_path, JSON.pretty_generate(settings) + "\n")
       guide = File.join(project, "CLAUDE.md")
       write_guide(guide)
       ignore_local_settings(project)
       out.puts("wrote the RAX entries of #{settings_path}\nwrote the RAX section of #{guide}")
+      out.puts(HANDOFF_NOTE) if handoff
       out.puts("put #{File.dirname(BIN)} on PATH so that `rax` is found") unless on_path?
       0
     end
@@ -107,6 +115,13 @@ module Rax
       groups = ((config["hooks"] ||= {})["SessionStart"] ||= [])
       present = groups.any? { |g| Array(g["hooks"]).any? { |h| h["command"].to_s.end_with?("rax hook session-start") } }
       groups << { "hooks" => [HOOK.dup] } unless present
+      config
+    end
+
+    def add_handoff!(config)
+      groups = ((config["hooks"] ||= {})["UserPromptSubmit"] ||= [])
+      present = groups.any? { |g| Array(g["hooks"]).any? { |h| h["command"].to_s.end_with?("rax hook user-prompt-submit") } }
+      groups << { "hooks" => [HANDOFF.dup] } unless present
       config
     end
 

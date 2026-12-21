@@ -12,10 +12,14 @@ module Rax
         setup codex|claude    let the agent run `rax ruby` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
         setup claude --project [dir]
                               the same for Claude Code in one project only (.claude/settings.local.json, CLAUDE.md)
+        setup claude [--project [dir]] --handoff
+                              also hand a turn to a subagent once the context reaches 100k tokens (slower turns)
         host PROJECT          the process that owns a project's session; entries start it when it is not running
         stop [dir]            stop the host of the project at dir, so the next call starts one with the current code
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (the agents' SessionStart hook)
+        hook user-prompt-submit
+                              at a large context, ask for the turn in a subagent (the --handoff hook)
         doctor                check the requirements and run a contained test turn
         reset [dir]           archive the session of the project at dir (default: here) and start empty
         version               print the version
@@ -39,14 +43,22 @@ module Rax
         case rest
         in ["codex"] then Setup.codex
         in ["claude"] then Setup.claude
+        in ["claude", "--handoff"] then Setup.claude(handoff: true)
+        in ["claude", "--project", *dir, "--handoff"] if dir.size <= 1
+          Setup.claude_project(Store.project_root(dir.first || Dir.pwd), handoff: true)
         in ["claude", "--project", *dir] if dir.size <= 1 then Setup.claude_project(Store.project_root(dir.first || Dir.pwd))
         else usage
         end
       when "hook"
-        return usage unless rest == ["session-start"]
-
-        require "rax/hook"
-        Hook.session_start
+        case rest
+        in ["session-start"]
+          require "rax/hook"
+          Hook.session_start
+        in ["user-prompt-submit"]
+          require "rax/handoff"
+          Handoff.user_prompt_submit
+        else usage
+        end
       when "doctor"
         require "rax/doctor"
         Doctor.run
