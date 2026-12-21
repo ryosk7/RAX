@@ -185,3 +185,24 @@ against 9,289: it fails. Made to, the agent worked in Ruby (63 `rax ruby` calls)
 write `grep`, `cat -n` and `sed -i` (`File.readlines(f).each_with_index.map { ... }[340..420]`, `s.sub(old, new)`),
 read more for it, and lost 2 to 4 calls a run to the refusals. Ruby gave it nothing the shell does not; the idea
 needs Ruby to answer what the shell cannot, in one call, not the same steps in Ruby's syntax.
+
+## 11. Looking for the use of Ruby that pays
+
+The steps of the 72 runs of sections 8 to 10 without forced Ruby (374 steps): 145 test runs, 115 reads, 73
+searches, 28 edits, 4 Ruby calls. The usual run is: run the tests, read or search one to three times, edit, run the
+tests; about two steps a run go to finding where to look, the only part Ruby could take over in these tasks.
+Free checks of one-call answers to "where do I look", over the twelve fast tasks (is the mutated line in what is
+shown?):
+
+- `explain.rb`, Prism only: the failing test's method and the whole methods its backtrace names: 3 of 12 (median
+  1.9 KB); adding the project's methods the test calls by name and those whose strings share 12 characters with the
+  message: 6 of 12, at a median 6.3 KB, more than the agent reads in a whole run of these tasks.
+- `origin.rb`, TracePoint: the failing test run again, and the first of the project's methods that returned or
+  raised the part of the actual value the expected one lacks: 3 of 12 (2 shown first). A one-token bug usually flips
+  a branch, and the wrong value is made later, elsewhere.
+
+The agent finds the place itself in about two calls, by searching the message's words and reading the test, and is
+right; Ruby's answers were right in half the tasks at best and longer. In this kind of task the agent's own way is
+already close to the least it needs (5.2 steps a run against at least 3), and what Ruby can add there is small. Ruby
+paid where it computes what the model would otherwise read and work out: G5' (counting and ranking across 727
+files, 30 to 42% less), the rename, checks across the whole project.
