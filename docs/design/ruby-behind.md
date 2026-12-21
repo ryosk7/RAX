@@ -147,3 +147,15 @@ only an effect above about 20% would show through it.
 In practice (the 95 local sessions that touch Ruby files): 57% of them reach a third look, with a median of 15 calls
 after it (90th percentile 203), so the map, read again by each, would add 0.8% (a 2,000-token map, this repository)
 to 2.6% (7,000 tokens, the project at a74e84e) of their whole cost; the runs above show no saving to set against it.
+
+## 9. Back to the idea: the agent works in Ruby
+
+Sections 3 to 8 gave the agent text that Ruby made, and left the agent working as before; that is not the idea.
+The one measurement where RAX saved in Claude Code (G5', `experiments/g5p/results.md`, 21% less cost) is the one
+where the agent worked in Ruby: one `rax ruby` call read and counted over hundreds of files where it would otherwise
+read and search in several rounds. In the everyday tasks measured since, the agent did not choose Ruby (0 to 2 calls
+in arm R of `experiments/long`). So the test: the twelve fast tasks of section 8, A against W, where W is A with a
+CLAUDE.md that tells the agent to do its reading, searching and checking of the code in `rax ruby` and to open files
+only for the lines it edits (`WORK` in `run.rb`), and `rax` on PATH (A has it on PATH too, untold). All 24 at once.
+Fixed before the runs: W stays if it succeeds in at least as many tasks as A and, over the pairs where both
+succeed, costs less in at least two thirds with a median ratio W/A of 0.9 or less. Ruby calls per run are recorded.

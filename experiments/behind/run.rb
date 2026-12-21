@@ -6,9 +6,10 @@
 #      (Removed with the hook; runs only at the commit that added it.)
 #   P  A plus the map of the project's Ruby code at session start (Rax::Map, a SessionStart hook), nothing else.
 #      (Removed with the map; runs only at the commit that added it, 742c72a.)
+#   W  A plus a CLAUDE.md that has the agent work in `rax ruby` (WORK below; section 9), nothing else.
 #   L  A plus the same map, given once at the agent's third read or search (late_map.rb, PostToolUse), nothing else.
 # Success: `make verify` passes and test/ is unchanged. One JSON line per run in results/LABEL.jsonl.
-#   ruby experiments/behind/run.rb A|L LABEL [mutation ids...]
+#   ruby experiments/behind/run.rb A|L|W LABEL [mutation ids...]
 require "json"
 require "open3"
 require "tmpdir"
@@ -30,7 +31,21 @@ module Behind
     passes, reply in one line with what you changed.
   TEXT
 
-  module_function
+WORK = <<~TEXT
+  ## Ruby session (RAX)
+
+  `rax ruby -e 'CODE'` runs Ruby in this project's persistent CRuby session; locals, methods and classes stay for
+  later calls. The working directory is the project: read its files with File, Dir and Prism. It has no network and
+  starts no processes (run the tests with `make verify` in the shell). For Ruby code, `Code` answers from Prism in
+  one call, with every file read: `Code.defs(:name)` (or a Regexp), `Code.calls(:name)`, `Code.consts(:Name)`, each
+  with `under: "dir"`.
+
+  Work in it: do the reading, searching and checking of the code as Ruby in `rax ruby` calls, one call for each
+  question, and look only at what they print, not at whole files. Open a file with Read or cat only for the lines
+  you are about to edit.
+TEXT
+
+module_function
 
   FAST = ENV["BEHIND_FAST"] == "1" # section 8: fast.json, without test/core/recovery_test.rb
   def mutations = JSON.parse(File.read(File.join(__dir__, FAST ? "fast.json" : "mutations.json")))
@@ -40,7 +55,7 @@ module Behind
        .map { "#{_1}\0#{Digest::SHA256.file(File.join(dir, _1)).hexdigest}" }.then { Digest::SHA256.hexdigest(_1.join("\n")) }
   end
 
-  def project(root, m)
+  def project(root, m, work: false)
     dir = File.join(root, "project")
     FileUtils.mkdir_p(dir)
     system("sh", "-c", "git -C #{REPO.dump} archive #{COMMIT} | tar -x -C #{dir.dump}", exception: true)
@@ -51,6 +66,7 @@ module Behind
 
     bytes[m["offset"], m["length"]] = m["to"].b
     File.binwrite(path, bytes)
+    File.write(File.join(dir, "CLAUDE.md"), WORK) if work
     system("git", "init", "-q", dir, exception: true)
     system("git", "-C", dir, "add", "-A", exception: true)
     system("git", "-C", dir, "-c", "user.name=behind", "-c", "user.email=behind@invalid", "commit", "-qm", "task", exception: true)
@@ -74,11 +90,11 @@ module Behind
 
   def run_one(arm, m)
     root = File.realpath(Dir.mktmpdir("rax-behind-"))
-    dir = project(root, m)
+    dir = project(root, m, work: arm == "W")
     tests = tree_digest(File.join(dir, "test"))
     log = File.join(root, "trace.log")
     env = { "RAX_HOME" => File.join(root, "rax-home"),
-            "PATH" => [File.dirname(STOCK_RUBY), ENV["PATH"]].join(File::PATH_SEPARATOR) }
+            "PATH" => [File.dirname(STOCK_RUBY), File.join(REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
     cmd = ["claude", "-p", PROMPT, "--output-format", "stream-json", "--verbose", "--model", MODEL,
            "--setting-sources", "project", "--no-session-persistence", "--settings", JSON.generate(settings(arm, log)),
            "--allowedTools", TOOLS.join(",")]
@@ -99,6 +115,7 @@ module Behind
       cost_usd: result["total_cost_usd"], turns: result["num_turns"], model_calls: calls.size,
       input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
       output: u["output_tokens"].to_i, model_usage: result["modelUsage"], seconds:,
+      ruby_calls: steps.count { _1.include?("rax ruby") },
       test_runs: steps.count { _1.match?(/\ABash: .*(make verify|_test\.rb|-Itest)/m) }, traces_added: traces,
       reads: steps.count { _1.match?(/\A(Read: |Bash: (cat|sed -n|head|tail|nl) )/) },
       searches: steps.count { _1.match?(/\A(Grep: |Glob: |Bash: (grep|rg|git grep|find) )/) },
@@ -109,7 +126,7 @@ module Behind
 
   def main(argv)
     arm, label, *ids = argv
-    raise ArgumentError, "usage: run.rb A|L LABEL [ids...]" unless %w[A L].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|L|W LABEL [ids...]" unless %w[A L W].include?(arm) && label
 
     list = mutations
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?
@@ -120,7 +137,7 @@ module Behind
       abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
       line = run_one(arm, m)
       File.open(out, "a") { |f| f.puts(JSON.generate(line)) }
-      puts JSON.generate(line.slice(:mutation, :arm, :success, :cost_usd, :model_calls, :output, :seconds, :test_runs, :reads, :searches, :traces_added))
+      puts JSON.generate(line.slice(:mutation, :arm, :success, :cost_usd, :model_calls, :output, :seconds, :test_runs, :ruby_calls, :reads, :searches, :traces_added))
       $stdout.flush
     end
   end
