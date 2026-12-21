@@ -69,7 +69,11 @@ module ChainsRun
 
   def tasks
     @tasks ||= Dir.mktmpdir("rax-chains-") do |root|
-      ENV["CHAINS_SET"] == "edit" ? Chains.edit_tasks(project(root), STOCK_RUBY) : Chains.tasks(project(root), STOCK_RUBY)
+      case ENV["CHAINS_SET"]
+      when "edit" then Chains.edit_tasks(project(root), STOCK_RUBY)
+      when "discovery" then Chains.discovery_tasks(project(root))
+      else Chains.tasks(project(root), STOCK_RUBY)
+      end
     end
   end
 

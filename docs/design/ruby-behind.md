@@ -350,3 +350,12 @@ at 41k), so the forks start alike and the long history is read from the cache as
 could not show anything: after the fork the tasks leave no chain to fold. The session is long; the task is not
 the kind that makes chains. Next: tasks that have to find something before they can look it up (the method is
 known only from a search's result), as 27% of the transcripts' chain calls do.
+
+## 19. Tasks that find before they look up, in the same long sessions
+
+`Chains.discovery_tasks` (CHAINS_SET=discovery): 6 tasks of one or two facts, each starting from an error message
+raised in core/lib (one literal message per method, the method defined once and called 1 to 6 times): which method
+raises it, as the path and line of its def, its required positional parameters, and the call sites of a method by
+its name. The method is known only from a search's result, then its def is read and its calls counted. Forked from
+the same three sessions (41k, 101k, 131k), arms P and K as in section 18, 36 forks at once, weighed from their own
+calls. The rule of section 18.

@@ -101,7 +101,8 @@ module Sessions
 
   def fork(label, arm, task_id, out)
     info = JSON.parse(File.read(File.join(RESULTS, "warm-#{label}.json")))
-    task = ChainsRun.tasks.find { _1["id"] == task_id }
+    task = (task_id.start_with?("d") ? Dir.mktmpdir { |r| Chains.discovery_tasks(ChainsRun.project(r)) } : ChainsRun.tasks)
+           .find { _1["id"] == task_id }
     prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(arm)}"
     clean = ChainsRun.digest(info["dir"])
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)

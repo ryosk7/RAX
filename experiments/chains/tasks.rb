@@ -230,3 +230,49 @@ module Chains
     extra.empty? ? [true, ""] : [false, "also changed: #{extra.first(3).join(', ')}"]
   end
 end
+
+# Tasks that must find something before they can look it up (docs/design/ruby-behind.md 19): each fact starts from an
+# error message raised in core/lib; the method that raises it is known only from a search, then its def is read and
+# the calls by its name are counted. One or two facts a task.
+module Chains
+  DISCOVERY_SEED = 6
+
+  module_function
+
+  # [[message, file, def line, required count, method name]] for raises of one literal message, unique in core/lib.
+  def raises(dir)
+    found = []
+    Dir.glob("core/lib/**/*.rb", base: dir).sort.each do |f|
+      walk = lambda do |node, d|
+        d = node if node.is_a?(Prism::DefNode)
+        if node.is_a?(Prism::CallNode) && node.name == :raise && d
+          msg = node.arguments&.arguments&.find { _1.is_a?(Prism::StringNode) }
+          found << [msg.unescaped, f, d.location.start_line, d.parameters&.requireds&.size.to_i, d.name.to_s] if msg
+        end
+        node.compact_child_nodes.each { walk.(_1, d) }
+      end
+      walk.(Prism.parse_file(File.join(dir, f)).value, nil)
+    end
+    found.select { |m, *| m.size >= 15 && found.count { _1[0] == m } == 1 }
+  end
+
+  def discovery_tasks(dir)
+    rng = Random.new(DISCOVERY_SEED)
+    ix = index(dir)
+    pool = raises(dir).select { |*, name| ix[:defs][name].size == 1 && (1..6).cover?(ix[:calls].fetch(name, []).size) }
+                      .uniq { _1[4] }.shuffle(random: rng) # one message per method, and few calls to count
+    Array.new(6) do |i|
+      facts = pool.shift([1, 2].sample(random: rng)).map do |msg, f, line, req, name|
+        ["Which method raises the error whose message is #{msg.inspect}? Answer as [\"path:line\" of its `def`, the " \
+         "number of required positional parameters it takes, the number of call sites of a method by that name in " \
+         "core/lib].", ["#{f}:#{line}", req, ix[:calls].fetch(name, []).size]]
+      end
+      { "id" => format("d%02d", i + 1), "facts" => facts.size,
+        "prompt" => "Answer these questions about this project.\n" +
+                    facts.each_with_index.map { |(q, _), j| "q#{j + 1}: #{q}" }.join("\n") +
+                    "\n\nReply with only one JSON object whose keys are #{(1..facts.size).map { "\"q#{_1}\"" }.join(', ')}. " \
+                    "Do not change any file.",
+        "answers" => facts.each_with_index.to_h { |(_, a), j| ["q#{j + 1}", a] } }
+    end
+  end
+end
