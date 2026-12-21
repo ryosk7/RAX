@@ -391,3 +391,20 @@ management and a "tool result clearing after idle" that clears old results when 
 active in these sessions. RAX has no hold on what Claude Code sends to the API; a hook cannot change the history,
 and putting a proxy between Claude Code and the API would be the kind of way around that the project does not take.
 So the saving, at most a few per cent, is Claude Code's to make, and no paid run is spent on it here.
+
+## 21. Where the tokens go: what is added to a long context
+
+Over all local transcripts, weighted: cache reads are 59.2% of the cost (96.7% of the tokens billed), cache writes
+19.8%, output 21.0%; calls with a context over 100k tokens are 59% of the cost (over 200k: 35%). A token added to the
+context is read again by 38 later calls on average (by tokens; the median is 14), so it costs 1.25 + 0.1 x 38 = 5.1,
+as much as a token of output, three quarters of it in the reading again. Sections 14 to 19 measured each task by
+its own calls and missed this: what a task leaves in the context is paid again by the rest of the session.
+Counted back into those runs (0.1 x 38 a token left, `ctx of the last call + its output - ctx of the first`), the
+results barely move (K against I or P: -3% to -8%, medians 0.96 to 0.97; J against I on questions +23%), because
+those tasks left 300 to 1,800 tokens each.
+
+`experiments/transcripts/footprint.rb` prices what is added by its source: the model's own output (thinking, text,
+tool inputs) 38.4%; tool results about half: Bash commands other than scripts, tests and git 17.7%, Read 17.3%,
+inline scripts 6.6%, tests 6.4%, git 1.4%, Grep/Glob 1.5%; reminders 4.4%; the person's text 2.9%. So the measure
+for anything meant to cut tokens in real use is what it leaves in the context, priced at about 5 a token, in tasks
+that leave as much as real work does.
