@@ -3,6 +3,7 @@
 #   P  A plus PLACEBO, a CLAUDE.md with no instruction (section 15)
 #   I  A plus the CLAUDE.md of a real project: `@AGENTS.md`, the project's own instructions (section 16)
 #   J  I plus GATHER
+#   K  I plus BATCH: run the steps that need no judging of their output as one script (section 17)
 #   R  A plus a CLAUDE.md that has the agent gather the facts in one `rax ruby` call and print only the answers
 # Success: every answer right and no file changed. One JSON line per run in results/LABEL.jsonl. All tasks of an
 # arm, or both arms, can run at once (start one process per task and arm).
@@ -45,6 +46,13 @@ module ChainsRun
     The Makefile has a single entry point, `make verify`, which checks the Ruby version and runs every test.
   TEXT
 
+  BATCH = <<~TEXT
+    ## Running steps
+
+    When the next steps do not depend on judging the output of the ones before, run them together as one shell
+    command or script, and print only what you need from them.
+  TEXT
+
   module_function
 
   def project(root, work: nil)
@@ -69,7 +77,7 @@ module ChainsRun
 
   def run_one(arm, task)
     root = File.realpath(Dir.mktmpdir("rax-chains-"))
-    dir = project(root, work: { "R" => GATHER, "P" => PLACEBO, "I" => "@AGENTS.md\n", "J" => "@AGENTS.md\n\n#{GATHER}" }[arm])
+    dir = project(root, work: { "R" => GATHER, "P" => PLACEBO, "I" => "@AGENTS.md\n", "J" => "@AGENTS.md\n\n#{GATHER}", "K" => "@AGENTS.md\n\n#{BATCH}" }[arm])
     clean = digest(dir)
     env = { "RAX_HOME" => File.join(root, "rax-home"),
             "PATH" => [File.dirname(STOCK_RUBY), File.join(REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
@@ -106,7 +114,7 @@ module ChainsRun
       tasks.each { puts JSON.generate(_1) }
       return
     end
-    raise ArgumentError, "usage: run.rb A|R|P|I|J LABEL [ids...]" unless %w[A R P I J].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|R|P|I|J|K LABEL [ids...]" unless %w[A R P I J K].include?(arm) && label
 
     list = tasks
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?

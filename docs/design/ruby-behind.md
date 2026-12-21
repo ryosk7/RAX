@@ -300,3 +300,14 @@ the guide is as it was before section 13.
 
 What the four batches since section 13 show together: an instruction's effect on cost is of the size of what
 changes with the baseline (no CLAUDE.md, an empty one, a real one: up to 15% either way), and none held across them.
+
+## 17. Does running the steps together pay, before building a way to do it in Ruby
+
+The way left is to let a Ruby program run the chain's commands through RAX's effects, safely and journaled. That
+gives safety; whether the agent then runs steps together is its behaviour, and the shell can already do it. So
+first, without building anything: I against K, I plus a paragraph to run the steps that need no judging of their
+output as one command or script and print only what is needed (`BATCH`), on the 16 question and 16 edit tasks, all
+64 runs at once. Fixed before the runs, for each task set: K passes if it succeeds in at least as many tasks as I
+and, over the pairs where both succeed, costs less in at least two thirds with a median ratio K/I of 0.9 or less. If
+K passes in neither, a Ruby way to run steps together would not cut tokens either, and is worth building only for
+safety.
