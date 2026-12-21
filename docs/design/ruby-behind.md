@@ -1,6 +1,7 @@
 # Ruby behind the agent
 
-Status: withdrawn. The traced rerun of failing tests was built, and failed the free check of section 5.
+Status: withdrawn. The traced rerun of failing tests failed the free check of section 5; the map of section 6 failed
+its paired test.
 
 ## 1. The idea
 
@@ -90,3 +91,14 @@ The test, fixed before the runs: the twelve mutation tasks of section 4, arms A 
 hook and nothing else; `experiments/behind/run.rb`). P stays if it succeeds in at least as many tasks as A, and, over
 the pairs where both succeed, P costs less in at least two thirds of them with a median cost ratio P/A of 0.9 or
 less. Otherwise the map is removed. Reads and searches per run are recorded to see where a difference comes from.
+
+The result (`experiments/behind/results/map.jsonl`, Opus, one run per task and arm, the two arms run side by side):
+A succeeded in 12 tasks, P in 11; in P's failure (m03) the agent made the same fix as A and reported `make verify`
+passing, but the check after the run printed nothing, so it was probably the two arms' test runs disturbing each
+other, not the map. Over the 11 pairs where both succeeded, P cost less in 4, with a median ratio P/A of 1.07; in all
+12 tasks A cost 2.22 USD and P 2.30, with 88 and 87 model calls. The map is removed.
+
+Where it helped and where it did not: in the tasks where the default agent wandered (m02, m04, m12: 9, 16 and 7
+calls) P needed fewer calls and cost 18 to 29% less; in the tasks the agent finishes in five or six calls, the map's
+8,000 tokens, read again by every call, cost 6 to 45% more. A map given to every session whether or not it searches
+pays for itself only in sessions that search; the fact has to come when the agent looks for it, not before.

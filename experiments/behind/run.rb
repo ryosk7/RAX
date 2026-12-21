@@ -5,6 +5,7 @@
 #      `rax hook post-tool`), and nothing else: no guide text, no `rax ruby`. The agent is not told about it.
 #      (Removed with the hook; runs only at the commit that added it.)
 #   P  A plus the map of the project's Ruby code at session start (Rax::Map, a SessionStart hook), nothing else.
+#      (Removed with the map; runs only at the commit that added it, 742c72a.)
 # Success: `make verify` passes and test/ is unchanged. One JSON line per run in results/LABEL.jsonl.
 #   ruby experiments/behind/run.rb A|P LABEL [mutation ids...]
 require "json"
