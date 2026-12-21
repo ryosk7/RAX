@@ -1,6 +1,7 @@
 # RAX memory: the session in place of the context
 
-Status: under test (section 10). The early compaction window of sections 6 to 8 was built and withdrawn: it made
+Status: withdrawn. Both ways to drop the context were built, measured and removed: the early compaction window
+(sections 6 to 8) and the new session from the record (section 10, which all three runs failed). The early compaction window of sections 6 to 8 was built and withdrawn: it made
 the work cost 2.2 to 4.6 times the default arm (`experiments/long/results.md`), and the replay estimate of section 6
 was wrong. Section 10 tests what was meant instead: the context replaced by a new session, without compaction. The
 first proposal as it was:
@@ -161,3 +162,10 @@ is thrown away, and the new one starts from the record (section 5), which no mod
   only prompt is to go on, so all it knows comes from the index, the files and `rax work`. Three runs. Fixed before
   the runs: M is kept only if all three succeed and its mean cost is below both arm A's (2.41 USD) and arm R's
   (2.62 USD) by more than A's spread (0.45 USD). Otherwise the record and the index are removed again.
+
+Result (`experiments/long/results/replace.jsonl`): all three runs failed. Each used the ten sessions (80 turns) and
+cost 5.01, 5.73 and 6.80 USD, more than twice arm A's mean, and `make verify` did not finish on what they left. Every
+new session read the tests, the code and the design again (27 to 53 reads a run) and ran `rax work` to see what had
+been done, then ran out of turns before writing; two of the three never edited a file with Write or Edit. The index
+says what was done, not what was understood, and what the agent understands is the material it read: it cannot be
+replaced by a record, only read again. By the rule fixed before the runs, the record and its index were removed again.

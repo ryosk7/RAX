@@ -40,3 +40,10 @@ The journal task again, three runs per arm (`results/calls.jsonl`; A's first run
   not make. R used `rax ruby` twice in one run, to edit a file, not to look.
 - What the work costs is the output (50k to 59k tokens a run, about 40% of the cost) and the reading of what the
   model needs; the number of calls varies from 15 to 29 within an arm, more than between arms.
+
+## The context replaced by a new session (`docs/design/rax-memory.md` 10)
+
+Arm M (`results/replace.jsonl`): arm R's setup, every session ended after 8 turns and a fresh one went on from the
+record's index, never compacted. Three runs on the journal task: all failed, each after the ten sessions allowed,
+at 5.01, 5.73 and 6.80 USD. Each new session read the material again and ran out of turns before writing. The record
+and the index were removed again (rax-memory.md 10).

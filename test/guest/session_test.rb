@@ -194,29 +194,6 @@ module Rax
       assert_includes summary, "Notes kept with `keep`:\n- the parser lives in lib/p.rb\n"
     end
 
-    # The record of the work reaches the guest as Work, steps inside the project only, and again after a restart.
-    def test_the_guest_reads_the_record_of_the_work
-      require "rax/work"
-      Dir.mkdir(File.join(@project, ".git"))
-      record = lambda do |input|
-        Work.record({ "cwd" => @project, "session_id" => "s1", **input }, home: @home)
-      end
-      record.call("hook_event_name" => "UserPromptSubmit", "prompt" => "Count the lines of a.txt.")
-      record.call("hook_event_name" => "PostToolUse", "tool_name" => "Read",
-                  "tool_input" => { "file_path" => File.join(@project, "a.txt") }, "tool_response" => "hello\n")
-      record.call("hook_event_name" => "PostToolUse", "tool_name" => "Read",
-                  "tool_input" => { "file_path" => @secret }, "tool_response" => "rax-test-secret\n")
-      s = open_session
-      assert_equal '[[1, 2], "Count the lines of a.txt.", "hello\n", ["a.txt"]]',
-                   value(s.run("[Work.steps.map(&:id), Work.prompts.first.text, Work[2].output, Work.files]"))
-      assert_equal "nil", value(s.run("Work.find(/rax-test-secret/).first"))
-      record.call("hook_event_name" => "UserPromptSubmit", "prompt" => "And now b.")
-      assert_equal "[1, 2, 4]", value(s.run("Work.steps.map(&:id)"))
-      s = reopen(s)
-      assert_equal "[1, 2, 4]", value(s.run("Work.steps.map(&:id)"))
-      assert s.run("Work.define_singleton_method(:steps) { [] }").error
-    end
-
     def test_writes_of_a_killed_turn_can_be_undone
       s = open_session(soft_ms: 200, hard_extra_ms: 500)
       r = s.run("File.write('a.txt', 'changed')\nloop { begin; sleep; rescue Exception; end }")

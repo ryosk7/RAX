@@ -29,10 +29,6 @@ module Rax
     MD
 
     HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
-    # Claude Code's hooks that keep the record of the work (rax-memory.md 3): event => command.
-    WORK_HOOKS = {
-      "UserPromptSubmit" => "#{BIN} record", "PostToolUse" => "#{BIN} record", "PostToolUseFailure" => "#{BIN} record",
-    }.freeze
 
     module_function
 
@@ -55,7 +51,7 @@ module Rax
 
     # Claude Code: `rax ruby` and `rax undo` allowed without a prompt and excluded from its Bash sandbox, and the
     # SessionStart hook, in settings.json; the guide in CLAUDE.md.
-    CLAUDE_COMMANDS = ["rax ruby", "rax undo", "rax work"].freeze
+    CLAUDE_COMMANDS = ["rax ruby", "rax undo"].freeze
 
     def claude(home: ENV["CLAUDE_CONFIG_DIR"].to_s.empty? ? File.join(Dir.home, ".claude") : ENV["CLAUDE_CONFIG_DIR"],
                out: $stdout)
@@ -103,17 +99,7 @@ module Rax
       CLAUDE_COMMANDS.each { |c| allow << "Bash(#{c} *)" unless allow.include?("Bash(#{c} *)") }
       excluded = ((settings["sandbox"] ||= {})["excludedCommands"] ||= [])
       CLAUDE_COMMANDS.each { |c| excluded << "#{c} *" unless excluded.include?("#{c} *") }
-      WORK_HOOKS.each { |event, command| add_command_hook!(settings, event, command) }
       add_hook!(settings)
-    end
-
-    # One command hook for an event, added once.
-    def add_command_hook!(config, event, command)
-      groups = ((config["hooks"] ||= {})[event] ||= [])
-      tail = command.delete_prefix("#{BIN} ")
-      present = groups.any? { |g| Array(g["hooks"]).any? { |h| h["command"].to_s.end_with?("rax #{tail}") } }
-      groups << { "hooks" => [{ "type" => "command", "command" => command, "timeout" => 10 }] } unless present
-      config
     end
 
     # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape.
