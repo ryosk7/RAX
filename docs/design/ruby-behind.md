@@ -495,3 +495,14 @@ asking, per file, how many tests fail or error, and the names of those in one fi
 files. The hook now keeps up to 60 marked lines, each heading that ends in a colon with the line after it (minitest's
 "1) Failure:" then the test's name), besides the first 40 and last 20 lines. Forked from the three sessions, arms P and
 H, 36 forks; the measure and rule of section 24.
+
+The result (`experiments/sessions/results/tests.jsonl`; the flips taken out after): every fork of both arms answered
+right, and the hook replaced nothing: no output reached 8,000 characters in either arm. The agent shaped the outputs
+itself in the shell (a loop over the files printing each summary line, `grep -o` for the test names, `tail -1`).
+So H and P ran under the same conditions, and the run measures the noise of these comparisons: by size +24%, -1%,
++5% in total, H lower in 6 of 18 pairs, median 1.06, 61 calls against 52. A difference of that size between two
+arms of six tasks each is nothing.
+
+Sections 24 to 26 together: the hook works and Claude Code takes what it gives, but where an output is large the
+agent needs it (a file it reviews), and where it would not need it whole it already asks for less (a range, a grep,
+a summary line). Holding results back costs calls; the few left to hold back save less than the noise.
