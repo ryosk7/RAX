@@ -137,3 +137,13 @@ runs start together, A and L of a task side by side, so that any load falls on b
 on background tests are counted to check it. Fixed before the runs: L stays if it succeeds in at least as many
 tasks as A; over the pairs where L gave the map and both succeeded, it costs less in at least two thirds with a
 median ratio L/A of 0.9 or less; and L's total over the twelve is not above A's.
+
+The result (`results/fast.jsonl`; all 24 runs took 2.5 minutes, no run waited on background tests): both arms
+succeeded in all twelve. L gave the map in 5 tasks and cost less than A in 1 of them, median ratio 1.06; the rule
+fails, and the late map stops here. L's total was 1.78 USD against A's 1.88, from tasks where it gave no map and so
+ran as A does (ratios 0.56 to 1.13): that spread between runs that are alike is the noise of one run a task, and
+only an effect above about 20% would show through it.
+
+In practice (the 95 local sessions that touch Ruby files): 57% of them reach a third look, with a median of 15 calls
+after it (90th percentile 203), so the map, read again by each, would add 0.8% (a 2,000-token map, this repository)
+to 2.6% (7,000 tokens, the project at a74e84e) of their whole cost; the runs above show no saving to set against it.
