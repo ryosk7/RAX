@@ -21,7 +21,6 @@ def kind(use)
   end
 end
 Dir.glob(File.expand_path("~/.claude/projects/**/*.jsonl")).each do |p|
-  calls = [] # [usage, {source => chars} arriving before this call]
   idx = {}
   pending = Hash.new(0)
   names = {}
