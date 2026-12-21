@@ -120,3 +120,11 @@ those five tasks, once each, and is compared with A and P of section 6. The ques
 keeps what it saved when given at the start. Fixed before the runs: if L costs less than A in at least 3 of the 5 with
 a median ratio L/A of 0.9 or less, and fails none that A passed, the late map is tested on twelve new mutations;
 otherwise it stops here.
+
+The result (`results/late.jsonl`): L succeeded in all five and cost less than A in all five, median ratio 0.80, which
+passes the rule as written. But it does not show the map at work. In m02 and m05 the agent finished before its third
+look, so L got no map and ran as A does, and still cost 47% and 20% less than A. The runs of section 6 were made two
+at a time, and `make verify` ran slower under the load (A and P took 260 to 1,087 seconds in these tasks, L 143 to
+244): the agent then put the tests in the background and polled them, 1 to 5 waits a run in A, which added calls. L
+ran alone. So the comparisons with A and P of section 6, and section 6's own result, mix the map with the load.
+A fair test runs the arms alone, one run at a time, A and L alternating on the same task.
