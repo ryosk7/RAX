@@ -7,6 +7,8 @@
 #   P  A plus the map of the project's Ruby code at session start (Rax::Map, a SessionStart hook), nothing else.
 #      (Removed with the map; runs only at the commit that added it, 742c72a.)
 #   W  A plus a CLAUDE.md that has the agent work in `rax ruby` (WORK below; section 9), nothing else.
+#   N  A plus a CLAUDE.md with only the reading half of WORK (NARROW).
+#   F  W plus ruby_only.rb: the shell and Claude Code's tools refuse the project's Ruby files (section 10).
 #   L  A plus the same map, given once at the agent's third read or search (late_map.rb, PostToolUse), nothing else.
 # Success: `make verify` passes and test/ is unchanged. One JSON line per run in results/LABEL.jsonl.
 #   ruby experiments/behind/run.rb A|L|W LABEL [mutation ids...]
@@ -31,21 +33,28 @@ module Behind
     passes, reply in one line with what you changed.
   TEXT
 
-WORK = <<~TEXT
-  ## Ruby session (RAX)
+  WORK = <<~TEXT
+    ## Ruby session (RAX)
 
-  `rax ruby -e 'CODE'` runs Ruby in this project's persistent CRuby session; locals, methods and classes stay for
-  later calls. The working directory is the project: read its files with File, Dir and Prism. It has no network and
-  starts no processes (run the tests with `make verify` in the shell). For Ruby code, `Code` answers from Prism in
-  one call, with every file read: `Code.defs(:name)` (or a Regexp), `Code.calls(:name)`, `Code.consts(:Name)`, each
-  with `under: "dir"`.
+    `rax ruby -e 'CODE'` runs Ruby in this project's persistent CRuby session; locals, methods and classes stay for
+    later calls. The working directory is the project: read its files with File, Dir and Prism. It has no network and
+    starts no processes (run the tests with `make verify` in the shell). For Ruby code, `Code` answers from Prism in
+    one call, with every file read: `Code.defs(:name)` (or a Regexp), `Code.calls(:name)`, `Code.consts(:Name)`, each
+    with `under: "dir"`.
 
-  Work in it: do the reading, searching and checking of the code as Ruby in `rax ruby` calls, one call for each
-  question, and look only at what they print, not at whole files. Open a file with Read or cat only for the lines
-  you are about to edit.
-TEXT
+    Work in it: do the reading, searching and checking of the code as Ruby in `rax ruby` calls, one call for each
+    question, and look only at what they print, not at whole files. Open a file with Read or cat only for the lines
+    you are about to edit.
+  TEXT
 
-module_function
+  NARROW = <<~TEXT
+    ## Reading code
+
+    Look at the code by the lines you need (`grep -n` with context, `sed -n` with a line range), not at whole files.
+    Open a file with Read only for the lines you are about to edit.
+  TEXT
+
+  module_function
 
   FAST = ENV["BEHIND_FAST"] == "1" # section 8: fast.json, without test/core/recovery_test.rb
   def mutations = JSON.parse(File.read(File.join(__dir__, FAST ? "fast.json" : "mutations.json")))
@@ -66,7 +75,7 @@ module_function
 
     bytes[m["offset"], m["length"]] = m["to"].b
     File.binwrite(path, bytes)
-    File.write(File.join(dir, "CLAUDE.md"), WORK) if work
+    File.write(File.join(dir, "CLAUDE.md"), work) if work
     system("git", "init", "-q", dir, exception: true)
     system("git", "-C", dir, "add", "-A", exception: true)
     system("git", "-C", dir, "-c", "user.name=behind", "-c", "user.email=behind@invalid", "commit", "-qm", "task", exception: true)
@@ -75,6 +84,11 @@ module_function
 
   def settings(arm, log)
     s = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
+    if arm == "F"
+      cmd = "#{STOCK_RUBY} #{File.join(__dir__, 'ruby_only.rb').dump} #{log.dump}"
+      hook = { "matcher" => "Bash|Read|Edit|MultiEdit|Write|Grep|Glob", "hooks" => [{ "type" => "command", "timeout" => 30, "command" => cmd }] }
+      return s.merge("hooks" => { "PreToolUse" => [hook] })
+    end
     if arm == "L"
       cmd = "#{STOCK_RUBY} #{File.join(__dir__, 'late_map.rb').dump} #{File.join(File.dirname(log), 'looks').dump} | tee -a #{log.dump}"
       hook = { "matcher" => "Bash|Read|Grep|Glob", "hooks" => [{ "type" => "command", "timeout" => 30, "command" => cmd }] }
@@ -90,7 +104,7 @@ module_function
 
   def run_one(arm, m)
     root = File.realpath(Dir.mktmpdir("rax-behind-"))
-    dir = project(root, m, work: arm == "W")
+    dir = project(root, m, work: { "W" => WORK, "F" => WORK, "N" => NARROW }[arm])
     tests = tree_digest(File.join(dir, "test"))
     log = File.join(root, "trace.log")
     env = { "RAX_HOME" => File.join(root, "rax-home"),
@@ -109,7 +123,7 @@ module_function
     unchanged = tree_digest(File.join(dir, "test")) == tests
     steps = events.flat_map { G5P.claude_steps(_1) }
     calls = G5P.claude_calls(events)
-    traces = File.file?(log) ? File.readlines(log).count { _1.include?("additionalContext") } : 0
+    traces = File.file?(log) ? File.readlines(log).count { _1.include?("additionalContext") || _1.include?("\"tool\"") } : 0
     { mutation: m["id"], arm:, model: MODEL, exit: status.exitstatus,
       success: passed.match?(/ 0 failures, 0 errors/) && unchanged, tests_unchanged: unchanged, verify: passed.strip,
       cost_usd: result["total_cost_usd"], turns: result["num_turns"], model_calls: calls.size,
@@ -126,7 +140,7 @@ module_function
 
   def main(argv)
     arm, label, *ids = argv
-    raise ArgumentError, "usage: run.rb A|L|W LABEL [ids...]" unless %w[A L W].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|L|W|N|F LABEL [ids...]" unless %w[A L W N F].include?(arm) && label
 
     list = mutations
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?

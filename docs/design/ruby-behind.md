@@ -167,3 +167,13 @@ against 135 KB in A, with the same number of calls (70 and 71) and output (10,19
 with `grep -n ... -A12` and line ranges where A read whole files. So the saving comes from the instruction's second
 half, to look only at what is printed and open files only for the lines to edit, not from Ruby. Not yet kept: the
 next test separates the two halves.
+
+## 10. Ruby made the way, and the reading half alone
+
+The idea needs the agent to work in Ruby, so arm F makes it: W's CLAUDE.md plus a PreToolUse hook
+(`experiments/behind/ruby_only.rb`) that refuses reading, searching and editing the project's Ruby files with
+Read, Edit, Write, Grep, Glob or the shell (cat, sed, grep, ...), and says to do it in `rax ruby`; running the tests
+and everything else stay as they are. Arm N has only the reading half of W's text (`NARROW`), to see whether
+section 9's saving comes from it alone. A, N and F on the twelve fast tasks, all 36 at once. Fixed before the runs,
+for N and for F each against A: it succeeds in at least as many tasks as A and, over the pairs where both succeed,
+costs less in at least two thirds with a median ratio of 0.9 or less. Ruby calls and refusals are recorded.
