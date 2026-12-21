@@ -320,3 +320,18 @@ questions). Under the project's CLAUDE.md the agent already takes 2 to 3 calls a
 task: there is no chain left to fold. So a Ruby way to run the steps together would not cut tokens either; it is
 worth building only for what it adds in safety (journaled, undoable, permissioned commands from guest code), which
 is the person's call.
+
+## 18. Long sessions, reproduced
+
+What a call costs is mostly the context it reads again, so a call saved, or a token added, weighs in proportion to
+the context. In the transcripts, the calls inside mechanical chains have a context of 43k tokens at the median (25th
+percentile 27k, 75th 106k, 90th 200k); the tasks of sections 14 to 17 ran at about 20k. `experiments/sessions/run.rb`
+grows real Claude Code sessions in the chains project (CLAUDE.md `@AGENTS.md`) to 30k, 45k and 100k tokens, turn
+after turn (read a file of core/lib and say what it is for; question tasks c01-c10), then forks each once per
+question task c11-c16 and arm, all at once in the same project (the tasks change no file). The arms differ only in
+a paragraph at the end of the task prompt, so the history before the fork and its cache are the same: P asks for
+nothing, K runs the steps that need no judging together (section 17's text). 36 forks. Fixed before the runs: K
+passes if it succeeds in at least as many forks as P and, over the pairs where both succeed, costs less in at least
+two thirds with a median ratio K/P of 0.9 or less; the ratios are also given by history size, where the expectation
+is that K's effect grows with the context. The first call of each fork, which reads the same history in both arms,
+is reported apart to check that the arms start alike.
