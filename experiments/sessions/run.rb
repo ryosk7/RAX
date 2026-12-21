@@ -12,7 +12,8 @@
 #   ruby experiments/sessions/run.rb work LABEL ARM TASK OUT  a fork into its own copy of the project, for a task
 #                                                           that changes files (section 28)
 # Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH); H,
-# P's paragraph with the PostToolUse hook of experiments/stash/hook.rb (section 24).
+# P's paragraph with the PostToolUse hook of experiments/stash/hook.rb (section 24); W, hand the work to a subagent
+# (section 28); R, P's paragraph with the UserPromptSubmit hook of experiments/handoff/hook.rb (section 29).
 require "json"
 require "open3"
 require "fileutils"
@@ -44,9 +45,13 @@ module Sessions
   HOOK = { "PostToolUse" => [{ "matcher" => "Read|Bash", "hooks" => [{ "type" => "command",
            "command" => "#{ChainsRun::STOCK_RUBY} #{File.expand_path('../stash/hook.rb', __dir__)}" }] }] }.freeze
   
-  def claude(dir, prompt, resume: nil, fork: false, hook: false)
+  HANDOFF = { "UserPromptSubmit" => [{ "hooks" => [{ "type" => "command",
+               "command" => "#{ChainsRun::STOCK_RUBY} #{File.expand_path('../handoff/hook.rb', __dir__)}" }] }] }.freeze
+
+  def claude(dir, prompt, resume: nil, fork: false, hook: false, handoff: false)
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
     settings["hooks"] = HOOK if hook
+    settings["hooks"] = HANDOFF if handoff
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", MODEL,
            "--setting-sources", "project", "--settings", JSON.generate(settings), "--allowedTools", TOOLS.join(",")]
     cmd += ["--resume", resume] if resume
@@ -155,9 +160,9 @@ module Sessions
     dir, sid = copy_session(info, format("%s%s%s", label[0], arm, task_id).ljust(6, "z")[0, 6])
     Chains.review_apply(dir, [task])
     broke = !tests_pass?(dir)
-    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(arm == 'H' ? 'P' : arm)}"
+    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(%w[H R].include?(arm) ? 'P' : arm)}"
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H")
+    result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H", handoff: arm == "R")
     fixed = File.read(File.join(dir, task["file"])).byteslice(task["offset"], task["from"].bytesize) == task["from"]
     ok = broke && fixed && tests_pass?(dir)
     w = ->(c) { c["input"].to_i + 1.25 * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }

@@ -563,3 +563,18 @@ without it, from the weights' share: P 10.29 USD, W 9.04 USD (-12%), before what
 again by later calls. W took longer: 1,805 seconds against 1,233 (+46%), as the agent learns the project anew. Earlier
 sections' verdicts were made at 1.25; at 2.0 a write weighs more, which counts against what adds to the context or
 starts fresh contexts, so none of them that failed would pass.
+
+## 29. Ruby decides when to hand off
+
+`experiments/transcripts/handoff_rule.rb` (weights at the one-hour write price): handing off every main-session turn
+whose context is at a limit or more, each paying 12k for starting the agent (so turns of one or two calls only lose),
+saves at most 14.7% with no limit, 15.9% from 30k, 17.8% from 60k, 20.3% from 100k (2,755 of 9,805 turns), 16.2% from
+150k. The context alone picks well; long turns are not otherwise told apart at their start.
+
+`experiments/handoff/hook.rb`, a UserPromptSubmit hook: Ruby reads the session's context from the transcript (the last
+call's input, cache write and cache read) and, at 100k tokens or more, adds to the prompt: "This session's context is
+Nk tokens, so every step you take here reads all of it again. Do this turn's work in one subagent (the Agent tool,
+general-purpose): brief it with what it needs from this conversation, and finish from what it reports back." Below
+100k it adds nothing. Arm R: P's paragraph with this hook, on section 28's fix tasks from the two sessions over 100k
+(101k, 131k), 8 runs, against section 28's P runs of the same tasks and sessions. Fixed before: R passes on section 24's
+rule over section 28's measure at the one-hour price (`JUDGE_SKIP_FIRST=1 JUDGE_WRITE=2.0`).
