@@ -4,11 +4,15 @@
 # ANSWER tokens came back, the turn's first and last calls stay in the big context, the middle calls read the small
 # one, and the main context grows by the answer instead of by everything the middle calls added. The later calls of
 # the session read that difference again (0.1 each). Bound: no call is added or saved, and the work is the same.
-#   ruby experiments/transcripts/delegate.rb [FRESH] [ANSWER]
+# Each handed-off turn also pays OVERHEAD for starting the agent (its first call: 7,928 weighted on average in the
+# forks of section 27), and only turns of MIN calls or more are handed off.
+#   ruby experiments/transcripts/delegate.rb [FRESH] [ANSWER] [OVERHEAD] [MIN]
 require "json"
 
 FRESH = Integer(ARGV[0] || 20_000)
 ANSWER = Integer(ARGV[1] || 1_000)
+OVERHEAD = Integer(ARGV[2] || 0)
+MIN = Integer(ARGV[3] || 3)
 total = saved = 0.0
 turns = Hash.new(0)
 w = ->(u) { u["input_tokens"].to_i + 1.25 * u["cache_creation_input_tokens"].to_i + 0.1 * u["cache_read_input_tokens"].to_i + 5 * u["output_tokens"].to_i }
@@ -38,7 +42,9 @@ Dir.glob(File.expand_path("~/.claude/projects/**/*.jsonl")).each do |path|
   leaves = {}
   calls.each_index.group_by { |i| [calls[i][1], calls[i][2]] }.each_value do |g|
     turns[[g.size, 10].min] += 1
-    next if g.size < 3
+    next if g.size < [MIN, 3].max
+
+    saved -= OVERHEAD
 
     g[1..-2].each { middle[_1] = g.first }
     leaves[g.last] = [ctx.(calls[g.last][0]) - ctx.(calls[g.first][0]) - ANSWER, 0].max
@@ -61,4 +67,5 @@ Dir.glob(File.expand_path("~/.claude/projects/**/*.jsonl")).each do |path|
   end
 end
 printf "main-session turns by calls: %s\n", turns.sort.map { |n, c| "#{n == 10 ? '10+' : n}:#{c}" }.join(" ")
-printf "bound of the saving (fresh %d, answer %d): %.1f%% of the main sessions' weighted cost\n", FRESH, ANSWER, 100 * saved / total
+printf "bound of the saving (fresh %d, answer %d, overhead %d, turns of %d calls or more): %.1f%% of the main sessions' weighted cost\n",
+       FRESH, ANSWER, OVERHEAD, MIN, 100 * saved / total

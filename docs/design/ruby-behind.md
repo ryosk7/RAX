@@ -525,3 +525,24 @@ calls and its agents' calls (stream events with a `parent_tool_use_id`) are reco
 with the agents' weighted calls added, and also the run's own USD total, as Claude Code's Explore agent may run on a
 cheaper model. One test fork of D (m02 at 41k) succeeded: 2 main calls, 3 agent calls. Fixed before the runs: D passes
 on section 24's rule over the weighted measure.
+
+The result (`experiments/sessions/results/deleg.jsonl`): every fork of both arms answered right; D cost more. Weighted
+with its agents: +43% (131k), +1% (41k), 0% (101k); D lower in 6 of 18 pairs, median 1.09; in USD lower in none of
+18, +4%. D halved the main calls (60 to 36) and their weighted cost (-32%), and its agents took that back (59 calls,
+264k weighted; the first call of an agent 7,928 on average, in a context of 14k on average). P had needed only 2 to
+4 calls a task: there was no long middle to hand off. With the start-up cost counted, `delegate.rb 14000 1000 8000
+MIN` bounds the saving at 24.4% handing off turns of 3 calls or more, 23.9% of 5, 20.5% of 10, 14.8% of 20: most of
+it is in the long turns (568 of 10 calls or more in the main sessions), which these tasks are not.
+
+## 28. Handing off a long turn: fixing a failing test
+
+A turn of about ten calls: one flip of section 25 in the project, and "Some tests in test/core fail ... find the cause
+and fix it, then run the tests again"; run alone, value_test.rb and session_state_test.rb fail on their own (a require
+they miss; they pass in the full run), and the prompt says to leave them. Four tasks (x01, x02, x04, x05; the flips
+of loop.rb and effects.rb break no test). The task changes files, so each run has its own copy of the project
+(`run.rb work`): the project and the grown session are copied to a path of the same length, the history's paths
+rewritten, and the copy resumed. Its first call then writes the whole history uncached, alike in both arms, and the
+measure leaves that call out (`JUDGE_SKIP_FIRST=1`). A run succeeds if the flip is undone and every other file of
+test/core passes. Arms P and W: "Do this work in one subagent (the Agent tool, general-purpose), and finish from what
+it reports back; do not read, run or change anything yourself." 24 runs at once. A test run of P (x02 at 41k): 11
+calls, fixed, 144 seconds. Fixed before the runs: W passes on section 24's rule over that measure.

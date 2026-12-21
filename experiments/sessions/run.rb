@@ -9,6 +9,8 @@
 #   ruby experiments/sessions/run.rb cut FROM LABEL TOKENS    a copy of warm-FROM's session cut before the first
 #                                                           prompt where the context had reached TOKENS
 #   ruby experiments/sessions/run.rb fork LABEL ARM TASK OUT  one fork; appends to results/OUT.jsonl
+#   ruby experiments/sessions/run.rb work LABEL ARM TASK OUT  a fork into its own copy of the project, for a task
+#                                                           that changes files (section 28)
 # Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH); H,
 # P's paragraph with the PostToolUse hook of experiments/stash/hook.rb (section 24).
 require "json"
@@ -27,6 +29,8 @@ module Sessions
   SUFFIX = {
     "P" => "Work as you normally would in this project, with the tools and the steps you find suitable for these " \
            "questions, in whatever order seems right to you.",
+    "W" => "Do this work in one subagent (the Agent tool, general-purpose), and finish from what it reports back; " \
+           "do not read, run or change anything yourself.",
     "D" => "Do the looking up for these questions in one subagent (the Agent tool), and answer from what it reports " \
            "back; do not look up anything yourself.",
     "K" => "When the next steps do not depend on judging the output of the ones before, run them together as one " \
@@ -108,6 +112,65 @@ module Sessions
     puts JSON.generate(label:, context: ctx, session_id: sid)
   end
 
+  # Fix tasks (section 28): one flip of Chains.review_tasks in the project; the tests that fail show it.
+  def fix_tasks(dir)
+    Chains.review_tasks(dir).map.with_index do |t, i|
+      t.merge("id" => format("x%02d", i + 1),
+              "prompt" => "Some tests in test/core fail (each test file runs with `ruby -W0 -Itest -Icore/lib FILE`). " \
+                          "Find the cause and fix it, then run the tests again to check. Run alone, test/core/value_test.rb and " \
+                        "test/core/session_state_test.rb also fail for a reason of their own (a require they miss); " \
+                        "leave those two as they are.")
+    end
+  end
+
+  # A copy of the grown session in a copy of its project, at a path of the same length, so the history reads the same
+  # number of tokens; the copy's history has the new path in place of the old.
+  def copy_session(info, tag)
+    old = info["dir"]
+    root = File.dirname(old)
+    root_new = root[0...-tag.size] + tag
+    abort "#{root_new} exists" if File.exist?(root_new)
+    FileUtils.cp_r(root, root_new)
+    new = File.join(root_new, File.basename(old))
+    sid = SecureRandom.uuid
+    text = File.read(session_file(info["session_id"])).gsub(old, new).gsub(info["session_id"], sid)
+    folder = File.join(File.expand_path("~/.claude/projects"), new.tr("/", "-"))
+    FileUtils.mkdir_p(folder)
+    File.write(File.join(folder, "#{sid}.jsonl"), text)
+    [new, sid]
+  end
+
+  KNOWN = %w[test/core/value_test.rb test/core/session_state_test.rb].freeze # they fail when run alone, as they are
+
+  def tests_pass?(dir)
+    (Dir.glob("test/core/*_test.rb", base: dir) - KNOWN).all? do |f|
+      out, = Open3.capture2e(ChainsRun::STOCK_RUBY, "-W0", "-Itest", "-Icore/lib", f, chdir: dir)
+      out.match?(/ 0 failures, 0 errors/)
+    end
+  end
+
+  def work(label, arm, task_id, out)
+    info = JSON.parse(File.read(File.join(RESULTS, "warm-#{label}.json")))
+    task = fix_tasks(info["dir"]).find { _1["id"] == task_id }
+    dir, sid = copy_session(info, format("%s%s%s", label[0], arm, task_id).ljust(6, "z")[0, 6])
+    Chains.review_apply(dir, [task])
+    broke = !tests_pass?(dir)
+    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(arm == 'H' ? 'P' : arm)}"
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H")
+    fixed = File.read(File.join(dir, task["file"])).byteslice(task["offset"], task["from"].bytesize) == task["from"]
+    ok = broke && fixed && tests_pass?(dir)
+    w = ->(c) { c["input"].to_i + 1.25 * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }
+    steps = events.flat_map { G5P.claude_steps(_1) }
+    line = { history: label, context_at_fork: info["context"], task: task_id, arm:, success: ok, why: ok ? "" : !broke ? "no test failed before" : !fixed ? "the flip is still there" : "tests fail",
+             fixed_the_flip: fixed, cost_usd: result["total_cost_usd"], model_calls: calls.size, first_call: calls.first&.then(&w),
+             later_calls: calls.drop(1).sum(&w), agent_calls: agent.size, agent_cost: agent.sum(&w), agent:,
+             output: result.dig("usage", "output_tokens").to_i, seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round,
+             calls:, steps:, answer: result["result"].to_s[0, 400], stderr: err[0, 300], dir: }
+    File.open(File.join(RESULTS, "#{out}.jsonl"), "a") { |f| f.flock(File::LOCK_EX); f.puts(JSON.generate(line)) }
+    puts JSON.generate(line.slice(:history, :task, :arm, :success, :cost_usd, :model_calls, :agent_calls))
+  end
+
   def fork(label, arm, task_id, out)
     info = JSON.parse(File.read(File.join(RESULTS, "warm-#{label}.json")))
     task = (case task_id[0]
@@ -116,7 +179,6 @@ module Sessions
             when "m" then Chains.discovery_tasks(info["dir"], sizes: [3, 4], seed: 12, prefix: "m", exclude: ["user"])
             when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
             when "t" then JSON.parse(File.read(File.join(RESULTS, "test-tasks.json")))
-            when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
             else ChainsRun.tasks
             end)
            .find { _1["id"] == task_id }
@@ -141,6 +203,7 @@ module Sessions
     in ["warm", label, tokens] then warm(label, Integer(tokens))
     in ["fork", label, arm, task, out] then fork(label, arm, task, out)
     in ["cut", from, label, tokens] then cut(from, label, Integer(tokens))
+    in ["work", label, arm, task, out] then work(label, arm, task, out)
     else abort "usage: run.rb warm LABEL TOKENS | fork LABEL ARM TASK OUT"
     end
   end
