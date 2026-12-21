@@ -1,6 +1,6 @@
 # RAX memory: the session in place of the context (withdrawn)
 
-Status: withdrawn. Built, then removed: the long-work test (`experiments/long/results.md`) showed that an early
+Status: withdrawn, replaced by `fewer-calls.md`. Built, then removed: the long-work test (`experiments/long/results.md`) showed that an early
 compaction window, the only way this design had to drop the context, made the work cost more (2.2 to 4.6 times the
 default arm), and the record and its index only reduced that loss. The replay estimate of section 6 was wrong. The
 proposal as it was:
