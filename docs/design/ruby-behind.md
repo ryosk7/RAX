@@ -102,3 +102,21 @@ Where it helped and where it did not: in the tasks where the default agent wande
 calls) P needed fewer calls and cost 18 to 29% less; in the tasks the agent finishes in five or six calls, the map's
 8,000 tokens, read again by every call, cost 6 to 45% more. A map given to every session whether or not it searches
 pays for itself only in sessions that search; the fact has to come when the agent looks for it, not before.
+
+## 7. The fact when the agent looks for it
+
+Answering searches with Ruby has a small bound: in the 95 local sessions that touch Ruby files, the reads and searches
+that followed a search for a Ruby name (a method, class or constant) were 3.1% of the cost
+(`experiments/transcripts/search.rb`; 8.8% after any search, most of them for names in other languages, log lines or
+settings), and an answer saves only part of them. The default agent searched in 1 of the 12 tasks of section 4. Not
+built.
+
+What section 6 showed is that the map paid where the agent wandered, and cost where it did not. The late map gives
+it once, at the agent's third read or search, so a task finished before that gets nothing and costs what it costs
+without RAX (`experiments/behind/late_map.rb`, arm L of `run.rb`; the map is the one of section 6, kept in
+`experiments/behind/map.rb`). The threshold comes from the same twelve tasks (the default agent read 3 or more times
+in m02, m04, m05, m11 and m12, and 0 to 2 times in the rest), so this is a first look, not the test: L runs only in
+those five tasks, once each, and is compared with A and P of section 6. The question is whether the map, given late,
+keeps what it saved when given at the start. Fixed before the runs: if L costs less than A in at least 3 of the 5 with
+a median ratio L/A of 0.9 or less, and fails none that A passed, the late map is tested on twelve new mutations;
+otherwise it stops here.

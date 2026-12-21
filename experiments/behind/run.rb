@@ -6,8 +6,9 @@
 #      (Removed with the hook; runs only at the commit that added it.)
 #   P  A plus the map of the project's Ruby code at session start (Rax::Map, a SessionStart hook), nothing else.
 #      (Removed with the map; runs only at the commit that added it, 742c72a.)
+#   L  A plus the same map, given once at the agent's third read or search (late_map.rb, PostToolUse), nothing else.
 # Success: `make verify` passes and test/ is unchanged. One JSON line per run in results/LABEL.jsonl.
-#   ruby experiments/behind/run.rb A|P LABEL [mutation ids...]
+#   ruby experiments/behind/run.rb A|L LABEL [mutation ids...]
 require "json"
 require "open3"
 require "tmpdir"
@@ -56,6 +57,11 @@ module Behind
 
   def settings(arm, log)
     s = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
+    if arm == "L"
+      cmd = "#{STOCK_RUBY} #{File.join(__dir__, 'late_map.rb').dump} #{File.join(File.dirname(log), 'looks').dump} | tee -a #{log.dump}"
+      hook = { "matcher" => "Bash|Read|Grep|Glob", "hooks" => [{ "type" => "command", "timeout" => 30, "command" => cmd }] }
+      return s.merge("hooks" => { "PostToolUse" => [hook] })
+    end
     return s unless arm == "P"
     
     map = "puts JSON.generate({ 'hookSpecificOutput' => { 'hookEventName' => 'SessionStart', " \
@@ -101,7 +107,7 @@ module Behind
 
   def main(argv)
     arm, label, *ids = argv
-    raise ArgumentError, "usage: run.rb A|P LABEL [ids...]" unless %w[A P].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|L LABEL [ids...]" unless %w[A L].include?(arm) && label
 
     list = mutations
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?
