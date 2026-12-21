@@ -12,7 +12,4 @@ read: `Code.defs(:name)` (or a Regexp), `Code.calls(:name)`, `Code.consts(:Name)
 each with `under: "dir"`, and `Code.rename(:old, :new)` renames a method's definitions and calls and nothing
 else. Keep knowledge worth reusing as Ruby in `.rax/<topic>.rb` (loaded at every session start); `keep "note"`
 keeps a short note for later sessions and after a compaction.
-
-When a task needs several facts from the code, gather them all in one `rax ruby` call, as one program, and
-print only the answers, not the files or lists you looked through.
 <!-- rax: end -->

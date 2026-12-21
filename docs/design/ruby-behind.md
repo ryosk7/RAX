@@ -289,3 +289,14 @@ repository (arm I), against the same plus the gathering paragraph (arm J). I and
 the 16 edit tasks, all 64 runs at once. Fixed before the runs, for each task set: J stays if it succeeds in at least
 as many tasks as I and, over the pairs where both succeed, costs less in at least two thirds with a median ratio J/I
 of 0.9 or less.
+
+The result (`experiments/chains/results/real-q.jsonl`, `real-e.jsonl`, 64 runs in 1.5 minutes): every run of both
+arms succeeded. Questions: J cost more than I in 14 of 16, median ratio 1.13, total +12%, with 48 model calls
+against 35. Edits: J cost less in 6 of 16, median 1.02, total +2%, 67 calls against 64. Both fail. Under the
+project's own CLAUDE.md the agent already gathers with one shell command where it can, and the paragraph adds `rax
+ruby` calls on top of it (11 and 16). Section 15's saving held only against a CLAUDE.md that says nothing; it is
+not what a real project has. The paragraph is taken out of `Setup::GUIDE` and this repository's CLAUDE.md again;
+the guide is as it was before section 13.
+
+What the four batches since section 13 show together: an instruction's effect on cost is of the size of what
+changes with the baseline (no CLAUDE.md, an empty one, a real one: up to 15% either way), and none held across them.
