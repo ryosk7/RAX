@@ -634,3 +634,8 @@ The decision as added (D-0028, in short): "A UserPromptSubmit hook, installed on
 carries one paragraph in and nothing else; the default setup does not install it. Measured: long fix tasks at 101k
 and 131k cost less in 12 of 16 pairs (medians 0.86, 0.81), success kept, turns 54% to 67% slower
 [docs/design/ruby-behind.md 28-30]."
+
+Checked after adoption with arm S of `experiments/sessions/run.rb`, whose hooks are what `Setup.add_handoff!` writes
+(`bin/rax hook user-prompt-submit`): task x01 in the 101k and 131k sessions both fixed the flip with the other tests
+passing, and both turns went to a subagent (2 and 3 main calls, 5 and 6 agent calls, 145 and 141 seconds)
+[`experiments/sessions/results/shipped.jsonl`].

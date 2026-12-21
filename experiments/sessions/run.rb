@@ -48,10 +48,17 @@ module Sessions
   HANDOFF = { "UserPromptSubmit" => [{ "hooks" => [{ "type" => "command",
                "command" => "#{ChainsRun::STOCK_RUBY} #{File.expand_path('../handoff/hook.rb', __dir__)}" }] }] }.freeze
 
+  # S: the hooks `rax setup claude --handoff` writes (D-0028), to check the shipped command in a real session.
+  SHIPPED = begin
+    require_relative "../../core/lib/rax/setup"
+    Rax::Setup.add_handoff!({})["hooks"].freeze
+  end
+
   def claude(dir, prompt, resume: nil, fork: false, hook: false, handoff: false)
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
     settings["hooks"] = HOOK if hook
-    settings["hooks"] = HANDOFF if handoff
+    settings["hooks"] = HANDOFF if handoff == true
+    settings["hooks"] = SHIPPED if handoff == :shipped
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", MODEL,
            "--setting-sources", "project", "--settings", JSON.generate(settings), "--allowedTools", TOOLS.join(",")]
     cmd += ["--resume", resume] if resume
@@ -177,9 +184,9 @@ module Sessions
       noted_result, = claude(dir, NOTE, resume: sid)
       sid = noted_result["session_id"] || sid
     end
-    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(%w[H R].include?(arm) ? 'P' : arm)}"
+    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(%w[H R S].include?(arm) ? 'P' : arm)}"
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H", handoff: arm == "R")
+    result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H", handoff: { "R" => true, "S" => :shipped }[arm] || false)
     fixed = File.read(File.join(dir, task["file"])).byteslice(task["offset"], task["from"].bytesize) == task["from"]
     kept = noted ? note_kept?(dir, task) : nil
     ok = broke && fixed && tests_pass?(dir) && kept != false
