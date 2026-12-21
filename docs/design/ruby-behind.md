@@ -311,3 +311,12 @@ output as one command or script and print only what is needed (`BATCH`), on the 
 and, over the pairs where both succeed, costs less in at least two thirds with a median ratio K/I of 0.9 or less. If
 K passes in neither, a Ruby way to run steps together would not cut tokens either, and is worth building only for
 safety.
+
+The result (`experiments/chains/results/batch-q.jsonl`, `batch-e.jsonl`, 64 runs in 1.5 minutes): every run of both
+arms succeeded. Questions: K cost less in 10 of 16, median ratio 0.99, total -3%, 37 model calls against 39. Edits:
+K cost less in 14 of 16, median 0.98, total -3%, 62 calls against 65. Both fail the rule: running steps together
+saves about 2%, the size of the difference between two batches of I alone (1.18 and 1.23 USD for the same 16
+questions). Under the project's CLAUDE.md the agent already takes 2 to 3 calls a question task and about 4 an edit
+task: there is no chain left to fold. So a Ruby way to run the steps together would not cut tokens either; it is
+worth building only for what it adds in safety (journaled, undoable, permissioned commands from guest code), which
+is the person's call.
