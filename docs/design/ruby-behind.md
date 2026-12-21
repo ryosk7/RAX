@@ -373,3 +373,21 @@ So, over sections 14 to 19: with the project's CLAUDE.md, in short tasks and in 
 asking the agent to fold its steps (in the shell or in Ruby) saves nothing that the runs can tell from noise.
 Claude Code already folds what can be folded. The sessions grown here are kept (`results/warm-*.json`, their files
 under ~/.claude/projects) so that later ideas can be forked from them in a minute.
+
+## 20. Removing old tool results, computed before any run
+
+`experiments/transcripts/prune.rb` (all local transcripts, 27,317 calls, no model call). Removing the results of
+earlier turns only where the cache is cold anyway (5.5% of calls write at least half their context) saves at most
+2.0% of the weighted cost: at most cold calls there is nothing old to remove (the median is 0; most are the first
+call of a session or an agent). Cutting anywhere costs a write of the whole prefix at 1.25 and pays 0.1 a later call
+for what was removed: the best single cut between cold calls, knowing the future, saves at most 9.4%; rules that do
+not know it (cut once when the old results reach N tokens and a share of the context) at most 3 to 7.4% (60k tokens
+and 30%: 7.4%). These bounds charge nothing for results the agent would have to fetch again (1% of reads are of a
+file read in an earlier turn) and assume all old results can go; tokens are estimated from characters.
+
+The transcripts show no such removal: no context falls by a fifth between two calls without a compaction (7 cases,
+all records with no usage). Claude Code itself carries the mechanism: the API's `clear_tool_uses_20250919` context
+management and a "tool result clearing after idle" that clears old results when the cache has gone cold, not
+active in these sessions. RAX has no hold on what Claude Code sends to the API; a hook cannot change the history,
+and putting a proxy between Claude Code and the API would be the kind of way around that the project does not take.
+So the saving, at most a few per cent, is Claude Code's to make, and no paid run is spent on it here.
