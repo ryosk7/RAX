@@ -594,3 +594,14 @@ hook moves the turn's middle into a fresh context, and the history then grows by
 The saving is bounded at about 20% of the main sessions' cost (handing off from 100k). Its prices: a turn takes longer
 (+46% to +67% here), and the agent knows of the conversation only what the brief carries; the tasks here needed
 nothing from the history, real turns may.
+
+## 30. When the task needs the conversation
+
+A subagent knows of the conversation only what the brief carries. Tasks y01, y02, y04, y05: section 28's fix tasks, in
+copies of the two sessions over 100k, after one more turn run alike in both arms with no hook: "A rule for this
+project from now on: whenever you fix a bug, add one line `- fix: PATH:LINE` (the file and line you changed) to
+CHANGES.md at the project root, creating it if it is missing. Nothing to do now; reply only that you will." The task
+then does not repeat the rule. A run succeeds as in section 28 and if CHANGES.md names the flipped file and a line
+within two of the flip. Arms P and R, 16 runs at once. As the earlier turn has written the history to the cache, the
+task's first call reads it cached, as in a real session, and the measure keeps it (`JUDGE_WRITE=2.0`). Fixed before:
+R passes if it succeeds in at least as many runs as P and on section 24's rule.

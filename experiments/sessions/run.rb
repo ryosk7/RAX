@@ -154,20 +154,39 @@ module Sessions
     end
   end
 
+  # A rule given in an earlier turn of the conversation and not repeated in the task (section 30): run in the copy,
+  # with no hook in either arm, before the task.
+  NOTE = "A rule for this project from now on: whenever you fix a bug, add one line `- fix: PATH:LINE` (the file and " \
+         "line you changed) to CHANGES.md at the project root, creating it if it is missing. Nothing to do now; reply " \
+         "only that you will."
+
+  def note_kept?(dir, task)
+    text = File.read(File.join(dir, "CHANGES.md")) rescue (return false)
+    line = task["answers"]["line"]
+    text.scan(/fix:\s*`?(\S+?):(\d+)/).any? { |p, l| p.end_with?(task["file"]) && (l.to_i - line).abs <= 2 }
+  end
+
   def work(label, arm, task_id, out)
     info = JSON.parse(File.read(File.join(RESULTS, "warm-#{label}.json")))
-    task = fix_tasks(info["dir"]).find { _1["id"] == task_id }
+    noted = task_id.start_with?("y")
+    task = fix_tasks(info["dir"]).find { _1["id"] == task_id.tr("y", "x") }.merge("id" => task_id)
     dir, sid = copy_session(info, format("%s%s%s", label[0], arm, task_id).ljust(6, "z")[0, 6])
     Chains.review_apply(dir, [task])
     broke = !tests_pass?(dir)
+    if noted
+      noted_result, = claude(dir, NOTE, resume: sid)
+      sid = noted_result["session_id"] || sid
+    end
     prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(%w[H R].include?(arm) ? 'P' : arm)}"
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H", handoff: arm == "R")
     fixed = File.read(File.join(dir, task["file"])).byteslice(task["offset"], task["from"].bytesize) == task["from"]
-    ok = broke && fixed && tests_pass?(dir)
+    kept = noted ? note_kept?(dir, task) : nil
+    ok = broke && fixed && tests_pass?(dir) && kept != false
     w = ->(c) { c["input"].to_i + 1.25 * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }
     steps = events.flat_map { G5P.claude_steps(_1) }
-    line = { history: label, context_at_fork: info["context"], task: task_id, arm:, success: ok, why: ok ? "" : !broke ? "no test failed before" : !fixed ? "the flip is still there" : "tests fail",
+    line = { history: label, context_at_fork: info["context"], task: task_id, arm:, success: ok, why: ok ? "" : !broke ? "no test failed before" : !fixed ? "the flip is still there" : kept == false ? "CHANGES.md misses the fix" : "tests fail",
+             note_kept: kept, note_reply: noted_result&.dig("result").to_s[0, 200],
              fixed_the_flip: fixed, cost_usd: result["total_cost_usd"], model_calls: calls.size, first_call: calls.first&.then(&w),
              later_calls: calls.drop(1).sum(&w), agent_calls: agent.size, agent_cost: agent.sum(&w), agent:,
              output: result.dig("usage", "output_tokens").to_i, seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round,
