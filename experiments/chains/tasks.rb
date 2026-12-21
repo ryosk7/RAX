@@ -276,3 +276,53 @@ module Chains
     end
   end
 end
+
+# Tasks that need a large file read (docs/design/ruby-behind.md 24): each names one of the six largest files of
+# core/lib that have two fitting methods (unique names, 10 lines or more, two locals or more) and asks, for two of its methods, the def line, the required positional parameters and the local variables
+# its body assigns (sorted). The prompt says to read the file, as people do.
+module Chains
+  READ_SEED = 8
+
+  module_function
+
+  def locals(def_node)
+    names = []
+    walk = lambda do |n|
+      names << n.name.to_s if n.is_a?(Prism::LocalVariableWriteNode) || n.is_a?(Prism::LocalVariableTargetNode) ||
+                              n.is_a?(Prism::LocalVariableOperatorWriteNode) || n.is_a?(Prism::LocalVariableOrWriteNode) ||
+                              n.is_a?(Prism::LocalVariableAndWriteNode)
+      n.compact_child_nodes.each { walk.(_1) unless n.is_a?(Prism::RescueNode) && _1.equal?(n.reference) }
+    end
+    def_node.body&.then(&walk)
+    params = def_node.parameters ? Prism.parse("def x(#{def_node.parameters.slice}); end").value.statements.body[0]
+                                        .parameters.compact_child_nodes.flat_map { Array(_1) }.filter_map { _1.respond_to?(:name) && _1.name&.to_s } : []
+    (names.uniq - params).sort
+  end
+
+  def read_tasks(dir)
+    rng = Random.new(READ_SEED)
+    files = Dir.glob("core/lib/**/*.rb", base: dir).sort_by { -File.size(File.join(dir, _1)) }
+    tasks = files.filter_map do |f|
+      defs = []
+      walk = ->(n) { defs << n if n.is_a?(Prism::DefNode); n.compact_child_nodes.each(&walk) }
+      walk.(Prism.parse_file(File.join(dir, f)).value)
+      names = defs.map(&:name).tally
+      pick = defs.select { names[_1.name] == 1 && _1.location.end_line - _1.location.start_line >= 10 && locals(_1).size >= 2 }
+                 .sample(2, random: rng)
+      next if pick.size < 2
+
+      facts = pick.map do |d|
+        ["For the method `#{d.name}` defined in #{f}: [its def line number, the number of required positional " \
+         "parameters it takes, the names of the local variables assigned in its body (not its parameters), sorted " \
+         "alphabetically].", [d.location.start_line, d.parameters&.requireds&.size.to_i, locals(d)]]
+      end
+      { "facts" => facts.size,
+        "prompt" => "Read #{f} and answer these questions about it.\n" +
+                    facts.each_with_index.map { |(q, _), j| "q#{j + 1}: #{q}" }.join("\n") +
+                    "\n\nReply with only one JSON object whose keys are #{(1..facts.size).map { "\"q#{_1}\"" }.join(', ')}. " \
+                    "Do not change any file.",
+        "answers" => facts.each_with_index.to_h { |(_, a), j| ["q#{j + 1}", a] } }
+    end
+    tasks.first(6).each_with_index.map { |t, i| { "id" => format("r%02d", i + 1) }.merge(t) }
+  end
+end

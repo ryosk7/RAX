@@ -9,7 +9,8 @@
 #   ruby experiments/sessions/run.rb cut FROM LABEL TOKENS    a copy of warm-FROM's session cut before the first
 #                                                           prompt where the context had reached TOKENS
 #   ruby experiments/sessions/run.rb fork LABEL ARM TASK OUT  one fork; appends to results/OUT.jsonl
-# Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH).
+# Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH); H,
+# P's paragraph with the PostToolUse hook of experiments/stash/hook.rb (section 24).
 require "json"
 require "open3"
 require "fileutils"
@@ -34,8 +35,12 @@ module Sessions
 
   def env = { "PATH" => [File.dirname(ChainsRun::STOCK_RUBY), File.join(ChainsRun::REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
 
-  def claude(dir, prompt, resume: nil, fork: false)
+  HOOK = { "PostToolUse" => [{ "matcher" => "Read|Bash", "hooks" => [{ "type" => "command",
+           "command" => "#{ChainsRun::STOCK_RUBY} #{File.expand_path('../stash/hook.rb', __dir__)}" }] }] }.freeze
+  
+  def claude(dir, prompt, resume: nil, fork: false, hook: false)
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
+    settings["hooks"] = HOOK if hook
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", MODEL,
            "--setting-sources", "project", "--settings", JSON.generate(settings), "--allowedTools", TOOLS.join(",")]
     cmd += ["--resume", resume] if resume
@@ -101,12 +106,16 @@ module Sessions
 
   def fork(label, arm, task_id, out)
     info = JSON.parse(File.read(File.join(RESULTS, "warm-#{label}.json")))
-    task = (task_id.start_with?("d") ? Dir.mktmpdir { |r| Chains.discovery_tasks(ChainsRun.project(r)) } : ChainsRun.tasks)
+    task = (case task_id[0]
+            when "d" then Dir.mktmpdir { |r| Chains.discovery_tasks(ChainsRun.project(r)) }
+            when "r" then Chains.read_tasks(info["dir"])
+            else ChainsRun.tasks
+            end)
            .find { _1["id"] == task_id }
-    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(arm)}"
+    prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(arm == 'H' ? 'P' : arm)}"
     clean = ChainsRun.digest(info["dir"])
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    result, calls, events, err = claude(info["dir"], prompt, resume: info["session_id"], fork: true)
+    result, calls, events, err = claude(info["dir"], prompt, resume: info["session_id"], fork: true, hook: arm == "H")
     ok, why = Chains.check(task, result["result"])
     w = ->(c) { c["input"].to_i + 1.25 * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }
     steps = events.flat_map { G5P.claude_steps(_1) }

@@ -439,3 +439,23 @@ results under 2,000 characters are 18.8% of the tool results' cost, 2,000 to 8,0
 more call, about 0.1 x the context (10k at 100k tokens) plus its output; a result of 8,000 characters or more (about
 3k tokens, 42% of the tool results' cost, about 11% of all cost) costs more than that to keep, so the replacing pays
 only from about that size up.
+
+## 24. Large results kept by Ruby, in the long sessions
+
+`experiments/stash/hook.rb`, a PostToolUse hook for Read and Bash. A Read of a whole file of 8,000 characters or more
+gives the model an outline instead of the text (Ruby files: from Prism, every class, module, def, constant and
+attr line with its lines; Markdown: the headings with their lines; other files: the first 40 lines), headed by a line
+that says it is not the file's text and to read the lines needed with offset and limit; the file is on disk as it
+was. A Bash output of 8,000 characters or more is kept whole in `.rax/stash/<id>.txt` (ignored by git), and the model
+gets the first 40 and last 20 lines, up to 20 lines that report errors or failures, and the path. All else passes
+unchanged; nothing is taken from what the model can do (the whole file or output is one Read away).
+
+Tasks (`Chains.read_tasks`): six, each naming one of the six largest files of core/lib that have two fitting methods
+and saying to read it, then asking for two of its methods the def line, the required positional parameters and the
+local variables the body assigns. Forked from the three sessions of section 18 (41k, 101k, 131k), arms P (section
+18's paragraph) and H (the same paragraph, with the hook), 36 forks at once. One test fork of H (loop.rb, 18,109
+characters shown as 1,649) succeeded with an outline read and two reads of ranges.
+
+Measure: each fork's own weighted calls plus what it leaves in the context priced at 0.1 x 38 a token (section 21).
+Fixed before the runs: H passes if it succeeds in at least as many forks as P and, over the pairs where both succeed,
+costs less in at least two thirds with a median ratio H/P of 0.9 or less.
