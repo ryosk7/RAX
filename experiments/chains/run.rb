@@ -1,5 +1,6 @@
 # The chains test (docs/design/ruby-behind.md 14): the tasks of tasks.rb, each in two arms with the same prompt.
 #   A  Claude Code's defaults (rax on PATH, untold)
+#   P  A plus PLACEBO, a CLAUDE.md with no instruction (section 15)
 #   R  A plus a CLAUDE.md that has the agent gather the facts in one `rax ruby` call and print only the answers
 # Success: every answer right and no file changed. One JSON line per run in results/LABEL.jsonl. All tasks of an
 # arm, or both arms, can run at once (start one process per task and arm).
@@ -32,6 +33,15 @@ module ChainsRun
     only the answers, not the files or lists you looked through.
   TEXT
 
+  # A CLAUDE.md with no instruction, about as long as the others: an arm with any CLAUDE.md starts with a smaller
+  # context than one without (docs/design/ruby-behind.md 15), so the arms are compared against this one.
+  PLACEBO = <<~TEXT
+    ## About this project
+
+    This repository holds the core of RAX, a Ruby library, with its tests under test/ and its code under core/lib.
+    The Makefile has a single entry point, `make verify`, which checks the Ruby version and runs every test.
+  TEXT
+
   module_function
 
   def project(root, work: nil)
@@ -56,7 +66,7 @@ module ChainsRun
 
   def run_one(arm, task)
     root = File.realpath(Dir.mktmpdir("rax-chains-"))
-    dir = project(root, work: arm == "R" ? GATHER : nil)
+    dir = project(root, work: { "R" => GATHER, "P" => PLACEBO }[arm])
     clean = digest(dir)
     env = { "RAX_HOME" => File.join(root, "rax-home"),
             "PATH" => [File.dirname(STOCK_RUBY), File.join(REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
@@ -88,7 +98,7 @@ module ChainsRun
       tasks.each { puts JSON.generate(_1) }
       return
     end
-    raise ArgumentError, "usage: run.rb A|R LABEL [ids...]" unless %w[A R].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|R|P LABEL [ids...]" unless %w[A R P].include?(arm) && label
 
     list = tasks
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?

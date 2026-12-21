@@ -7,6 +7,7 @@
 #   P  A plus the map of the project's Ruby code at session start (Rax::Map, a SessionStart hook), nothing else.
 #      (Removed with the map; runs only at the commit that added it, 742c72a.)
 #   W  A plus a CLAUDE.md that has the agent work in `rax ruby` (WORK below; section 9), nothing else.
+#   P0 A plus PLACEBO, a CLAUDE.md with no instruction (section 15).
 #   N  A plus a CLAUDE.md with only the reading half of WORK (NARROW).
 #   F  W plus ruby_only.rb: the shell and Claude Code's tools refuse the project's Ruby files (section 10).
 #   L  A plus the same map, given once at the agent's third read or search (late_map.rb, PostToolUse), nothing else.
@@ -52,6 +53,15 @@ module Behind
 
     Look at the code by the lines you need (`grep -n` with context, `sed -n` with a line range), not at whole files.
     Open a file with Read only for the lines you are about to edit.
+  TEXT
+
+  # A CLAUDE.md with no instruction, about as long as the others: an arm with any CLAUDE.md starts with a smaller
+  # context than one without (docs/design/ruby-behind.md 15), so the arms are compared against this one.
+  PLACEBO = <<~TEXT
+    ## About this project
+
+    This repository holds the core of RAX, a Ruby library, with its tests under test/ and its code under core/lib.
+    The Makefile has a single entry point, `make verify`, which checks the Ruby version and runs every test.
   TEXT
 
   module_function
@@ -104,7 +114,7 @@ module Behind
 
   def run_one(arm, m)
     root = File.realpath(Dir.mktmpdir("rax-behind-"))
-    dir = project(root, m, work: { "W" => WORK, "F" => WORK, "N" => NARROW }[arm])
+    dir = project(root, m, work: { "W" => WORK, "F" => WORK, "N" => NARROW, "P0" => PLACEBO }[arm])
     tests = tree_digest(File.join(dir, "test"))
     log = File.join(root, "trace.log")
     env = { "RAX_HOME" => File.join(root, "rax-home"),
@@ -140,7 +150,7 @@ module Behind
 
   def main(argv)
     arm, label, *ids = argv
-    raise ArgumentError, "usage: run.rb A|L|W|N|F LABEL [ids...]" unless %w[A L W N F].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|L|W|N|F|P0 LABEL [ids...]" unless %w[A L W N F P0].include?(arm) && label
 
     list = mutations
     list = list.select { ids.include?(_1["id"]) } unless ids.empty?

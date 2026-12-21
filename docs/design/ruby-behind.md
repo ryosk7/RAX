@@ -250,3 +250,14 @@ answers (rax cannot start processes, so test runs stay in the shell). All 32 run
 R stays if it succeeds in at least as many tasks as A and, over the pairs where both succeed, costs less in at least
 two thirds with a median ratio R/A of 0.9 or less. A's calls per task are compared with the transcripts' chains to
 check that the tasks have their shape.
+
+## 15. A CLAUDE.md of any kind makes a run cheaper
+
+In the chains runs (`experiments/chains/results/chains.jsonl`) R cost less than A in 13 of 16 (median 0.83), but in
+c03 and c11 the two arms made the very same calls and R was still 25% cheaper. The first call shows why: A's prompt
+was about 900 tokens longer (21,441 against 20,522 in c03) though R adds a CLAUDE.md, and split differently between
+cache reads and writes. Over the 32 runs, 21,000 of the 29,000 weighted tokens between the arms are in the first
+call. So every comparison of a CLAUDE.md arm against A (W and N of sections 9 and 10, R here) mixes the instruction
+with the effect of having a CLAUDE.md at all. Redone against P, A with a CLAUDE.md of similar length and no
+instruction (`PLACEBO`): R against P on the 16 chains tasks, N against P0 (the same) on the 12 fast tasks, all 56
+runs at once. The rules of sections 10 and 14 apply with P in place of A.
