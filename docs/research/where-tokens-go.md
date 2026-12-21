@@ -124,3 +124,24 @@ size it reads):
 | 150,000 | 10,000 | -55.5% | -64.2% |
 
 `docs/design/rax-memory.md` turns this into a design and a test of its quality.
+
+## The bound of keeping the material out of the context (2026-12-21)
+
+`experiments/transcripts/material.rb` weights every token by its price (cache write 1.25, cache read 0.1, output 5,
+relative to new input) and follows each tool result from the call that writes it to the cache to every later call
+that reads it again. All 1,451 transcripts (this repository's 101 in brackets where they differ):
+
+| part of the cost | share |
+|---|---|
+| output (the model's text, thinking and the code it writes) | 22.5% (20.2%) |
+| the first call's context (system prompt, tools, CLAUDE.md), read again by every call | 14.5% (14.1%) |
+| tool results, written once and read again | 14.4% |
+| of which tests and searches | 3.4% (3.8%) |
+| of which files read, read again after their first call | 4.4% (5.0%) |
+| the rest: the model's own messages and thinking kept in the context, prompts, reminders | about 49% |
+
+The transcripts show only 56% of the context's growth as text; most of the rest is thinking kept in the context
+(3,141 of 3,424 thinking blocks are stored without their text) and attachments. So a design where tests and searches
+are answered in Ruby and files are read once outside the context bounds at 7.8% (8.8%) of the cost, before the cost
+of its answers and of reading outside, and all tool results together at 14.4%. The context is mostly the model's own
+work and Claude Code's fixed prompt, which RAX cannot take away without taking away what the CLI does.
