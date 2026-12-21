@@ -408,3 +408,16 @@ tool inputs) 38.4%; tool results about half: Bash commands other than scripts, t
 inline scripts 6.6%, tests 6.4%, git 1.4%, Grep/Glob 1.5%; reminders 4.4%; the person's text 2.9%. So the measure
 for anything meant to cut tokens in real use is what it leaves in the context, priced at about 5 a token, in tasks
 that leave as much as real work does.
+
+## 22. How much of the tool results is never used
+
+What is added to the context is 49% of the weighted cost; tool results are about 54% of that, so about 26% of all.
+`experiments/transcripts/unused.rb` judges, for every tool result, which lines the model used afterwards: a line is
+used if one of its words (an identifier, path or number of 4 characters or more) comes back later in the model's
+own text or tool inputs. Two rules bound the truth. Strict, counting only words that were not in the context before:
+64% of the tool results' cost is in lines never used (Read 57%, Bash 55%, tests 61%; 11% in results with no line
+used at all); but it judges 62% of the lines an Edit then replaced (741 checked) unused, so it is far too strict.
+Loose, counting any word that comes back: 20% (Read 24%, Bash 15%, tests 22%), too lenient, as common words come
+back anyway. So lines never used are between 20% and 64% of the tool results' cost, 5% to 17% of all cost; thinking
+is not in the transcripts, so a use only there is not seen, and the transcripts cannot narrow it further. That is
+the most a tool could save by leaving out what the agent does not use, if it knew in advance what that is.
