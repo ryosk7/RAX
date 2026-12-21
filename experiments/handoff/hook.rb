@@ -9,8 +9,15 @@ module Handoff
   TEXT = "This session's context is %<k>dk tokens, so every step you take here reads all of it again. Do this " \
          "turn's work in one subagent (the Agent tool, general-purpose): brief it with what it needs from this " \
          "conversation, and finish from what it reports back."
+  # RAX_HANDOFF_MODEL (e.g. haiku): ask for the subagent on that model, which the Agent tool's `model` takes.
+  MODEL = ENV["RAX_HANDOFF_MODEL"].to_s[/\A[a-z]+\z/]
 
   module_function
+
+  def text(n)
+    t = format(TEXT, k: n / 1000)
+    MODEL ? t.sub("(the Agent tool, general-purpose)", "(the Agent tool, general-purpose, with model: \"#{MODEL}\")") : t
+  end
 
   def context(transcript)
     last = nil
@@ -29,7 +36,7 @@ module Handoff
     n = File.file?(path) ? context(path) : 0
     return if n < LIMIT
 
-    puts JSON.generate(hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: format(TEXT, k: n / 1000) })
+    puts JSON.generate(hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: text(n) })
   end
 end
 

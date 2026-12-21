@@ -639,3 +639,23 @@ Checked after adoption with arm S of `experiments/sessions/run.rb`, whose hooks 
 (`bin/rax hook user-prompt-submit`): task x01 in the 101k and 131k sessions both fixed the flip with the other tests
 passing, and both turns went to a subagent (2 and 3 main calls, 5 and 6 agent calls, 145 and 141 seconds)
 [`experiments/sessions/results/shipped.jsonl`].
+
+## 32. In dollars: the hand-off cost more, and a Haiku subagent costs less
+
+Sections 28 to 31 measured the hand-off in weights with cache reads at 0.1 and subagent usage from the run records.
+Both were wrong for money. Opus 5.5 prices a cache read at 0.05 of input ($0.20 per million; writes $5 for five
+minutes, $8 for one hour; output $20) [platform.claude.com/docs/en/about-claude/pricing]. And the run records hold
+the stream's first usage of each subagent call, which leaves out its output: 1,440 output tokens recorded where the
+subagents' own transcripts hold 52,606. Main sessions wrote one-hour cache entries, the subagents five-minute ones.
+
+`experiments/transcripts/true_cost.rb` counts each run's dollars from Claude Code's transcripts, main and subagents,
+first main call left out; its pair differences agree with Claude Code's own `total_cost_usd` to a few cents. On the
+eight fix tasks of section 29: P $1.91, R $2.29 (+20%), R higher in all 8 pairs. Tokens halved (6.0M to 3.1M) but
+what went away was cheap cache reads, and the Opus subagents' writes and output cost more than that. So the claim of
+sections 29 to 31 and of D-0028, that the hand-off costs less, holds for tokens, not for money.
+
+Arm Q: R's hook asking for the subagent on Haiku 5.5 (the Agent tool's `model: "haiku"`; `RAX_HANDOFF_MODEL` in
+experiments/handoff/hook.rb), same eight tasks. All 8 succeeded; P $1.91, Q $1.04 (-45%), Q lower in 7 of 8,
+median 0.47. The subagents cost under a cent a run; what is left is the main session. The one dearer pair (h30 x05,
+1.17) is the main model checking Haiku's fix, finding it incomplete and fixing it itself (7 main calls): the check
+is what kept the success. Time: P 790 s, R 1,318 s, Q 1,222 s.
