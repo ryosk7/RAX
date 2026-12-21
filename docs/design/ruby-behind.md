@@ -177,3 +177,11 @@ and everything else stay as they are. Arm N has only the reading half of W's tex
 section 9's saving comes from it alone. A, N and F on the twelve fast tasks, all 36 at once. Fixed before the runs,
 for N and for F each against A: it succeeds in at least as many tasks as A and, over the pairs where both succeed,
 costs less in at least two thirds with a median ratio of 0.9 or less. Ruby calls and refusals are recorded.
+
+The result (`results/force.jsonl`, all 36 in 4 minutes): all three succeeded in all twelve. N cost less than A in 9
+of 12, median ratio 0.85, total 1.38 USD against 1.61: it passes, so section 9's saving is the reading instruction.
+F cost less in 2 of 12, median 1.10, total 1.90 (+18%), with 97 model calls against 66 and 16,185 output tokens
+against 9,289: it fails. Made to, the agent worked in Ruby (63 `rax ruby` calls) but used it as a longer way to
+write `grep`, `cat -n` and `sed -i` (`File.readlines(f).each_with_index.map { ... }[340..420]`, `s.sub(old, new)`),
+read more for it, and lost 2 to 4 calls a run to the refusals. Ruby gave it nothing the shell does not; the idea
+needs Ruby to answer what the shell cannot, in one call, not the same steps in Ruby's syntax.
