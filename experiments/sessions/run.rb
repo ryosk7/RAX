@@ -27,6 +27,8 @@ module Sessions
   SUFFIX = {
     "P" => "Work as you normally would in this project, with the tools and the steps you find suitable for these " \
            "questions, in whatever order seems right to you.",
+    "D" => "Do the looking up for these questions in one subagent (the Agent tool), and answer from what it reports " \
+           "back; do not look up anything yourself.",
     "K" => "When the next steps do not depend on judging the output of the ones before, run them together as one " \
            "shell command or script, and print only what you need from them."
   }.freeze
@@ -48,8 +50,10 @@ module Sessions
     out, err, = Open3.capture3(env, "timeout", "900", *cmd, chdir: dir)
     events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
     result = events.find { _1["type"] == "result" } || {}
-    calls = G5P.claude_calls(events).map { _1.transform_keys(&:to_s) }
-    [result, calls, events, err]
+    main = events.reject { _1["parent_tool_use_id"] }
+    calls = G5P.claude_calls(main).map { _1.transform_keys(&:to_s) }
+    agent = G5P.claude_calls(events.select { _1["parent_tool_use_id"] }).map { _1.transform_keys(&:to_s) }
+    [result, calls, events, err, agent]
   end
 
   def context(call) = call ? call["input"].to_i + call["cache_write"].to_i + call["cache_read"].to_i : 0
@@ -109,6 +113,7 @@ module Sessions
     task = (case task_id[0]
             when "d" then Dir.mktmpdir { |r| Chains.discovery_tasks(ChainsRun.project(r)) }
             when "r" then Chains.read_tasks(info["dir"])
+            when "m" then Chains.discovery_tasks(info["dir"], sizes: [3, 4], seed: 12, prefix: "m", exclude: ["user"])
             when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
             when "t" then JSON.parse(File.read(File.join(RESULTS, "test-tasks.json")))
             when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
@@ -118,13 +123,13 @@ module Sessions
     prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(arm == 'H' ? 'P' : arm)}"
     clean = ChainsRun.digest(info["dir"])
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    result, calls, events, err = claude(info["dir"], prompt, resume: info["session_id"], fork: true, hook: arm == "H")
+    result, calls, events, err, agent = claude(info["dir"], prompt, resume: info["session_id"], fork: true, hook: arm == "H")
     ok, why = Chains.check(task, result["result"])
     w = ->(c) { c["input"].to_i + 1.25 * c["cache_write"].to_i + 0.1 * c["cache_read"].to_i + 5 * c["output"].to_i }
     steps = events.flat_map { G5P.claude_steps(_1) }
     line = { history: label, context_at_fork: info["context"], task: task_id, arm:, success: ok && ChainsRun.digest(info["dir"]) == clean,
              why:, cost_usd: result["total_cost_usd"], model_calls: calls.size, first_call: calls.first&.then(&w),
-             later_calls: calls.drop(1).sum(&w), output: result.dig("usage", "output_tokens").to_i,
+             later_calls: calls.drop(1).sum(&w), agent_calls: agent.size, agent_cost: agent.sum(&w), agent:, output: result.dig("usage", "output_tokens").to_i,
              seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round, calls:, steps:,
              answer: result["result"].to_s[0, 400], stderr: err[0, 300] }
     File.open(File.join(RESULTS, "#{out}.jsonl"), "a") { |f| f.flock(File::LOCK_EX); f.puts(JSON.generate(line)) }

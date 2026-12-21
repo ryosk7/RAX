@@ -506,3 +506,22 @@ arms of six tasks each is nothing.
 Sections 24 to 26 together: the hook works and Claude Code takes what it gives, but where an output is large the
 agent needs it (a file it reviews), and where it would not need it whole it already asks for less (a range, a grep,
 a summary line). Holding results back costs calls; the few left to hold back save less than the noise.
+
+## 27. The middle of a turn in a fresh context
+
+`experiments/transcripts/delegate.rb`: in the main sessions (5,447 of 8,121 turns take 2 calls; 568 take 10 or more),
+if every turn of three calls or more ran its middle calls in a fresh context of 20k tokens (an agent's own, cached)
+that grows as the turn did, and only 1k tokens of answer came back, 27.1% of the main sessions' weighted cost would go
+(23.8% with 30k and 3k): the middle calls read 20k instead of the whole history, and the history then holds the
+answer instead of everything the middle calls added. A bound: the agent does the same work with no history, and no
+call is added. Claude Code has the means (the Agent tool), and the transcripts barely use it (0.2% of what is added to
+the context is agents' results). Ruby could decide when to hand a turn's middle off (it knows the context's size from
+the transcript); first, whether handing off pays at all.
+
+Tasks: `Chains.discovery_tasks` with three or four facts each (seed 12, prefix m, the method `user` left out), about
+8 calls of searching and reading. Arms P (section 18's paragraph) and D: "Do the looking up for these questions in one
+subagent (the Agent tool), and answer from what it reports back; do not look up anything yourself." The fork's main
+calls and its agents' calls (stream events with a `parent_tool_use_id`) are recorded apart; the measure is section 24's
+with the agents' weighted calls added, and also the run's own USD total, as Claude Code's Explore agent may run on a
+cheaper model. One test fork of D (m02 at 41k) succeeded: 2 main calls, 3 agent calls. Fixed before the runs: D passes
+on section 24's rule over the weighted measure.

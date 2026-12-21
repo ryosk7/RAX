@@ -256,18 +256,19 @@ module Chains
     found.select { |m, *| m.size >= 15 && found.count { _1[0] == m } == 1 }
   end
 
-  def discovery_tasks(dir)
-    rng = Random.new(DISCOVERY_SEED)
+  def discovery_tasks(dir, sizes: [1, 2], seed: DISCOVERY_SEED, prefix: "d", exclude: [])
+    rng = Random.new(seed)
     ix = index(dir)
     pool = raises(dir).select { |*, name| ix[:defs][name].size == 1 && (1..6).cover?(ix[:calls].fetch(name, []).size) }
-                      .uniq { _1[4] }.shuffle(random: rng) # one message per method, and few calls to count
+                      .uniq { _1[4] }.reject { exclude.include?(_1[4]) } # one message per method, and few calls to count
+                      .shuffle(random: rng)
     Array.new(6) do |i|
-      facts = pool.shift([1, 2].sample(random: rng)).map do |msg, f, line, req, name|
+      facts = pool.shift(sizes.sample(random: rng)).map do |msg, f, line, req, name|
         ["Which method raises the error whose message is #{msg.inspect}? Answer as [\"path:line\" of its `def`, the " \
          "number of required positional parameters it takes, the number of call sites of a method by that name in " \
          "core/lib].", ["#{f}:#{line}", req, ix[:calls].fetch(name, []).size]]
       end
-      { "id" => format("d%02d", i + 1), "facts" => facts.size,
+      { "id" => format("#{prefix}%02d", i + 1), "facts" => facts.size,
         "prompt" => "Answer these questions about this project.\n" +
                     facts.each_with_index.map { |(q, _), j| "q#{j + 1}: #{q}" }.join("\n") +
                     "\n\nReply with only one JSON object whose keys are #{(1..facts.size).map { "\"q#{_1}\"" }.join(', ')}. " \
