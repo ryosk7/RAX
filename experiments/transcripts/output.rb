@@ -13,7 +13,7 @@ def cat(name, input)
   return "write" if cmd.match?(/<<|sed -i|File\.write|python3? -/)
   "bash"
 end
-by_trigger = Hash.new(0); by_action = Hash.new(0); fail_out = 0; total = 0
+by_trigger = Hash.new(0); by_action = Hash.new(0); total = 0
 Dir.glob(File.expand_path("~/.claude/projects/#{ENV.fetch('PROJ','*')}/**/*.jsonl")).each do |f|
   uses = {}; msgs = {}; order = []; trigger = "prompt"; failed = false
   File.foreach(f) do |l|
