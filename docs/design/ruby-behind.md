@@ -485,3 +485,13 @@ weighted), more than the text left out saves. Many reads were already ranges or 
 hook leaves alone. One confound: all six flips were in the project at once, so a test run shows the others, and one
 H fork (v01, 131k) went after them; it is one fork in 18. H fails the rule. Showing an outline in place of a file
 does not pay here: the agent needs the text it would have read, and gets it at the price of more calls.
+
+## 26. Test runs, where Ruby can tell what matters in an output
+
+What the agent needs from a long test output is known to Ruby by its form: the failures, what they are, and the
+counts. `experiments/sessions/test_tasks.rb` (with the review flips in the projects, which make 115 tests fail or error
+across 9 of the 17 files of test/core): six tasks, each naming nine files of test/core (three to five failing) and
+asking, per file, how many tests fail or error, and the names of those in one file. The answers come from running the
+files. The hook now keeps up to 60 marked lines, each heading that ends in a colon with the line after it (minitest's
+"1) Failure:" then the test's name), besides the first 40 and last 20 lines. Forked from the three sessions, arms P and
+H, 36 forks; the measure and rule of section 24.

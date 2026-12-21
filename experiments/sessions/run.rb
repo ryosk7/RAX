@@ -110,6 +110,7 @@ module Sessions
             when "d" then Dir.mktmpdir { |r| Chains.discovery_tasks(ChainsRun.project(r)) }
             when "r" then Chains.read_tasks(info["dir"])
             when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
+            when "t" then JSON.parse(File.read(File.join(RESULTS, "test-tasks.json")))
             when "v" then JSON.parse(File.read(File.join(RESULTS, "review-tasks.json")))
             else ChainsRun.tasks
             end)

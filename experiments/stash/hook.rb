@@ -5,7 +5,8 @@
 #   from Prism: every class, module, def and constant with its lines; for Markdown, the headings; otherwise the first
 #   lines) and reads the lines it needs with offset and limit.
 #   Bash output of 8,000 characters or more: the whole output is kept in .rax/stash/<id>.txt in the project; the model
-#   gets its first and last lines, the lines that report errors or failures, and the path.
+#   gets its first and last lines, up to 60 lines that report errors or failures (with the line after a heading
+#   that ends in a colon, as minitest's "1) Failure:"), and the path.
 # Everything else passes unchanged. Each replacement is appended to .rax/stash/log.jsonl.
 #   settings: {"hooks": {"PostToolUse": [{"matcher": "Read|Bash", "hooks": [{"type": "command",
 #              "command": "ruby experiments/stash/hook.rb"}]}]}}
@@ -17,6 +18,7 @@ module Stash
   LIMIT = 8_000
   HEAD = 40
   TAIL = 20
+  MARKED = 60
 
   module_function
 
@@ -87,12 +89,16 @@ module Stash
     rel = ".rax/stash/#{id}.txt"
     File.write(File.join(dir, rel), out)
     lines = out.lines
-    marked = lines[HEAD...-TAIL].to_a.each_with_index.filter_map do |l, i|
-      "#{HEAD + i + 1}: #{l.chomp[0, 200]}" if l.match?(/error|fail|exception|warning|expected/i)
-    end.first(20)
+    middle = lines[HEAD...-TAIL].to_a
+    marked = middle.each_with_index.flat_map do |l, i|
+      next [] unless l.match?(/error|fail|exception|warning|expected/i)
+
+      # A heading such as "12) Failure:" names its subject on the next line.
+      [i, (i + 1 if l.rstrip.end_with?(":") && i + 1 < middle.size)].compact
+    end.uniq.first(MARKED).map { "#{HEAD + _1 + 1}: #{middle[_1].chomp[0, 200]}" }
     shown = lines.first(HEAD).join +
             "\n[RAX] #{lines.size} lines (#{out.size} characters); all of it is in #{rel}. Shown: the first #{HEAD}, " \
-            "the last #{TAIL}#{marked.empty? ? '' : ', and these lines that report errors or failures'}. Read that " \
+            "the last #{TAIL}#{marked.empty? ? '' : ', and these lines from between that report errors or failures'}. Read that " \
             "file with offset and limit, or search it with Grep.\n" +
             (marked.empty? ? "" : marked.join("\n") + "\n") + "...\n" + lines.last(TAIL).join
     [response.merge("stdout" => shown), { kind: "bash", command: input["command"].to_s[0, 200], chars: out.size, shown: shown.size }]
