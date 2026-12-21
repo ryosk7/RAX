@@ -261,3 +261,18 @@ call. So every comparison of a CLAUDE.md arm against A (W and N of sections 9 an
 with the effect of having a CLAUDE.md at all. Redone against P, A with a CLAUDE.md of similar length and no
 instruction (`PLACEBO`): R against P on the 16 chains tasks, N against P0 (the same) on the 12 fast tasks, all 56
 runs at once. The rules of sections 10 and 14 apply with P in place of A.
+
+The result (`experiments/chains/results/placebo.jsonl`, `experiments/behind/results/placebo.jsonl`, 56 runs in 2.5
+minutes; with a CLAUDE.md in both arms the first calls now match: the same cache reads, writes within 350 tokens):
+
+- R against P, the 16 chains tasks: both succeeded in all; R cost less in 11 of 16, median ratio 0.87, total 1.05
+  USD against 1.18 (-11%), with 39 model calls against 46; it made 12 `rax ruby` calls. It passes: gathering the
+  facts in one Ruby program saves calls, and the saving is not the CLAUDE.md.
+- N against P0, the 12 fast tasks: both succeeded in all; N cost less in 10 of 12, median ratio 0.92, total 1.36
+  against 1.53. It fails the rule (median above 0.9): most of section 10's 15% was having a CLAUDE.md at all.
+
+So the guide's last paragraph is now R's instruction, not N's (`Setup::GUIDE`, this repository's CLAUDE.md). Of
+the earlier results against A without a CLAUDE.md, W's and N's savings are to be read with this; F lost even with
+the advantage; the map and the late map (sections 6 to 8) added no CLAUDE.md and stand. Still to check: that R's
+saving holds on tasks that are not questions, where the facts are a step toward an edit, and the 43% of chain steps
+that run commands, which `rax ruby` cannot start.

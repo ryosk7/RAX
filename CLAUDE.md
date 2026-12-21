@@ -13,6 +13,6 @@ each with `under: "dir"`, and `Code.rename(:old, :new)` renames a method's defin
 else. Keep knowledge worth reusing as Ruby in `.rax/<topic>.rb` (loaded at every session start); `keep "note"`
 keeps a short note for later sessions and after a compaction.
 
-Look at code by the lines you need (`grep -n` with context, `sed -n` with a line range), not at whole files.
-Open a file with Read only for the lines you are about to edit.
+When a task needs several facts from the code, gather them all in one `rax ruby` call, as one program, and
+print only the answers, not the files or lists you looked through.
 <!-- rax: end -->
