@@ -540,3 +540,16 @@ Decisions.add "D-0027", date: "2026-12-19", area: "global", status: "active", bu
     `mcp` gem and its dependencies. If a client without a shell needs RAX later, a separate gem (built on the official
     Ruby MCP SDK) can be a client of the same host without changing RAX.
 TEXT
+
+Decisions.add "D-0028", date: "2026-12-21", area: "global", status: "active", built: "done",
+              replaces: {"D-0025" => "hooks only carry context in and out"}, text: <<~'TEXT'
+  The hand-off hook, for those who choose it (the person, 2026-12-21, after the hand-off runs
+  [docs/design/ruby-behind.md 28-31]). This widens D-0025's "Hooks only carry context in and out (session start,
+  before compaction)"; the rest of D-0025 stands.
+
+  - A UserPromptSubmit hook, installed only with `rax setup claude --handoff`, may ask the model to do a turn in a
+    subagent once the context reaches 100k tokens (`RAX_HANDOFF_LIMIT`). It carries one paragraph in and nothing
+    else; the default setup does not install it.
+  - Measured: long fix tasks at 101k and 131k cost less in 12 of 16 pairs (medians 0.86, 0.81), success kept, a rule
+    from an earlier turn kept, turns 54% to 67% slower.
+TEXT

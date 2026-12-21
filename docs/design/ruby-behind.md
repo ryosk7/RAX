@@ -616,11 +616,11 @@ So far for the hand-off: at 100k tokens and over, Ruby's hook moves a turn's wor
 tasks it cost less in 12 of 16 pairs (medians 0.86 and 0.81), kept every run's success, kept a rule from an earlier
 turn, and made turns about half again as long. The bound on real sessions is about 20% of the main sessions' cost.
 
-## 31. Proposed: the hand-off in `rax setup`, for those who choose it
+## 31. The hand-off in `rax setup`, for those who choose it
 
-Not adopted: this needs the person's OK, as it widens D-0025 ("Hooks only carry context in and out (session start,
+Adopted by the person on 2026-12-21 as D-0028. It needed the person's OK, as it widens D-0025 ("Hooks only carry context in and out (session start,
 before compaction)") to a hook that runs at every prompt and changes how the model works, and as it makes turns
-slower. Ready on the branch `handoff-setup`, not on main:
+slower. What was built:
 
 - `core/lib/rax/handoff.rb`, `rax hook user-prompt-submit`: section 29's hook, with RAX's hook rules (it reads only
   the transcript, prints nothing below the limit, never fails the session, logs errors to $RAX_HOME/hook.log). The
@@ -629,7 +629,7 @@ slower. Ready on the branch `handoff-setup`, not on main:
   without `--handoff` setup writes what it wrote before. Claude Code only: the hook reads Claude Code's transcript.
 - Tests: test/core/handoff_test.rb, and test/plugin/setup_test.rb's hook only when asked.
 
-The decision it would add, for the person to take, change or refuse: "A UserPromptSubmit hook, installed only with
+The decision as added (D-0028, in short): "A UserPromptSubmit hook, installed only with
 `rax setup claude --handoff`, may ask the model to do a turn in a subagent once the context reaches 100k tokens. It
 carries one paragraph in and nothing else; the default setup does not install it. Measured: long fix tasks at 101k
 and 131k cost less in 12 of 16 pairs (medians 0.86, 0.81), success kept, turns 54% to 67% slower

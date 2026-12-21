@@ -4,7 +4,7 @@ require "json"
 require "rax/store"
 
 module Rax
-  # `rax hook user-prompt-submit` (docs/design/ruby-behind.md 27-31; proposed, not yet a decision): when the session's
+  # `rax hook user-prompt-submit` (D-0028, docs/design/ruby-behind.md 27-31): when the session's
   # context has reached LIMIT tokens, tells the model to do the turn's work in one subagent and finish from its report,
   # so the big history grows by a report instead of by the work. Ruby reads the context from the transcript: the last
   # model call's input, cache write and cache read. Below the limit it prints nothing, and it never fails the agent's

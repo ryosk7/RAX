@@ -37,6 +37,8 @@ and adds a short section on what `rax ruby` is for to `~/.claude/CLAUDE.md`. `ra
 (Codex asks you once to trust it) and the same section in `~/.codex/AGENTS.md`. Running it again rewrites them in
 place and keeps your other settings. To try RAX in one project first, run `rax setup claude --project` in it: the
 entries go into that project's `.claude/settings.local.json` (kept out of git) and the section into its `CLAUDE.md`.
+With `--handoff` (either form), setup also adds a UserPromptSubmit hook: once a session's context reaches 100k tokens,
+it asks Claude Code to do each turn in a subagent, which cost less on long tasks but makes turns slower (D-0028).
 A link to `bin/rax` on PATH works too (`ln -s /path/to/RAX/bin/rax ~/.local/bin/rax`). Another agent needs the same three things: `rax ruby` and `rax undo` run without
 a prompt and outside its sandbox, `rax hook session-start` at session start, and the section in its instructions.
 
