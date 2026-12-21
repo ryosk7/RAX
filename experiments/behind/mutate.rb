@@ -1,7 +1,9 @@
 # Picks the debugging tasks of the ruby-behind test (docs/design/ruby-behind.md 4) before any run: one-token
 # mutations of the code at commit a74e84e (its own tests pass there), found with Prism, shuffled with a fixed seed,
 # and kept when `make verify` then fails in 1 to 4 tests. Free: it runs no model. Writes mutations.json.
-#   ruby experiments/behind/mutate.rb
+# With BEHIND_FAST=1 (section 8): without test/core/recovery_test.rb (88 of the suite's ~100 seconds), another
+# seed, none of mutations.json's, written to fast.json.
+#   [BEHIND_FAST=1] ruby experiments/behind/mutate.rb
 require "json"
 require "prism"
 require "tmpdir"
@@ -17,6 +19,8 @@ SWAP = { "==" => "!=", "!=" => "==", "<" => "<=", "<=" => "<", ">" => ">=", ">="
          "last" => "first", "empty?" => "any?", "any?" => "empty?", "+" => "-", "-" => "+" }.freeze
 WANT = 12
 WORKERS = 4
+FAST = ENV["BEHIND_FAST"] == "1"
+DROP = "test/core/recovery_test.rb"
 
 def candidates(base)
   FILES.flat_map do |file|
@@ -63,10 +67,13 @@ root = Dir.mktmpdir("rax-mutate-")
 base = File.join(root, "base")
 FileUtils.mkdir_p(base)
 system("sh", "-c", "git -C #{REPO.dump} archive #{COMMIT} | tar -x -C #{base.dump}", exception: true)
-pool = candidates(base).shuffle(random: Random.new(7))
+FileUtils.rm_f(File.join(base, DROP)) if FAST
+used = JSON.parse(File.read(File.join(__dir__, "mutations.json"))).map { [_1["file"], _1["offset"]] }
+pool = candidates(base).shuffle(random: Random.new(FAST ? 11 : 7))
+pool.reject! { used.include?([_1["file"], _1["offset"]]) } if FAST
 kept = []
 lock = Mutex.new
-WORKERS.times.map do |w|
+(FAST ? 12 : WORKERS).times.map do |w|
   Thread.new do
     dir = File.join(root, "w#{w}")
     loop do
@@ -86,6 +93,6 @@ WORKERS.times.map do |w|
 end.each(&:join)
 FileUtils.rm_rf(root)
 kept.sort_by! { [_1["file"], _1["offset"]] }
-kept.each_with_index { |m, i| m["id"] = format("m%02d", i + 1) }
-File.write(File.join(__dir__, "mutations.json"), JSON.pretty_generate(kept) + "\n")
+kept.each_with_index { |m, i| m["id"] = format(FAST ? "f%02d" : "m%02d", i + 1) }
+File.write(File.join(__dir__, FAST ? "fast.json" : "mutations.json"), JSON.pretty_generate(kept) + "\n")
 puts "#{kept.size} mutations kept"

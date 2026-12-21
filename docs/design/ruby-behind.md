@@ -128,3 +128,12 @@ at a time, and `make verify` ran slower under the load (A and P took 260 to 1,08
 244): the agent then put the tests in the background and polled them, 1 to 5 waits a run in A, which added calls. L
 ran alone. So the comparisons with A and P of section 6, and section 6's own result, mix the map with the load.
 A fair test runs the arms alone, one run at a time, A and L alternating on the same task.
+
+## 8. The late map on new tasks, all at once
+
+To finish in minutes: twelve new mutations (`fast.json`, seed 11, none of section 4's) in the project without
+`test/core/recovery_test.rb` (88 of the suite's ~100 seconds), so `make verify` takes about 12 seconds, and all 24
+runs start together, A and L of a task side by side, so that any load falls on both arms alike (24 cores). Waits
+on background tests are counted to check it. Fixed before the runs: L stays if it succeeds in at least as many
+tasks as A; over the pairs where L gave the map and both succeeded, it costs less in at least two thirds with a
+median ratio L/A of 0.9 or less; and L's total over the twelve is not above A's.

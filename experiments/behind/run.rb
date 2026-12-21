@@ -32,7 +32,8 @@ module Behind
 
   module_function
 
-  def mutations = JSON.parse(File.read(File.join(__dir__, "mutations.json")))
+  FAST = ENV["BEHIND_FAST"] == "1" # section 8: fast.json, without test/core/recovery_test.rb
+  def mutations = JSON.parse(File.read(File.join(__dir__, FAST ? "fast.json" : "mutations.json")))
 
   def tree_digest(dir)
     Dir.glob("**/*", base: dir).sort.select { File.file?(File.join(dir, _1)) }
@@ -43,6 +44,7 @@ module Behind
     dir = File.join(root, "project")
     FileUtils.mkdir_p(dir)
     system("sh", "-c", "git -C #{REPO.dump} archive #{COMMIT} | tar -x -C #{dir.dump}", exception: true)
+    FileUtils.rm_f(File.join(dir, "test/core/recovery_test.rb")) if FAST
     path = File.join(dir, m["file"])
     bytes = File.binread(path)
     raise "mutation #{m['id']} does not match" unless bytes.byteslice(m["offset"], m["length"]) == m["from"].b

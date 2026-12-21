@@ -1,0 +1,157 @@
+[
+  {
+    "file": "core/lib/rax/canonical_json.rb",
+    "line": 168,
+    "offset": 6276,
+    "length": 1,
+    "from": "1",
+    "to": "2",
+    "failing": [
+      "Rax::CanonicalJSONTest#test_rfc8785_number_vectors",
+      "Rax::CanonicalJSONTest#test_property"
+    ],
+    "id": "f01"
+  },
+  {
+    "file": "core/lib/rax/canonical_json.rb",
+    "line": 200,
+    "offset": 7398,
+    "length": 2,
+    "from": "<=",
+    "to": "<",
+    "failing": [
+      "Rax::CanonicalJSONTest#test_rejected_inputs",
+      "Rax::CanonicalJSONTest#test_property"
+    ],
+    "id": "f02"
+  },
+  {
+    "file": "core/lib/rax/canonical_json.rb",
+    "line": 203,
+    "offset": 7494,
+    "length": 1,
+    "from": "0",
+    "to": "1",
+    "failing": [
+      "Rax::CanonicalJSONTest#test_property",
+      "Rax::CanonicalJSONTest#test_rfc8785_number_vectors"
+    ],
+    "id": "f03"
+  },
+  {
+    "file": "core/lib/rax/effects.rb",
+    "line": 131,
+    "offset": 5832,
+    "length": 4,
+    "from": "any?",
+    "to": "empty?",
+    "failing": [
+      "Rax::ScriptCapabilitiesTest#test_schema_violations_are_errors_without_an_intent"
+    ],
+    "id": "f04"
+  },
+  {
+    "file": "core/lib/rax/effects.rb",
+    "line": 144,
+    "offset": 6290,
+    "length": 4,
+    "from": "any?",
+    "to": "empty?",
+    "failing": [
+      "Rax::ScriptCapabilitiesTest#test_schema_violations_are_errors_without_an_intent"
+    ],
+    "id": "f05"
+  },
+  {
+    "file": "core/lib/rax/effects.rb",
+    "line": 157,
+    "offset": 7081,
+    "length": 2,
+    "from": "&&",
+    "to": "||",
+    "failing": [
+      "Rax::ScriptCapabilitiesTest#test_schema_violations_are_errors_without_an_intent",
+      "Rax::ScriptCapabilitiesTest#test_concurrently_journals_one_batch_in_a_fixed_order"
+    ],
+    "id": "f06"
+  },
+  {
+    "file": "core/lib/rax/effects.rb",
+    "line": 203,
+    "offset": 8931,
+    "length": 2,
+    "from": "==",
+    "to": "!=",
+    "failing": [
+      "Rax::ScriptCapabilitiesTest#test_schema_violations_are_errors_without_an_intent",
+      "Rax::ScriptCapabilitiesTest#test_errors_in_a_child_reach_the_snippet"
+    ],
+    "id": "f07"
+  },
+  {
+    "file": "core/lib/rax/loop.rb",
+    "line": 90,
+    "offset": 3678,
+    "length": 2,
+    "from": "==",
+    "to": "!=",
+    "failing": [
+      "Rax::LoopTest#test_a_scripted_session_runs_to_finish"
+    ],
+    "id": "f08"
+  },
+  {
+    "file": "core/lib/rax/loop.rb",
+    "line": 130,
+    "offset": 5082,
+    "length": 1,
+    "from": "1",
+    "to": "2",
+    "failing": [
+      "Rax::LoopTest#test_the_conversation_is_rebuilt_from_the_journal"
+    ],
+    "id": "f09"
+  },
+  {
+    "file": "core/lib/rax/loop.rb",
+    "line": 217,
+    "offset": 8729,
+    "length": 2,
+    "from": "==",
+    "to": "!=",
+    "failing": [
+      "Rax::LoopTest#test_a_scripted_session_runs_to_finish",
+      "Rax::LoopTest#test_observations_reach_the_model",
+      "Rax::LoopTest#test_state_carries_across_turns_and_failures_restore_it"
+    ],
+    "id": "f10"
+  },
+  {
+    "file": "core/lib/rax/loop.rb",
+    "line": 346,
+    "offset": 15029,
+    "length": 2,
+    "from": "==",
+    "to": "!=",
+    "failing": [
+      "Rax::LoopTest#test_observations_reach_the_model",
+      "Rax::LoopTest#test_a_denied_effect_is_observed"
+    ],
+    "id": "f11"
+  },
+  {
+    "file": "core/lib/rax/recovery.rb",
+    "line": 61,
+    "offset": 2933,
+    "length": 2,
+    "from": "==",
+    "to": "!=",
+    "failing": [
+      "Rax::LoopTest#test_a_scripted_session_runs_to_finish",
+      "Rax::LoopTest#test_the_conversation_is_rebuilt_from_the_journal",
+      "Rax::LoopTest#test_a_denied_effect_is_observed",
+      "Rax::LoopTest#test_observations_reach_the_model"
+    ],
+    "id": "f12"
+  }
+]
