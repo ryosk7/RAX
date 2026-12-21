@@ -102,3 +102,7 @@ and covered by `test/ruby/test_box.rb`:
   does, and the image leaves a box out (stock 4.0.10 and master name them the same broken way).
 - A restricted box ran its top level with the root box's main object, shared by every box, and its
   `TOPLEVEL_BINDING` had none of main's private methods (`define_method`, `include`, ...).
+- A session image whose value's class had changed since it was made (a class loaded at boot, such as the guest's
+  `Code::Hits`, that stopped being an Array) failed to load as a whole, and the session lost all its values. The
+  loader now leaves out only the values whose class is gone or no longer of their kind, and what holds them, and
+  names them in what it returns (commit `3cdce34`).
