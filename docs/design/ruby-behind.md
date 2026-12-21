@@ -219,5 +219,5 @@ or more are 15%, 32 KB or more 1%. Most of it is the working out after short res
 test's output is followed by the most output.
 
 So the model does not spend its cost reading much; it spends it thinking after each short result of running
-something. The 17% for design documents in one journal run (section 9's figures) was that task's, which asked for
+something. The 17% for design documents in the first default run of the journal task (`experiments/long`) was that task's, which asked for
 them. Nothing here is a large read that Ruby could compute instead.
