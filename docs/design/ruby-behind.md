@@ -335,3 +335,10 @@ passes if it succeeds in at least as many forks as P and, over the pairs where b
 two thirds with a median ratio K/P of 0.9 or less; the ratios are also given by history size, where the expectation
 is that K's effect grows with the context. The first call of each fork, which reads the same history in both arms,
 is reported apart to check that the arms start alike.
+
+How it ran: the warm-up recorded the context as 0 (the call helper returns symbol keys), so all three sessions took
+the 40 turns, ending at 94k, 101k and 131k tokens (2.0 to 2.7 USD each; `total_cost_usd` of a resumed run is the
+session's running total). The smaller sizes are copies of a session cut before the first prompt past a size
+(`run.rb cut`): 41k (the first turn past 30k reads a large file). A test fork resumed the cut copy with its history
+read from the cache (41,309 tokens on the first call). The forks run from 41k, 101k and 131k, and their cost is
+weighed from their own calls (new input 1, cache write 1.25, cache read 0.1, output 5), not `total_cost_usd`.

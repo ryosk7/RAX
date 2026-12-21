@@ -1,0 +1,249 @@
+{
+  "label": "h30",
+  "target": 30000,
+  "dir": "/tmp/rax-sess-20261221-7207-nkzc1z/project",
+  "session_id": "77b9f079-ad4d-4596-81fc-e3f8296da2d3",
+  "context": 0,
+  "turns": [
+    {
+      "prompt": "Read core/lib/rax/script/interpreter.rb and tell me in two sentences what it is ",
+      "cost_usd": 0.2241008,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: List every call site of a method ",
+      "cost_usd": 0.27611779999999997,
+      "calls": 3,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/methods.rb and tell me in two sentences what it is for.",
+      "cost_usd": 0.3133702,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: List every call site of a method ",
+      "cost_usd": 0.3522674,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/loop.rb and tell me in two sentences what it is for.",
+      "cost_usd": 0.44705419999999996,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: How many test methods (`def test_",
+      "cost_usd": 0.48222479999999995,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/snapshot.rb and tell me in two sentences what it is for",
+      "cost_usd": 0.5613551999999999,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: Where is the method `encode_at` d",
+      "cost_usd": 0.5969665999999999,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/parser.rb and tell me in two sentences what it is for.",
+      "cost_usd": 0.6471541999999999,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: What is the value of the constant",
+      "cost_usd": 0.687997,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/effects.rb and tell me in two sentences what it is for.",
+      "cost_usd": 0.7621709999999999,
+      "calls": 3,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: List every call site of a method ",
+      "cost_usd": 0.7976608,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/effects/handler.rb and tell me in two sentences what it is for",
+      "cost_usd": 0.8668321999999999,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: Where is the method `write_hash` ",
+      "cost_usd": 0.9105435999999999,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/canonical_json.rb and tell me in two sentences what it is for.",
+      "cost_usd": 0.9818752,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: List every call site of a method ",
+      "cost_usd": 1.0222612,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/value.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.093718,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: Run `ruby -W0 -Itest -Icore/lib t",
+      "cost_usd": 1.1466798,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/journal.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.2159182,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Answer these questions about this project.\nq1: How many test methods (`def test_",
+      "cost_usd": 1.270883,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/errors.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.3377226,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.4029935999999998,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/model/openai_compatible.rb and tell me in two sentences what i",
+      "cost_usd": 1.4688559999999997,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/keyed.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.5378697999999997,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/observation.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.6063323999999997,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/audit.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.6740783999999995,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/http_transport.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.7422831999999995,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/effect_request.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.8101777999999995,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/model.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.8777833999999993,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/display.rb and tell me in two sentences what it is for.",
+      "cost_usd": 1.9472391999999992,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/recovery.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.0158039999999993,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/changes.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.0829745999999996,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/effects/recording.rb and tell me in two sentences what it is f",
+      "cost_usd": 2.1503195999999996,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/session_keys.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.2184549999999996,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/script/format.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.3356593999999995,
+      "calls": 3,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/vault.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.4068337999999994,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/cli.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.4776715999999994,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/session.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.5498093999999996,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/blob_store.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.6200185999999994,
+      "calls": 2,
+      "context": 0
+    },
+    {
+      "prompt": "Read core/lib/rax/sse.rb and tell me in two sentences what it is for.",
+      "cost_usd": 2.6912365999999994,
+      "calls": 2,
+      "context": 0
+    }
+  ]
+}

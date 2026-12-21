@@ -6,12 +6,15 @@
 # the same project, as the tasks change no file; the arms differ only in a paragraph at the end of the task prompt,
 # so the history before the fork, and its cache, is the same for both.
 #   ruby experiments/sessions/run.rb warm LABEL TOKENS        grow a session; writes results/warm-LABEL.json
+#   ruby experiments/sessions/run.rb cut FROM LABEL TOKENS    a copy of warm-FROM's session cut before the first
+#                                                           prompt where the context had reached TOKENS
 #   ruby experiments/sessions/run.rb fork LABEL ARM TASK OUT  one fork; appends to results/OUT.jsonl
 # Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH).
 require "json"
 require "open3"
 require "fileutils"
 require "tmpdir"
+require "securerandom"
 require_relative "../chains/run"
 
 module Sessions
@@ -40,7 +43,7 @@ module Sessions
     out, err, = Open3.capture3(env, "timeout", "900", *cmd, chdir: dir)
     events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
     result = events.find { _1["type"] == "result" } || {}
-    calls = G5P.claude_calls(events)
+    calls = G5P.claude_calls(events).map { _1.transform_keys(&:to_s) }
     [result, calls, events, err]
   end
 
@@ -73,6 +76,29 @@ module Sessions
     puts JSON.generate(info.slice(:label, :target, :context, :session_id).merge(turns: turns.size))
   end
 
+  def session_file(sid) = Dir.glob(File.expand_path("~/.claude/projects/*/#{sid}.jsonl")).first
+
+  def cut(from, label, target)
+    info = JSON.parse(File.read(File.join(RESULTS, "warm-#{from}.json")))
+    path = session_file(info["session_id"])
+    lines = File.readlines(path)
+    ctx = 0
+    at = lines.each_index.find do |i|
+      j = JSON.parse(lines[i]) rescue next
+      if j["type"] == "assistant" && (u = j.dig("message", "usage"))
+        ctx = u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i
+      end
+      prompt = j["type"] == "user" && j.dig("message", "content").is_a?(String)
+      prompt && ctx >= target
+    end or abort "the session never reached #{target}"
+    sid = SecureRandom.uuid
+    File.write(File.join(File.dirname(path), "#{sid}.jsonl"), lines[0...at].join.gsub(info["session_id"], sid))
+    File.write(File.join(RESULTS, "warm-#{label}.json"),
+               JSON.pretty_generate(info.merge("label" => label, "target" => target, "session_id" => sid, "context" => ctx,
+                                               "cut_from" => from, "turns" => nil)))
+    puts JSON.generate(label:, context: ctx, session_id: sid)
+  end
+
   def fork(label, arm, task_id, out)
     info = JSON.parse(File.read(File.join(RESULTS, "warm-#{label}.json")))
     task = ChainsRun.tasks.find { _1["id"] == task_id }
@@ -96,6 +122,7 @@ module Sessions
     case argv
     in ["warm", label, tokens] then warm(label, Integer(tokens))
     in ["fork", label, arm, task, out] then fork(label, arm, task, out)
+    in ["cut", from, label, tokens] then cut(from, label, Integer(tokens))
     else abort "usage: run.rb warm LABEL TOKENS | fork LABEL ARM TASK OUT"
     end
   end
