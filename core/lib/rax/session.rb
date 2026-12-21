@@ -11,6 +11,7 @@ require "rax/limits"
 require "rax/observation"
 require "rax/ruby_install"
 require "rax/store"
+require "rax/work"
 
 module Rax
   VERSION = "0.1.0"
@@ -208,6 +209,7 @@ module Rax
         raise error
       end
       @guest = start_guest
+      @work_sent = 0 # a new guest has none of the record yet
       load_knowledge
       restore(reason)
       @guest
@@ -308,6 +310,7 @@ module Rax
       @codes[turn] = code
       journal(:turn_begin, turn: turn, code_ref: blob(code))
       frame = { "t" => "run", "turn" => turn, "code" => code, "soft_ms" => soft, "value_chars" => @limits.value_chars,
+                "work" => work_for_guest,
                 "snapshot_ms" => [@limits.hard_extra_ms / 2, 1000].max, "snapshot_bytes" => @limits.snapshot_bytes }
       reply = begin
         @guest.request(frame, timeout_ms: soft + @limits.hard_extra_ms)
@@ -319,6 +322,15 @@ module Rax
         return killed(turn, "broken_frame")
       end
       finish(turn, code, reply, background)
+    end
+
+    # The steps of the record the guest has not seen yet (rax-memory.md 4).
+    def work_for_guest
+      steps = Work::Log.new(@store).guest_steps(@work_sent || 0)
+      @work_sent = steps.last["id"] unless steps.empty?
+      steps
+    rescue SystemCallError, JournalCorrupt, JSON::ParserError
+      []
     end
 
     def soft_ms(timeout_s)

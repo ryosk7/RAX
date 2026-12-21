@@ -4,6 +4,7 @@ require "json"
 require "rax/store"
 require "rax/knowledge"
 require "rax/terminal"
+require "rax/work_index"
 
 module Rax
   # `rax hook session-start` (design 10.1): tells the model in a few lines what the project's Ruby session holds.
@@ -12,6 +13,8 @@ module Rax
   module Hook
     MAX_LINES = 40
     MAX_ITEMS = 12
+    # Every new context of a project with recorded work starts from the work's index (rax-memory.md 10).
+    WORK_SOURCES = %w[startup clear resume compact].freeze
 
     module_function
 
@@ -25,9 +28,23 @@ module Rax
         end
         dir = input.is_a?(Hash) && input["cwd"].is_a?(String) ? input["cwd"] : (env["CLAUDE_PROJECT_DIR"] || Dir.pwd)
         project = Store.project_root(dir)
-        index = Store.new(home, project).read_index
-        text = summary(index, Knowledge.note(project))
+        store = Store.new(home, project)
+        text = summary(store.read_index, Knowledge.note(project))
+        work = WORK_SOURCES.include?(input["source"]) ? Work::Index.text(Work::Log.new(store), session: input["session_id"]) : ""
+        text = [work, text].reject(&:empty?).join("\n")
         stdout.write(JSON.generate(output(text)) + "\n") unless text.empty?
+      rescue StandardError => e
+        log(home, e)
+      end
+      0
+    end
+
+    # `rax record`: one hook event into the record of the work. Never fails the agent's session.
+    def record(stdin: $stdin, env: ENV)
+      home = Store.home(env)
+      begin
+        input = JSON.parse(stdin.read.to_s)
+        Work.record(input, home: home) if input.is_a?(Hash)
       rescue StandardError => e
         log(home, e)
       end
@@ -73,7 +90,7 @@ module Rax
     def log(home, error)
       Dir.mkdir(home, 0o700) unless File.directory?(home)
       File.open(File.join(home, "hook.log"), File::WRONLY | File::APPEND | File::CREAT, 0o600) do |f|
-        f.puts("#{Time.now.utc.strftime('%FT%TZ')} session-start: #{error.class}: #{error.message}")
+        f.puts("#{Time.now.utc.strftime('%FT%TZ')} hook: #{error.class}: #{error.message}")
       end
     rescue SystemCallError
       nil

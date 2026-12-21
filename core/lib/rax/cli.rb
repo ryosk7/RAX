@@ -16,6 +16,9 @@ module Rax
         stop [dir]            stop the host of the project at dir, so the next call starts one with the current code
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
         hook session-start    print the project's session summary (the agents' SessionStart hook)
+        record                record one hook event (JSON on stdin) in the record of the work
+        work [list [N]|show ID|find REGEXP|off|on]
+                              read the record of the work in this project, or stop and resume recording it
         doctor                check the requirements and run a contained test turn
         reset [dir]           archive the session of the project at dir (default: here) and start empty
         version               print the version
@@ -39,14 +42,22 @@ module Rax
         case rest
         in ["codex"] then Setup.codex
         in ["claude"] then Setup.claude
-        in ["claude", "--project", *dir] if dir.size <= 1 then Setup.claude_project(Store.project_root(dir.first || Dir.pwd))
+        in ["claude", "--project", *dir] if dir.size <= 1
+          Setup.claude_project(Store.project_root(dir.first || Dir.pwd))
         else usage
         end
       when "hook"
-        return usage unless rest == ["session-start"]
-
         require "rax/hook"
-        Hook.session_start
+        case rest
+        in ["session-start"] then Hook.session_start
+        else usage
+        end
+      when "record"
+        require "rax/hook"
+        Hook.record
+      when "work"
+        require "rax/work_cli"
+        WorkCLI.main(rest)
       when "doctor"
         require "rax/doctor"
         Doctor.run

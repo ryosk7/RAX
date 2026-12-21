@@ -52,9 +52,14 @@ module Rax
         2.times { assert_equal 0, Setup.claude(home: home, out: StringIO.new) }
         settings = JSON.parse(File.read(File.join(home, "settings.json")))
         assert_equal "x", settings["model"]
-        assert_equal ["Read", "Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
-        assert_equal ["rax ruby *", "rax undo *"], settings.dig("sandbox", "excludedCommands")
+        assert_equal ["Read", "Bash(rax ruby *)", "Bash(rax undo *)", "Bash(rax work *)"], settings.dig("permissions", "allow")
+        assert_equal ["rax ruby *", "rax undo *", "rax work *"], settings.dig("sandbox", "excludedCommands")
         assert_equal HOOK, settings.dig("hooks", "SessionStart")
+        Setup::WORK_HOOKS.each do |event, command|
+          assert_equal [{ "hooks" => [{ "type" => "command", "command" => command, "timeout" => 10 }] }],
+                       settings.dig("hooks", event), event
+        end
+        assert_nil settings["autoCompactWindow"]
         assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
       end
     end
@@ -69,7 +74,7 @@ module Rax
         File.write(File.join(project, "CLAUDE.md"), "# project\n")
         2.times { assert_equal 0, Setup.claude_project(project, out: StringIO.new) }
         settings = JSON.parse(File.read(File.join(project, ".claude", "settings.local.json")))
-        assert_equal ["Bash(rax ruby *)", "Bash(rax undo *)"], settings.dig("permissions", "allow")
+        assert_equal ["Bash(rax ruby *)", "Bash(rax undo *)", "Bash(rax work *)"], settings.dig("permissions", "allow")
         assert_equal HOOK, settings.dig("hooks", "SessionStart")
         guide = File.read(File.join(project, "CLAUDE.md"))
         assert guide.start_with?("# project\n\n")
@@ -78,6 +83,20 @@ module Rax
         assert_equal 1, exclude.count(".claude/settings.local.json")
         status, = Open3.capture2("git", "-C", project, "status", "--porcelain")
         assert_equal ["?? CLAUDE.md"], status.lines.map(&:chomp)
+      end
+    end
+
+    # RAX replaces the context, it never compacts it: setup leaves the compaction window alone and has no option for it.
+    def test_setup_never_sets_the_compaction_window
+      require "rax/setup"
+      require "rax/cli"
+      require "tmpdir"
+      require "stringio"
+      Dir.mktmpdir do |home|
+        Setup.claude(home: home, out: StringIO.new)
+        assert_nil JSON.parse(File.read(File.join(home, "settings.json")))["autoCompactWindow"]
+        refute Setup::WORK_HOOKS.key?("PreCompact")
+        capture_io { assert_equal 2, CLI.main(["setup", "claude", "--window", "100000"]) }
       end
     end
 

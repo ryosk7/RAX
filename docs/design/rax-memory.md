@@ -1,9 +1,9 @@
-# RAX memory: the session in place of the context (withdrawn)
+# RAX memory: the session in place of the context
 
-Status: withdrawn, replaced by `fewer-calls.md`. Built, then removed: the long-work test (`experiments/long/results.md`) showed that an early
-compaction window, the only way this design had to drop the context, made the work cost more (2.2 to 4.6 times the
-default arm), and the record and its index only reduced that loss. The replay estimate of section 6 was wrong. The
-proposal as it was:
+Status: under test (section 10). The early compaction window of sections 6 to 8 was built and withdrawn: it made
+the work cost 2.2 to 4.6 times the default arm (`experiments/long/results.md`), and the replay estimate of section 6
+was wrong. Section 10 tests what was meant instead: the context replaced by a new session, without compaction. The
+first proposal as it was:
 
 ## 1. Why
 
@@ -144,3 +144,20 @@ must stay under the cap), and the replay of section 1 with that size.
 This replaces the handle idea of `rax-runtime.md` section 2 (outputs kept as objects) with the record, which keeps
 every output without changing any tool. `Code`, the decisions in Ruby and the rules are left as they are until this
 is decided.
+
+## 10. The context replaced, not compacted
+
+Sections 6 to 8 dropped the context by compacting it early: a summary the model writes, which is the compression
+this design meant to avoid, and which cost more. What was meant is a new session: the context is not shortened, it
+is thrown away, and the new one starts from the record (section 5), which no model wrote.
+
+- Built: the record of section 3 (prompts and tool calls; no compaction steps, no PreCompact instructions), `rax
+  work`, `Work` in the guest, and the index at every session start of a project with recorded work (`startup`,
+  `clear`, `resume`, `compact`). `rax setup` never sets the compaction window and has no option for it.
+- In use, the person ends a session (`/clear` or a new one) when a piece of work is done; Claude Code cannot be made
+  to do that by a hook.
+- The test (`experiments/long/run.rb`, arm M): the journal task, arm R's setup, and every session ends after 8
+  turns (`--max-turns 8`, about 80k tokens of context in arm A's runs); the next one is a fresh `claude -p` whose
+  only prompt is to go on, so all it knows comes from the index, the files and `rax work`. Three runs. Fixed before
+  the runs: M is kept only if all three succeed and its mean cost is below both arm A's (2.41 USD) and arm R's
+  (2.62 USD) by more than A's spread (0.45 USD). Otherwise the record and the index are removed again.

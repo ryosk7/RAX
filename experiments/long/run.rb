@@ -4,11 +4,13 @@
 # fewer-calls.md 4.
 #   A  Claude Code's defaults
 #   B  autoCompactWindow 100,000 (Claude Code's own compaction only)
+#   M  R, with the context replaced instead of growing: every session ends after TURNS turns and a new one goes on,
+#      starting from the index of the record of the work (rax-memory.md 10); never compacted
 #   R  what `rax setup claude` writes, with its guide as the system prompt (docs/design/fewer-calls.md); arm C, RAX
 #      memory, ran at commit 7c9220e and was removed with that design
 # A task is a past commit of this repository: the project is its parent with the commit's tests, the prompt asks to
 # make them pass, and success is `make verify` passing with test/ unchanged. Usage, from the repository root:
-#   ruby experiments/long/run.rb A|B|R LABEL [task ids...]
+#   ruby experiments/long/run.rb A|B|R|M LABEL [task ids...]
 # Results: one JSON line per run in experiments/long/results/LABEL.jsonl.
 
 require "json"
@@ -25,6 +27,10 @@ module Long
   BUDGET_USD = Float(ENV.fetch("LONG_BUDGET_USD", "60"))
   MODEL = ENV.fetch("LONG_MODEL", "opus")
   WINDOW = 100_000
+  TURNS = 8
+  SESSIONS = 10
+  CONTINUE = "Continue the work in this project. RAX gave you the index of its record above: the task is its " \
+             "first prompt. Do not start over; finish the task."
   TOOLS = %w[Bash Read Write Edit MultiEdit Glob Grep TodoWrite Task].freeze
 
   # Chosen before any run (rax-memory.md 8): commits that add code and tests, whose tests fail on the parent and
@@ -70,7 +76,7 @@ module Long
   def settings(arm)
     s = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
     s["autoCompactWindow"] = WINDOW if arm == "B"
-    Rax::Setup.claude_settings!(s) if arm == "R"
+    Rax::Setup.claude_settings!(s) if %w[R M].include?(arm)
     s
   end
 
@@ -95,15 +101,32 @@ module Long
     tests = tree_digest(File.join(dir, "test"))
     env = { "RAX_HOME" => File.join(root, "rax-home"),
             "PATH" => [File.dirname(STOCK_RUBY), File.join(REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
-    cmd = ["claude", "-p", prompt(commit), "--output-format", "stream-json", "--verbose", "--model", MODEL,
-           "--setting-sources", "project", "--no-session-persistence", "--settings", JSON.generate(settings(arm)),
-           "--allowedTools", TOOLS.join(",")]
-    cmd += ["--append-system-prompt", Rax::Setup::GUIDE] if arm == "R"
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    out, err, status = Open3.capture3(env, "timeout", TIMEOUT.to_s, *cmd, chdir: dir)
-    events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
-    result = events.find { _1["type"] == "result" } || {}
-    u = result["usage"].is_a?(Hash) ? result["usage"] : {}
+    sessions = []
+    loop do
+      text = sessions.empty? ? prompt(commit) : CONTINUE
+      cmd = ["claude", "-p", text, "--output-format", "stream-json", "--verbose", "--model", MODEL,
+             "--setting-sources", "project", "--no-session-persistence", "--settings", JSON.generate(settings(arm)),
+             "--allowedTools", TOOLS.join(",")]
+      cmd += ["--append-system-prompt", Rax::Setup::GUIDE] if %w[R M].include?(arm)
+      cmd += ["--max-turns", TURNS.to_s] if arm == "M"
+      left = TIMEOUT - (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started)
+      break if left < 60
+
+      out, err, status = Open3.capture3(env, "timeout", left.round.to_s, *cmd, chdir: dir)
+      evs = out.each_line.filter_map { JSON.parse(_1) rescue nil }
+      sessions << { events: evs, err:, status:, result: evs.find { _1["type"] == "result" } || {} }
+      break unless arm == "M" && sessions.last[:result]["subtype"] == "error_max_turns" && sessions.size < SESSIONS
+    end
+    events = sessions.flat_map { _1[:events] }
+    err = sessions.map { _1[:err] }.join
+    status = sessions.last[:status]
+    result = sessions.last[:result].merge(
+      "total_cost_usd" => sessions.sum { _1[:result]["total_cost_usd"].to_f },
+      "num_turns" => sessions.sum { _1[:result]["num_turns"].to_i },
+      "usage" => %w[input_tokens cache_creation_input_tokens cache_read_input_tokens output_tokens].to_h { |k| [k, sessions.sum { _1[:result].dig("usage", k).to_i }] },
+      "modelUsage" => sessions.map { _1[:result]["modelUsage"] || {} }.reduce({}) { |a, m| a.merge(m) { |_, x, y| x.merge(y) { |_, p, q| p.is_a?(Numeric) ? p + q : q } } })
+    u = result["usage"]
     verify, = Open3.capture2e({ "PATH" => env["PATH"] }, "make", "verify", "RUBY=#{STOCK_RUBY}", chdir: dir)
     passed = verify.lines.grep(/^\d+ runs, /).last.to_s
     unchanged = tree_digest(File.join(dir, "test")) == tests
@@ -115,7 +138,7 @@ module Long
       cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i, model_calls: calls.size,
       max_call: calls.map { _1[:input] + _1[:cache_write] + _1[:cache_read] }.max,
       compactions: events.count { _1["type"] == "system" && _1["subtype"].to_s.include?("compact") },
-      model_usage: result["modelUsage"], calls_before_edit: calls_before_edit(events),
+      sessions: sessions.size, model_usage: result["modelUsage"], calls_before_edit: calls_before_edit(events),
       rax_ruby_calls: events.flat_map { G5P.claude_steps(_1) }.count { _1.match?(/\ABash: .*\brax ruby\b/m) },
       seconds: (Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).round, calls:,
       steps: events.flat_map { G5P.claude_steps(_1) }, answer: result["result"].to_s[0, 800], stderr: err[0, 500] }
@@ -126,7 +149,7 @@ module Long
 
   def main(argv)
     arm, label, *ids = argv
-    raise ArgumentError, "usage: run.rb A|B|R LABEL [#{TASKS.keys.join("|")}...]" unless %w[A B R].include?(arm) && label
+    raise ArgumentError, "usage: run.rb A|B|R LABEL [#{TASKS.keys.join("|")}...]" unless %w[A B R M].include?(arm) && label
 
     ids = TASKS.keys if ids.empty?
     out = File.join(__dir__, "results", "#{label}.jsonl")
@@ -136,7 +159,7 @@ module Long
       abort "stopped: #{spent.round(2)} USD spent, over the budget of #{BUDGET_USD}" if spent > BUDGET_USD
       line = run_one(arm, id)
       File.open(out, "a") { |f| f.puts(JSON.generate(line)) }
-      puts JSON.generate(line.slice(:task, :arm, :success, :verify, :turns, :model_calls, :max_call, :compactions,
+      puts JSON.generate(line.slice(:task, :arm, :success, :verify, :turns, :model_calls, :max_call, :compactions, :sessions,
                                     :calls_before_edit, :rax_ruby_calls, :input, :cost_usd, :seconds))
       $stdout.flush
       spent += line[:cost_usd].to_f
