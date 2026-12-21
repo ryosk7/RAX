@@ -342,3 +342,11 @@ session's running total). The smaller sizes are copies of a session cut before t
 (`run.rb cut`): 41k (the first turn past 30k reads a large file). A test fork resumed the cut copy with its history
 read from the cache (41,309 tokens on the first call). The forks run from 41k, 101k and 131k, and their cost is
 weighed from their own calls (new input 1, cache write 1.25, cache read 0.1, output 5), not `total_cost_usd`.
+
+The result (`experiments/sessions/results/forks.jsonl`, 36 forks in 30 seconds): every fork succeeded; at 41k, 101k
+and 131k tokens K weighed 1% less than P (median ratio 0.99 at each size, 13 of 18 pairs lower), and both arms made
+the same 12 calls at each size: two a task, one tool call and the answer. The first calls match (28,058 and 28,309
+at 41k), so the forks start alike and the long history is read from the cache as intended. K fails, but the test
+could not show anything: after the fork the tasks leave no chain to fold. The session is long; the task is not
+the kind that makes chains. Next: tasks that have to find something before they can look it up (the method is
+known only from a search's result), as 27% of the transcripts' chain calls do.
