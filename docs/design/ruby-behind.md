@@ -659,3 +659,37 @@ experiments/handoff/hook.rb), same eight tasks. All 8 succeeded; P $1.91, Q $1.0
 median 0.47. The subagents cost under a cent a run; what is left is the main session. The one dearer pair (h30 x05,
 1.17) is the main model checking Haiku's fix, finding it incomplete and fixing it itself (7 main calls): the check
 is what kept the success. Time: P 790 s, R 1,318 s, Q 1,222 s.
+
+## 33. The measure fixed, and every session experiment judged again in dollars
+
+Two more faults in the measure of sections 18 to 32, found by checking the run records against Claude Code's
+transcripts: the records undercount the main session's output too (about 2,000 tokens a run in the transcripts,
+12 to 750 in the records), as `G5P.claude_calls` took usage from the stream, where a call's output is a snapshot;
+and they miss some subagent calls entirely (93 recorded, 109 in the transcripts). Calls, inputs, cache reads and
+cache writes were right. With output at five times input, about a fifth of each run's dollars was missing.
+
+Fixed: `G5P.claude_calls` takes each call's final message from the session's transcripts (`G5P.final_usage`,
+`G5P.session_transcripts`), with the whole output, the cache writes by lifetime and the model, in all five runners;
+`G5P.usd` prices a call. `experiments/transcripts/rejudge.rb OUT A B` judges any results file in dollars: it finds each
+run's own calls in the transcripts by their inputs, writes and reads, takes all its session's subagent messages, and
+leaves the first main call out. On the hand-off it gives what `true_cost.rb` gives from the copies' directories
+(P $1.91, R $2.29). `experiments/sessions/judge.rb` is superseded. Every session run was found again:
+
+| Results | Arms | Earlier verdict | In dollars |
+|---|---|---|---|
+| forks | P, K (batch) | noise | K lower in 12 of 18, median 0.97, -3% to -9% |
+| discovery | P, K | -1% | K lower in 10 of 15, median 0.95 |
+| deleg | P, D (delegate) | D fails, median 1.09 | D lower in 0 of 18, median 1.99 |
+| review | P, H (stash hook) | H fails, median 1.04 | H lower in 5 of 18, median 1.07 |
+| stash | P, H | no firing | H lower in 7 of 12, median 0.98 |
+| tests | P, H (never fired) | noise | H lower in 5 of 18, median 1.11 |
+| work | P, W (gather in one agent) | W -24% to -32%, 11 of 12 | W lower in 5 of 12, median 1.11 |
+| workR | P, R (hand-off) | R -17%, -7% | R lower in 0 of 8, median 1.22 |
+| note | P, R | R -23%, -12% | R lower in 2 of 8, median 1.10 |
+| workQ | P, Q (Haiku hand-off) | - | Q lower in 7 of 8, median 0.46, -54% and -37% |
+
+`tests` is the noise floor: H never changed anything there, and still its median is 1.11 with 5 of 18 lower; a
+median within about ten percent of 1 shows nothing. On that floor, W's and R's savings were the measure's: they
+cut cheap cache reads and added output. Only Q, the subagent on Haiku, saves money beyond noise. The chains results
+(`experiments/chains/results`) cannot be judged again: their temporary projects and transcripts are gone; they were
+judged in weights with most output missing.

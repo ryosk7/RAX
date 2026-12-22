@@ -130,7 +130,7 @@ module Long
     verify, = Open3.capture2e({ "PATH" => env["PATH"] }, "make", "verify", "RUBY=#{STOCK_RUBY}", chdir: dir)
     passed = verify.lines.grep(/^\d+ runs, /).last.to_s
     unchanged = tree_digest(File.join(dir, "test")) == tests
-    calls = G5P.claude_calls(events)
+    calls = G5P.claude_calls(events, G5P.final_usage(sessions.flat_map { G5P.session_transcripts(_1[:result]["session_id"]) }))
     { task: id, commit:, arm:, model: MODEL, exit: status.exitstatus,
       success: passed.match?(/ 0 failures, 0 errors/) && unchanged, tests_unchanged: unchanged, verify: passed.strip,
       is_error: result["is_error"], turns: result["num_turns"], cost_usd: result["total_cost_usd"],

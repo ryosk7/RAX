@@ -132,7 +132,7 @@ module Behind
     passed = verify.lines.grep(/^\d+ runs, /).last.to_s
     unchanged = tree_digest(File.join(dir, "test")) == tests
     steps = events.flat_map { G5P.claude_steps(_1) }
-    calls = G5P.claude_calls(events)
+    calls = G5P.claude_calls(events, G5P.final_usage(G5P.session_transcripts(result["session_id"])))
     traces = File.file?(log) ? File.readlines(log).count { _1.include?("additionalContext") || _1.include?("\"tool\"") } : 0
     { mutation: m["id"], arm:, model: MODEL, exit: status.exitstatus,
       success: passed.match?(/ 0 failures, 0 errors/) && unchanged, tests_unchanged: unchanged, verify: passed.strip,

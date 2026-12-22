@@ -1,3 +1,5 @@
+# Superseded by experiments/transcripts/rejudge.rb (docs/design/ruby-behind.md 33): records written before section 33
+# hold only part of each call's output, and the weights here price a cache read at 0.1, where Opus 5.5 charges 0.05.
 # Judges two arms of forks (docs/design/ruby-behind.md 21, 24): each fork's own weighted calls plus what it leaves in
 # the context at 0.1 x 38 a token, plus its agents' weighted calls; by history size and in all; then in USD.
 #   [JUDGE_SKIP_FIRST=1] [JUDGE_WRITE=2.0] ruby experiments/sessions/judge.rb OUT A B

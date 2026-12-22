@@ -102,7 +102,7 @@ module ChainsRun
       unchanged = digest(dir) == clean
     end
     steps = events.flat_map { G5P.claude_steps(_1) }
-    calls = G5P.claude_calls(events).map { _1.transform_keys(&:to_s) }
+    calls = G5P.claude_calls(events, G5P.final_usage(G5P.session_transcripts(result["session_id"]))).map { _1.transform_keys(&:to_s) }
     { task: task["id"], facts: task["facts"], arm:, model: MODEL, exit: status.exitstatus, success: ok && unchanged,
       why: unchanged ? why : "changed files", cost_usd: result["total_cost_usd"], model_calls: calls.size,
       output: result.dig("usage", "output_tokens").to_i, seconds:, ruby_calls: steps.count { _1.include?("rax ruby") },

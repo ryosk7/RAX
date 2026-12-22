@@ -159,8 +159,10 @@ module G5P
 
   # One entry per model call, in order: the tokens it read new, wrote to the cache, read from the cache, wrote out,
   # and the bytes of tool results that came back before the next call. A message split over several events keeps
-  # one usage, so calls are keyed by message id.
-  def self.claude_calls(events)
+  # one usage, so calls are keyed by message id. The stream's usage holds only part of a call's output: `final`
+  # (message id => message, from Claude Code's transcripts, see final_usage) gives the whole of it, the cache writes
+  # by lifetime and the model.
+  def self.claude_calls(events, final = {})
     calls = {}
     last = nil
     events.each do |e|
@@ -171,6 +173,11 @@ module G5P
         last = calls[id] ||= { input: 0, cache_write: 0, cache_read: 0, output: 0, result_bytes: 0 }
         last.merge!(input: u["input_tokens"].to_i, cache_write: u["cache_creation_input_tokens"].to_i,
                     cache_read: u["cache_read_input_tokens"].to_i, output: [last[:output], u["output_tokens"].to_i].max)
+        if (m = final[id])
+          fu = m["usage"]
+          last.merge!(output: fu["output_tokens"].to_i, write_5m: fu.dig("cache_creation", "ephemeral_5m_input_tokens").to_i,
+                      write_1h: fu.dig("cache_creation", "ephemeral_1h_input_tokens").to_i, model: m["model"])
+        end
       when "user"
         next unless last
 
@@ -182,6 +189,35 @@ module G5P
       end
     end
     calls.values
+  end
+
+  # A Claude Code session's transcript and its subagents'.
+  def self.session_transcripts(sid)
+    path = sid && Dir.glob(File.expand_path("~/.claude/projects/*/#{sid}.jsonl")).first or return []
+
+    [path, *Dir[File.join(path.delete_suffix(".jsonl"), "subagents", "*.jsonl")]]
+  end
+
+  # Message id => the final message (usage and model) of every assistant message in Claude Code transcripts.
+  def self.final_usage(paths)
+    paths.each_with_object({}) do |path, all|
+      File.foreach(path) do |line|
+        m = (JSON.parse(line)["message"] rescue nil)
+        all[m["id"]] = m if m.is_a?(Hash) && m["id"] && m["usage"].is_a?(Hash)
+      end
+    end
+  end
+
+  # USD per million tokens for Opus 5.5 and Haiku 5.5 (prompts up to 100k): input, cache read, output, five-minute
+  # and one-hour cache writes [platform.claude.com/docs/en/about-claude/pricing].
+  PRICES = { "opus" => [4.0, 0.20, 20.0, 5.0, 8.0], "haiku" => [0.10, 0.01, 0.50, 0.125, 0.20] }.freeze
+
+  # The USD of one call from claude_calls. Without the write lifetimes, writes count at the one-hour price.
+  def self.usd(call)
+    c = call.transform_keys(&:to_s)
+    i, r, o, w5, w1 = PRICES[c["model"].to_s.include?("haiku") ? "haiku" : "opus"]
+    w = c.key?("write_5m") ? c["write_5m"].to_i * w5 + c["write_1h"].to_i * w1 : c["cache_write"].to_i * w1
+    (c["input"].to_i * i + c["cache_read"].to_i * r + c["output"].to_i * o + w) / 1e6
   end
 
   # One Codex step, short: what kind, and the command or tool it ran.

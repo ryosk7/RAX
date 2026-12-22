@@ -72,8 +72,9 @@ module Sessions
     events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
     result = events.find { _1["type"] == "result" } || {}
     main = events.reject { _1["parent_tool_use_id"] }
-    calls = G5P.claude_calls(main).map { _1.transform_keys(&:to_s) }
-    agent = G5P.claude_calls(events.select { _1["parent_tool_use_id"] }).map { _1.transform_keys(&:to_s) }
+    final = G5P.final_usage(G5P.session_transcripts(result["session_id"]))
+    calls = G5P.claude_calls(main, final).map { _1.transform_keys(&:to_s) }
+    agent = G5P.claude_calls(events.select { _1["parent_tool_use_id"] }, final).map { _1.transform_keys(&:to_s) }
     [result, calls, events, err, agent]
   end
 
