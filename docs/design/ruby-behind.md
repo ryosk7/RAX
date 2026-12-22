@@ -693,3 +693,20 @@ median within about ten percent of 1 shows nothing. On that floor, W's and R's s
 cut cheap cache reads and added output. Only Q, the subagent on Haiku, saves money beyond noise. The chains results
 (`experiments/chains/results`) cannot be judged again: their temporary projects and transcripts are gone; they were
 judged in weights with most output missing.
+
+## 34. What a restricted box can use to hold context (checked in the guest)
+
+Before designing a Ruby session that holds the context, each mechanism was tried through `rax ruby` in a scratch
+project (patched CRuby 4.0.10, restricted box):
+
+- Works: values kept between calls (an index of 41 files built in one call, queried in the next in 0.04 ms); Prism;
+  `TracePoint` on the project's code, `:line` (which lines ran: per-line coverage without Coverage) and `:call` and
+  `:return` with return values; `Ractor` (parallel parsing of shareable strings), `Fiber`, `Thread`; `GC.stat`,
+  `GC.start`, `ObjectSpace::WeakKeyMap`, finalizers. TracePoint and WeakKeyMap objects are not kept across a restart
+  of the session; the data collected with them is.
+- Refused by the box, by design: `coverage.so` and `objspace.so` (not on the extension allowlist of box.c: Coverage
+  is one table for the whole process, ObjectSpace reaches other boxes' objects) and `ObjectSpace.each_object`.
+- Refused, and in the way: minitest, because it loads `etc.so`, which reads the user database outside the project.
+  So the project's tests cannot run in the box, and the box starts no process to run them elsewhere.
+- Refused: the agent's transcript (`~/.claude`), outside the project. Only the host, which is trusted, or the
+  model's own `rax ruby` calls can bring the conversation into the session.
