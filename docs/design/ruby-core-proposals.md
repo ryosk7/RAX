@@ -16,7 +16,7 @@ master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any pa
 | 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there: an ISeq compiled and run in main, then run in a box that has no `MAIN_ONLY`, returns main's `:main`. Same family as Bug #21362, where matz wrote that cache poisoning is a bug to fix; #21362's own case (builtins) no longer poisons on master. A proposal of its own; raising in a second box is our choice of fix, for them to judge |
 | 2. Kernel output and the box's `$stdout` | fixed on master another way (streams per ractor, see below): dropped |
 | 3. The main object and `TOPLEVEL_BINDING` | in progress for files: pull request 18707 (Bug #22331, agreed at the Ruby::Box meeting of 2026-11-06, open) gives each box its own main as the self of the files it requires and loads. It leaves the self of `Ruby::Box#eval` and `TOPLEVEL_BINDING.receiver` unchanged, on purpose (checked on master with 18707 merged: both are still main's). Not ported now; the rest is a follow-up on #22331 once 18707 is merged |
-| 4. A Ractor breaks later boxes | the crash is fixed on master (`RactorRequire` is gone); the require is not: in a Ractor made in a box, `require` loads into the main box (Bug #22750, open, no fix yet). `rax-box` fixes that form but not the ticket's other one (`box.require` from a Ractor outside the box, both fail on `rax-box` too). Ported, for both forms, as a fix for #22750 |
+| 4. A Ractor breaks later boxes | the crash is fixed on master (`RactorRequire` is gone); the require is not: in a Ractor, `require` and `Ruby::Box#require` load into the main box (Bug #22750, open, no fix yet). Ported: branch `box-ractor-require` of the fork, see below |
 | 4b. Module names under the box | still there on master; fixed by pull request 18707, which stops wrapping a loaded file in the box (checked with it merged: `K`). Not ported |
 | 5. `ObjectSpace.watch_writes` | a new feature; no ticket on it. To be ported |
 
@@ -165,3 +165,28 @@ Not proposed: the image format and its rules for what is the box's own code, whi
   and 26, but the BSDs and Windows are not built or tested.
 - A memory-safety bug in CRuby becomes an escape from a restricted box; ruby-core should hear that stated plainly
   with section 6, as it was the reason `$SAFE` was removed.
+
+## The port of proposal 4: `box-ractor-require` (2026-12-23)
+
+Branch `box-ractor-require` of github.com/ryosk7/ruby, on master 525c78703b, two commits:
+
+1. Pull request 19605 as it stands (open since 2026-10-29, not reviewed): `Ractor._activated` defines its
+   `require` in the caller's box, not in the master box. Taken unchanged, author kept, because the fix below is not
+   enough without it.
+2. `Require a Ractor's feature in the box that asked` (024fc3aadc): the Ractor records the box the feature is
+   loaded into (`rb_loading_box()`), the main Ractor calls `require` on that box's top self in a frame of that box,
+   as autoload does; `Ractor._require` is marked `caller_user_box`; the loaded-feature fast path looks at that box,
+   not the current one. Four files, 80 lines; one test with the ticket's two forms, a feature the main box has
+   already loaded, and the main box unchanged.
+
+Checks: the test fails on master and passes on the branch; `make btest` 2163 pass; `make test-all` 42433 tests,
+3 fail, the same as on master in this environment (two net/http Ractor tests that see a warning about `HTTP_PROXY`
+in the environment, and a UDP socket test).
+
+Found on the way, not in any ticket: on master, after the first `Ractor.new`, `require` and `autoload` in a box made
+afterwards run the file in the master box, so what it defines is seen in every box, gems on or off. Pull request
+19605 fixes this too, though its text does not say so. Telling its author is the person's call.
+
+Also found: with RubyGems on, `require` in a Ractor made in a box raises `Ractor::IsolationError`
+(`RUBYGEMS_ACTIVATION_MONITOR`), on master as on the branch. Pull request 19605 says the same for boxes other
+than the one that made the first Ractor, and leaves it.
