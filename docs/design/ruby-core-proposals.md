@@ -5,6 +5,25 @@ from the tests that patch added (`test/ruby/test_box.rb`, `test/ruby/test_object
 to send them: plain bug fixes first, then the features they make room for. Everything here was checked against the
 released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
 
+## Checked against master (2026-12-23)
+
+ruby-core takes changes against master, so each proposal was checked again on `ruby 4.1.0dev (2026-12-23T01:56:17Z
+master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported (ruby-feature.md 3).
+
+| Proposal | On master |
+|---|---|
+| 1. Marshal and user classes | fixed on master: dropped |
+| 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there: an ISeq compiled and run in main, then run in a box that has no `MAIN_ONLY`, returns main's `:main`. A proposal of its own |
+| 2. Kernel output and the box's `$stdout` | fixed on master: dropped |
+| 3. The main object and `TOPLEVEL_BINDING` | still there, both parts. The `rax-box` fix gives only a restricted box its own `TOPLEVEL_BINDING`; the port gives every box one, as section 3 says |
+| 4. A Ractor breaks later boxes | fixed on master (`RactorRequire` is gone): dropped |
+| 4b. Module names under the box | still there |
+| 5. `ObjectSpace.watch_writes` | its commit applies to v4.0.10 alone; to be checked on master |
+
+New on master, not on 4.0.10: `$stdout = StringIO.new` in a box replaces main's `$stdout` too, and `$stderr` the
+same; a plain global variable set in a box stays in the box. On 4.0.10 main's streams are unchanged. This is a
+regression to report before anything else, once its cause on master is found.
+
 ## 1. Bug: Marshal cannot load user classes when boxes are on (B6)
 
 `Marshal.load` is a builtin written in Ruby, so it runs in the root box and resolves class paths there. With
