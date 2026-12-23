@@ -1,0 +1,114 @@
+# RAX as a feature of Ruby (D-0029)
+
+Status: plan, agreed with the person on 2026-12-23. Nothing below is built yet unless it says so.
+
+## 1. The intent
+
+The person, 2026-12-23: "irb is only one example. I want it positioned as a feature taken into Ruby. The intent is
+to build it so it can be merged into Ruby later, and easily." D-0023 already said RAX is meant to become part of Ruby
+one day, as irb did. D-0029 makes that the rule for how RAX is cut: what could go into Ruby is built as Ruby builds
+things, and what only an agent needs stays outside it.
+
+This is not about copying irb's commands. irb is the example of a tool that started outside Ruby and now ships with
+it as a default gem, with no dependency, in Ruby's own style.
+
+## 2. Three layers
+
+| Layer | What it is | Where it goes | Judged by |
+|---|---|---|---|
+| 1. CRuby | the `rax-box` patches: restricted `Ruby::Box`, `ObjectSpace.watch_writes`, `Ruby::Box::Image`, small fixes | ruby/ruby, as separate proposals | natural as Ruby, its own tests |
+| 2. A gem shipped with Ruby | a project's persistent session and what it needs | a default or bundled gem | natural as Ruby |
+| 3. Outside Ruby | what each agent needs, and the experiments | this repository, outside the gem | cost and tokens, measured |
+
+Rules:
+
+- Layer 2 uses layer 1 and the standard library only. It never names an agent, never reads an agent's files and
+  never formats text for a model. It answers with Ruby values; a command over it prints them.
+- Layer 3 uses layer 2 through its public API. Layer 2 never requires anything from layer 3.
+- Layer 1 and 2 are not shaped by token counts. Whether something saves an agent money is a layer 3 question, and is
+  measured there (ruby-behind.md 33 has the method).
+- Code no layer uses is removed.
+
+## 3. Layer 1: CRuby
+
+The branch holds 28 commits on v4.0.10 (53 files, about 3,700 lines). docs/design/ruby-core-proposals.md already
+splits them into proposals in the order to send them: the plain bug fixes first (Marshal in boxes, Kernel output,
+`TOPLEVEL_BINDING`, Ractor and boxes, module names), then `ObjectSpace.watch_writes`, the restricted box, and what a
+session image needs. Two things to add to that file:
+
+- `13b198a`: a restricted box may load `etc` (the user, group and `uname` functions raise SecurityError), and a box
+  running in a ractor it did not make has its own default random generator, so `srand` is no longer refused.
+- Each proposal must apply and pass `make test-all` on its own, on top of only the proposals before it. Today they
+  exist only as one branch; cutting them into separate branches is the work of this layer.
+
+Sending any proposal to ruby-core still needs the person's OK.
+
+## 4. Layer 2: the gem
+
+What belongs here, from today's files:
+
+| File | Role | Note |
+|---|---|---|
+| core/lib/rax/session.rb | a project's session: guest, record, turns | the centre of the gem's API |
+| core/lib/rax/guest.rb, core/guest/driver.rb | the restricted box and the code that runs in it | |
+| core/guest/code.rb | the project's Ruby as Prism sees it | |
+| core/lib/rax/host.rb, client.rb | one process per project, reached over a Unix socket | |
+| core/lib/rax/store.rb, blob_store.rb, journal.rb, canonical_json.rb | the session's record | |
+| core/lib/rax/edits.rb | the box's writes and undo | |
+| core/lib/rax/limits.rb | budgets of a guest | |
+| core/lib/rax/analysis.rb | syntax check and caret of an error, with Prism | |
+| core/lib/rax/ruby_install.rb | the CRuby the guest runs | |
+| core/lib/rax/doctor.rb | checks the requirements | |
+| core/lib/rax/terminal.rb | makes text from the guest safe for a terminal | |
+| core/lib/rax/cli.rb | the command | keeps `ruby`, `undo`, `reset`, `stop`, `host`, `doctor`, `version`; `setup` and `hook` move to layer 3 |
+
+What has to change for it to be natural as Ruby:
+
+- **A Ruby API first.** Today the way in is the command `rax ruby`, and the session's answer is the text the command
+  prints. The gem should be usable from Ruby (open a project's session, evaluate code in it, read the value back,
+  undo), with the command as a thin layer over that API.
+- **Answers are values.** core/lib/rax/observation.rb prints a report for every call: `turn N ok in X ms`, `defined:`,
+  `assigned:`, `not kept across restarts:`. It is the turn report from the time RAX ran its own agent loop. Loading
+  minitest once listed more than 50 classes under `defined:`. The API returns the value, output and error; any report
+  for a model is formatted in layer 3.
+- **Conventions of gems shipped with Ruby.** No dependency outside Ruby; tests that Ruby's own test runner can run;
+  documentation in RDoc. The name is open (section 7).
+
+## 5. Layer 3: outside Ruby
+
+| File | Role |
+|---|---|
+| core/lib/rax/setup.rb | `rax setup claude|codex`: settings, rule and instructions for an agent |
+| core/lib/rax/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rax/` |
+| core/lib/rax/handoff.rb | the hand-off hook (D-0028) |
+| core/lib/rax/observation.rb | the report printed for a model, once layer 2 returns values |
+| experiments/ | every measurement |
+
+The entry an agent uses stays the shell command for now (D-0027). Whether Claude Code should reach layer 2 another
+way is a layer 3 question, decided by measurement and by the person.
+
+## 6. Removed: code no layer uses
+
+`core/lib/rax/http_transport.rb` and `core/lib/rax/sse.rb`, with their tests, are what is left of RAX's own model
+clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their tests requires them now.
+
+## 7. Open questions
+
+1. **The name.** `rax` is this project's name. A feature in Ruby would likely be named for what it is (a project
+   session, a sandbox); the name is the person's choice, and it can wait until the API is settled.
+2. **Default gem or bundled gem.** A default gem ships with Ruby and cannot be removed; a bundled gem ships with Ruby
+   but is an ordinary gem. The session depends on layer 1 being in Ruby, so it can only be proposed after layer 1.
+3. **Tests.** The tests use minitest today. Ruby's own `make test-all` runs test-unit style tests; default gems keep
+   their own suites in their own repositories. Which one the gem follows is decided with question 2.
+4. **Where layer 3 lives.** In this repository next to the gem, or as its own gem. It must not be inside the gem's
+   directory either way.
+
+## 8. Order of work
+
+1. Remove the unused code (section 6). Done in the same change as this plan.
+2. Move `setup` and `hook` out of the gem's command and files into a layer 3 directory; layer 2 must not require them.
+3. Give the session a Ruby API that returns values; make `rax ruby` and observation.rb use it from layer 3.
+4. Cut the `rax-box` branch into the proposals of ruby-core-proposals.md, each passing `make test-all` alone.
+5. Settle the open questions with the person.
+
+Each step keeps `make verify` passing and changes no behaviour an agent sees, except where the step says so.

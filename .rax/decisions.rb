@@ -553,3 +553,19 @@ Decisions.add "D-0028", date: "2026-12-21", area: "global", status: "active", bu
   - Measured: long fix tasks at 101k and 131k cost less in 12 of 16 pairs (medians 0.86, 0.81), success kept, a rule
     from an earlier turn kept, turns 54% to 67% slower.
 TEXT
+
+Decisions.add "D-0029", date: "2026-12-23", area: "global", status: "active", built: "none", text: <<~'TEXT'
+  RAX is a feature of Ruby, built to be merged into Ruby (the person, 2026-12-23: "irb is only one example. I want it
+  positioned as a feature taken into Ruby. The intent is to build it so it can be merged into Ruby later, and easily";
+  then "yes, let's go with that" to the three layers below). This sharpens D-0023's "RAX is meant to become part of
+  Ruby one day, as irb did" [docs/design/ruby-feature.md].
+
+  - Three layers. (1) CRuby: the `rax-box` patches, sent as separate proposals, each with its own reason and tests
+    (docs/design/ruby-core-proposals.md). (2) A gem that ships with Ruby: the project's persistent session and what
+    it needs, with a Ruby API first and a thin command over it; no dependency outside Ruby, no agent named in it, and
+    it answers with values. (3) Outside Ruby: what each agent needs (setup, hooks, the hand-off, instructions,
+    formatting for a model) and the experiments; it uses layer 2 and layer 2 never uses it.
+  - Layer 1 and 2 are judged by whether they are natural as features of Ruby, not by tokens. Cost and tokens are
+    measured in layer 3.
+  - Code no layer uses is removed.
+TEXT
