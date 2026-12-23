@@ -258,7 +258,7 @@ test_yjit.rb and one in ZJIT's codegen tests, each writing through a compiled iv
 member and array element (and `setbyte` for ZJIT), which fail without the JIT guards.
 
 Checks: `make btest` 2163 pass, also with `--yjit-call-threshold=1` (2160) and with `--zjit-call-threshold=1`
-(2163) ; `make zjit-test` 2254 pass (built with rustup's Rust 1.100.1 in ~/.cargo, the system's 1.75 is too old
+(2163); `make zjit-test` 2254 pass (built with rustup's Rust 1.100.1 in ~/.cargo, the system's 1.75 is too old
 for ZJIT; it is passed only to this build's configure); `make test-all` 42448 tests, the same 3 environment
 failures as on master.
 
