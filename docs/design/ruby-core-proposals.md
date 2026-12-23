@@ -214,4 +214,22 @@ autoload, ractor and coverage tests pass (578 tests); `make btest` 2163 pass; `m
 Found on the way: on master, a `load_iseq` hook defined in a box is never called, and main's hook is called for
 the files a box requires, with gems on or off. Bug #21339 (assigned) expects each box's own hook to be called, and
 #21830 says a box's own decorations of loading should be used; so it reads as #21339 in a new form, not a decision.
-Not fixed here (it is assigned); the test defines the hook in main and in each box, so it holds either way.
+Not fixed on that branch (it is assigned); its test defines the hook in main and in each box, so it holds either way. The
+fix is its own branch, below.
+
+## A stopgap for Bug #21339: `box-load-iseq-hook` (2026-12-23)
+
+Branch `box-load-iseq-hook` of github.com/ryosk7/ruby, on master 525c78703b, one commit, `Call the load_iseq hook of
+the box a file is loaded into` (869b8042e2). When `Ruby::Box#require` or `#load` is called from another box, load.c
+now calls `rb_iseq_load_iseq` in the loading box, as `rb_vm_call_cfunc_in_box` does for the other loading paths, so
+the hook that box defines is asked; with boxes off, or when the caller is the loading box, nothing changes. Two
+files, 40 lines; one test: hooks in main and in a box, files from `box.require`, `box.load`, a require inside
+`box.eval` and a require in main, each seen by its own box's hook.
+
+#21339 is assigned to the Box author and has had no update since 2025-06-03. RAX needs the fix to run its ISeq
+binary cache (X10) in a box, so the person chose to carry it as a stopgap: it stays its own branch, and when a fix
+for #21339 lands on master the branch is dropped and the test is checked against that fix.
+
+Checks: the test fails on master and passes on the branch; the box, iseq, require, autoload, ractor and coverage
+tests pass (578 tests); `make btest` 2163 pass; `make test-all` 42439 tests, the same 3 environment failures as on
+master.

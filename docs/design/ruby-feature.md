@@ -126,7 +126,8 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
       the crash is; master keeps the standard streams per ractor on purpose (Bug #21867). Left: the ISeq caches,
       the main object and `TOPLEVEL_BINDING`, module names, `ObjectSpace.watch_writes`, and proposal 4's require
       in a Ractor, which still loads into the main box (Bug #22750). Proposal 4 and the ISeq caches are ported
-      (branches `box-ractor-require` and `box-iseq-cache`, see ruby-core-proposals.md); the main object and
+      (branches `box-ractor-require` and `box-iseq-cache`, see ruby-core-proposals.md), and so is the `load_iseq`
+      hook of the loading box (`box-load-iseq-hook`), a stopgap until Bug #21339 is fixed on master; the main object and
       module names wait for PR 18707.
    b. For each left: search master's history and bugs.ruby-lang.org first; port only what is still open, as its
       own branch on master with its tests, passing `make test-all` alone.
