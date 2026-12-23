@@ -14,15 +14,22 @@ master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any pa
 |---|---|
 | 1. Marshal and user classes | fixed on master: dropped |
 | 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there: an ISeq compiled and run in main, then run in a box that has no `MAIN_ONLY`, returns main's `:main`. A proposal of its own |
-| 2. Kernel output and the box's `$stdout` | fixed on master: dropped |
+| 2. Kernel output and the box's `$stdout` | fixed on master another way (streams per ractor, see below): dropped |
 | 3. The main object and `TOPLEVEL_BINDING` | still there, both parts. The `rax-box` fix gives only a restricted box its own `TOPLEVEL_BINDING`; the port gives every box one, as section 3 says |
 | 4. A Ractor breaks later boxes | fixed on master (`RactorRequire` is gone): dropped |
 | 4b. Module names under the box | still there |
 | 5. `ObjectSpace.watch_writes` | its commit applies to v4.0.10 alone; to be checked on master |
 
 New on master, not on 4.0.10: `$stdout = StringIO.new` in a box replaces main's `$stdout` too, and `$stderr` the
-same; a plain global variable set in a box stays in the box. On 4.0.10 main's streams are unchanged. This is a
-regression to report before anything else, once its cause on master is found.
+same; a plain global variable set in a box stays in the box. This is not a regression but a decision: commit
+aca98ee9c7 (2026-09-17) marks `$stdin`, `$stdout`, `$>` and `$stderr` box-dynamic, as `$_` already was, to fix
+Bug #21867 (with boxes on, `capture_io` in minitest and test-unit captured nothing; 26 RubyGems tests failed).
+Its pull request says it changes the box semantics of the standard streams and asks the author of Ruby::Box to
+review it; he approved it. So the standard streams are per ractor, not per box, on purpose. Two things are left,
+neither a bug report: the Ruby::Box documentation in box.c still says a box's changes to global variables stay
+in the box, without this exception; and the `rax-box` patch for proposal 2 (Kernel output reads the box's own
+streams) would give both, capture and isolation. That is a design proposal, to be made only after reading the
+discussion of Bug #21867, and only if a restricted box needs its own streams on master.
 
 ## 1. Bug: Marshal cannot load user classes when boxes are on (B6)
 
