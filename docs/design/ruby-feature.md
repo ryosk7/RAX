@@ -122,9 +122,11 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
    the data; test/agents/session_test.rb keeps every earlier assertion on the text, through the renderer. Undo and
    reset still answer with a message (`Session::Reply`); they become data when their callers need more than it.
 4. Move the patches to ruby master (D-0030) and cut them into the proposals of ruby-core-proposals.md.
-   a. Checked on master 525c78703b: proposals 1 (Marshal), 2 (output) and 4 (Ractor) are fixed there; master
-      keeps the standard streams per ractor on purpose (Bug #21867). Left: the ISeq caches, the main object and
-      `TOPLEVEL_BINDING`, module names, `ObjectSpace.watch_writes`.
+   a. Checked on master 525c78703b: proposals 1 (Marshal) and 2 (output) are fixed there, and of proposal 4 only
+      the crash is; master keeps the standard streams per ractor on purpose (Bug #21867). Left: the ISeq caches,
+      the main object and `TOPLEVEL_BINDING`, module names, `ObjectSpace.watch_writes`, and proposal 4's require
+      in a Ractor, which still loads into the main box (Bug #22750). Proposal 4 is ported (branch
+      `box-ractor-require`, see ruby-core-proposals.md); the main object and module names wait for PR 18707.
    b. For each left: search master's history and bugs.ruby-lang.org first; port only what is still open, as its
       own branch on master with its tests, passing `make test-all` alone.
    c. Redesign the restricted box (P6) and the box image (P7) on master, with the restricted box's own standard
