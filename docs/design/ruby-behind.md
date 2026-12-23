@@ -710,3 +710,21 @@ project (patched CRuby 4.0.10, restricted box):
   So the project's tests cannot run in the box, and the box starts no process to run them elsewhere.
 - Refused: the agent's transcript (`~/.claude`), outside the project. Only the host, which is trusted, or the
   model's own `rax ruby` calls can bring the conversation into the session.
+
+## 35. Tests run in the box (CRuby rax-box 13b198a)
+
+Every refusal in section 34 came from the patched CRuby itself (box.c's allowlist, its path gate, its process and
+`srand` gates), none from an agent hook or the agent's sandbox. Two were in the way of running tests, and both are
+now made to work in Ruby rather than around it:
+
+- `etc` is on the allowlist. In a restricted box the functions that tell of users, groups and the host (`getlogin`,
+  `getpw*`, `passwd`, `getgr*`, `group`, the `*ent` functions, `Passwd.each`, `Group.each`, `uname`) raise
+  SecurityError, as socket's do. `nprocessors`, `sysconf`, `confstr` and `IO#pathconf` stay open, and so do
+  `systmpdir` and `sysconfdir`, which only name a path the path gate still guards.
+- A restricted box running in a ractor it did not make has its own default random generator, kept in its
+  ractor-local table as `Ractor[]` already is. `srand` is no longer refused; it seeds only the box's sequence, and
+  `rand` in a box no longer reads or moves the host's.
+
+Checked through `rax ruby` in a scratch project: minitest loads and runs the project's tests in one call (7.5 ms), a
+`TracePoint(:line)` around the run records which lines of `lib/` ran, and the result and the lines are still there on
+the next call. Files loaded with `require_relative` are traced by their absolute path.
