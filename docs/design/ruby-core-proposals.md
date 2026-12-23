@@ -264,3 +264,48 @@ failures as on master.
 
 Open for ruby-core, besides the earlier name, old headers and nesting questions: whether the flags load the JIT ivar
 writes gain is acceptable, or the flag should instead live in the shape, which those writes already guard.
+
+## The restricted box and the box image on master: `rax-master` (2026-12-23)
+
+Branch `rax-master` of github.com/ryosk7/ruby, on master 525c78703b, 37 commits: PR 19605 and PR 18707 as they are,
+the four port branches above, and the 28 commits of rax-box (v4.0.10..rax-box) moved onto them. It is the CRuby RAX
+runs on from step 4d; the proposals are still cut from it one by one, so it is not a branch to propose.
+
+Where master or PR 18707 already solves what a rax-box commit did, the commit keeps only what is left, often its
+test:
+
+- Prism. Master's `Ruby::Prism` (Bug #22379) is the parser built into the interpreter, autoloaded in the master box
+  and shared by every box (Bug #22305, with autoloads now kept per box). Loading Prism and its parts in the root box
+  at boot is dropped; a restricted box may load the extension of `Ruby::Prism` and of the bundled prism gem, and
+  `Ruby::Box::Image` uses `Ruby::Prism`.
+- The main object and module names. PR 18707 copies every box's main from main at boot and names a box's loaded
+  modules as at the top level, so `box_copy_main_methods` and the `variable.c` and `proc.c` parts of the module
+  names commit are dropped; their tests stay and pass. rax-master depends on PR 18707 for this.
+- Plain-data copies across a restricted box are made as `Ractor#send` makes them (master's courier), after a check
+  that every object is plain data.
+- Budgets and stop, and the CPU time on macOS, follow master's lock rules: other Ractors' threads change only
+  under their Ractor's lock, and one is interrupted through `rb_ractor_interrupt_exec`.
+- Smaller changes follow master's internals: `static_ext_inits` is an embedded table, an ISeq's `base_label` is
+  derived from its label, and the source lines a restricted box keeps are asked for in master's parse paths.
+
+Two bugs found on the way, fixed on the branch with a test each that fails without the fix:
+
+- `class_new` never made a class boxable, while `class_alloc` does when the master box makes the class. Since the
+  master box autoloads `Ruby::Prism`, the classes of it that have a superclass (such as `Ruby::Prism::Node`) were
+  shared by every box: a method one box defined there appeared in every box and the main box. Also on plain master;
+  one line (`Copy a class the master box makes for each box that changes it`). A candidate for ruby-core.
+- A restricted box in the main Ractor took the first value of its own `$stdout` from the variable every other box
+  shares (master, Bug #21867), and `Kernel#puts` used that variable until the box read `$stdout`. With RAX's host,
+  which moves the main box's `$stdout` to a copy of the terminal, guest output reached the terminal. The box's
+  streams now start from `STDIN`, `STDOUT` and `STDERR`, whichever path reads them first.
+
+One choice to check with ruby-core: `Ruby::Box#eval` ran with the thread's top self, the main box's main, while a
+file loaded into the box runs with the box's own; it now runs with the box's own. Master has no test or document
+for either.
+
+Checks: `make btest` 2163 pass; `make test-all` 42499 tests, the same 3 environment failures as on master; the
+containment suite `box/escape_test.rb` 99 runs pass on an install of the branch. RAX's own tests on that install
+fail only where step 4d changes RAX: the pinned version (doctor and containment tests), `Prism` where master has
+`Ruby::Prism` (error_highlight on master spots `Ruby::Prism` nodes only), and `JSON.parse`'s `create_additions:`,
+removed in json 3. The test reporter also writes into the guest's pipe once a guest has started; step 4d checks
+`make verify` shows its result.

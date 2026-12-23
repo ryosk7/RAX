@@ -134,6 +134,8 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
       own branch on master with its tests, passing `make test-all` alone.
    c. Redesign the restricted box (P6) and the box image (P7) on master, with the restricted box's own standard
       streams; keep RAX's `make verify` and the containment suite passing on the result.
+      Done on branch `rax-master` (ruby-core-proposals.md): btest, test-all and the containment suite pass on it;
+      RAX's tests fail only where step 4d changes RAX.
    d. Move bin/rax, doctor, box/build-ruby and `.ruby-version` to the master branch in one change.
 5. Settle the open questions with the person.
 
