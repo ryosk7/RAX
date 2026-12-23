@@ -1,6 +1,6 @@
 name: verify
 
-# Builds the box Ruby (CRuby v4.0.10 with the Ruby::Box patches, the rax-box branch of github.com/ryosk7/ruby) and
+# Builds the box Ruby (ruby master with the Ruby::Box patches, the rax-master branch of github.com/ryosk7/ruby) and
 # runs the whole suite and the escape suite with it, on Linux and on every macOS release RAX supports (D-0012, D-0016).
 
 on:
@@ -23,9 +23,10 @@ jobs:
       BOX_PREFIX: ${{ github.workspace }}/../box-ruby
     steps:
       - uses: actions/checkout@v4
+      # The base Ruby that builds the box Ruby from git; .ruby-version names master's version, which has no release.
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: .ruby-version
+          ruby-version: "4.0"
       - name: Describe the runner
         run: |
           uname -a
@@ -33,7 +34,7 @@ jobs:
           rustc --version || true
       - name: The box Ruby's commit
         id: box
-        run: echo "sha=$(git ls-remote https://github.com/ryosk7/ruby.git refs/heads/rax-box | cut -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(git ls-remote https://github.com/ryosk7/ruby.git refs/heads/rax-master | cut -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:
@@ -57,7 +58,7 @@ jobs:
       - name: make verify
         run: make verify BOX_RUBY="$BOX_PREFIX/bin/ruby"
       - name: make box-escapes
-        run: make box-escapes RUBY="$(ruby -e 'print RbConfig.ruby')" BOX_RUBY="$BOX_PREFIX/bin/ruby"
+        run: make box-escapes BOX_RUBY="$BOX_PREFIX/bin/ruby"
       - name: What a box sees of the gems (on failure)
         if: failure()
         run: RUBY_BOX=1 "$BOX_PREFIX/bin/ruby" -W:no-experimental experiments/macos/box-paths.rb

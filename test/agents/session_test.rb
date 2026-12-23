@@ -55,16 +55,16 @@ module Rax
       assert_match(/\Aturn 1 ok in [\d.]+ ms\n=> "HELLO\\n" \(String, 6 B\)\nassigned: x \(String, 6 B\)(\nsaving the session took [\d.]+ ms)?\z/, r.text)
     end
 
-    # The guest has all of Prism (its visitors load at boot in the root box) and can make a box of its own.
+    # The guest has all of Ruby::Prism (its autoloaded visitors included) and can make a box of its own.
     def test_prism_visitors_and_a_box_inside_the_guest
       s = open_session
       r = s.run(<<~RUBY)
-        v = Class.new(Prism::Visitor) { def visit_integer_node(n) = ((@ints ||= []) << n.value; super) }.new
-        Prism.parse("a = 1 + 2").value.accept(v)
-        [v.instance_variable_get(:@ints), Prism::Dispatcher.name, Ruby::Box.new.eval("1 + 2")]
+        v = Class.new(Ruby::Prism::Visitor) { def visit_integer_node(n) = ((@ints ||= []) << n.value; super) }.new
+        Ruby::Prism.parse("a = 1 + 2").value.accept(v)
+        [v.instance_variable_get(:@ints), Ruby::Prism::Dispatcher.name, Ruby::Box.new.eval("1 + 2")]
       RUBY
       refute r.error, r.text
-      assert_equal '[[1, 2], "Prism::Dispatcher", 3]', value(r)
+      assert_equal '[[1, 2], "Ruby::Prism::Dispatcher", 3]', value(r)
     end
 
     # Code answers from Prism over the project's Ruby, and renames a method without touching a longer name or a string.

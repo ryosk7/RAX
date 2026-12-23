@@ -267,7 +267,7 @@ writes gain is acceptable, or the flag should instead live in the shape, which t
 
 ## The restricted box and the box image on master: `rax-master` (2026-12-23)
 
-Branch `rax-master` of github.com/ryosk7/ruby, on master 525c78703b, 37 commits: PR 19605 and PR 18707 as they are,
+Branch `rax-master` of github.com/ryosk7/ruby, on master 525c78703b, 39 commits: PR 19605 and PR 18707 as they are,
 the four port branches above, and the 28 commits of rax-box (v4.0.10..rax-box) moved onto them. It is the CRuby RAX
 runs on from step 4d; the proposals are still cut from it one by one, so it is not a branch to propose.
 
@@ -299,6 +299,17 @@ Two bugs found on the way, fixed on the branch with a test each that fails witho
   which moves the main box's `$stdout` to a copy of the terminal, guest output reached the terminal. The box's
   streams now start from `STDIN`, `STDOUT` and `STDERR`, whichever path reads them first.
 
+Two more found by RAX's `make verify` on the branch (step 4d), fixed with a test each that fails without the fix:
+
+- A thread a restricted box made reported the exception it died of with no frame of the box left, so the report
+  went to the stream every box shares. It now goes to the box that made the thread.
+- On master a native thread gets its id as it starts, so the CPU time of a thread the box had just made could not
+  be read, and the budget, which counts unreadable time as used up, stopped the box. A thread counts once its start
+  time is kept (`Count no CPU time for a restricted box's thread not started yet`).
+
+Open, on master and on rax-box alike: when a box is stopped while a thread it made has not started, that thread
+stays in the Ractor's set as running, with no frame, and the process waits for it at exit.
+
 One choice to check with ruby-core: `Ruby::Box#eval` ran with the thread's top self, the main box's main, while a
 file loaded into the box runs with the box's own; it now runs with the box's own. Master has no test or document
 for either.
@@ -307,5 +318,5 @@ Checks: `make btest` 2163 pass; `make test-all` 42499 tests, the same 3 environm
 containment suite `box/escape_test.rb` 99 runs pass on an install of the branch. RAX's own tests on that install
 fail only where step 4d changes RAX: the pinned version (doctor and containment tests), `Prism` where master has
 `Ruby::Prism` (error_highlight on master spots `Ruby::Prism` nodes only), and `JSON.parse`'s `create_additions:`,
-removed in json 3. The test reporter also writes into the guest's pipe once a guest has started; step 4d checks
-`make verify` shows its result.
+removed in json 3. The test reporter also wrote into the guest's pipe once a guest had started: on master `$stdout` is `STDOUT`
+itself, which the host moves to that pipe, so test/test_helper.rb reports to a copy of it (step 4d).

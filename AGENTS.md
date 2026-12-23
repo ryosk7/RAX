@@ -1,11 +1,11 @@
 # RAX: brief for every agent
 
 RAX (Ruby Agent Execution) gives an LLM agent a real CRuby to think in. From any agent's shell, `rax ruby` runs CRuby
-4.0.10 in a persistent session per project; the session survives across agent sessions.
-The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rax-box` branch
-(docs/design/rax-next.md, box/README.md): it reads and writes the project except `.git/`, has no network and starts
-no process; every write is journaled and can be undone. RAX is built to become a feature of Ruby (D-0029): CRuby
-patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/ruby-feature.md).
+(ruby master with RAX's box patches) in a persistent session per project; the session survives across agent sessions.
+The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rax-master` branch
+(docs/design/ruby-core-proposals.md, box/README.md): it reads and writes the project except `.git/`, has no network
+and starts no process; every write is journaled and can be undone. RAX is built to become a feature of Ruby (D-0029):
+CRuby patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/ruby-feature.md).
 
 Design: docs/design/rax-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
 under experiments/. Read the sections your task names before writing code.
@@ -27,8 +27,8 @@ The trust boundary is the box, its gates in C (rax-next 5): the guest, the drive
 untrusted. Restore loads the session's last box image (`Ruby::Box::Image`) into a new box; no turn is run again.
 
 What good work looks like here:
-- Ruby 4.0.x as pinned in `.ruby-version`; standard library and bundled gems only unless the spec adds a dependency.
-  No Rails, no ActiveSupport.
+- Ruby as pinned in `.ruby-version` (master's version, D-0030); standard library and bundled gems only unless the
+  spec adds a dependency. No Rails, no ActiveSupport.
 - Small and direct. Prefer `Data` value objects and explicit interfaces; no speculative abstractions.
 - Tests are minitest under `test/`, run by `make verify`. They never call a real LLM or the network and never touch
   the person's real store; use temp dirs and scripted models. Containment tests launch real guests.

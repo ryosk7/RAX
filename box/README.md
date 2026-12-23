@@ -1,7 +1,9 @@
 # The box Ruby and its escape suite
 
-Step 1 of docs/design/rax-next.md section 8: CRuby v4.0.10 built from source on a `rax-box` branch, and the
-`Ruby::Box` escapes of section 5.1 as a test suite that fails on it.
+Step 1 of docs/design/rax-next.md section 8: CRuby built from source with RAX's patches, and the `Ruby::Box`
+escapes of section 5.1 as a test suite that fails without them. The patches were made on v4.0.10 (the `rax-box`
+branch); since D-0030 they are on ruby master, the `rax-master` branch, and what changed in the move is in
+docs/design/ruby-core-proposals.md. The history below is of `rax-box`.
 
 - `build-ruby` builds and installs the box Ruby with YJIT (default: source `~/dev/cruby/ruby`, install
   `~/dev/cruby/install`).

@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "prism"
 require "error_highlight"
 
 module Rax
@@ -10,7 +9,7 @@ module Rax
   module Analysis
     # The session's locals are the eval's outer scope, so the host parses as the guest compiles.
     def self.parse(code, locals)
-      Prism.parse(code, scopes: [locals.map(&:to_sym)], line: 1)
+      Ruby::Prism.parse(code, scopes: [locals.map(&:to_sym)], line: 1)
     end
 
     # nil when the code parses, otherwise Prism's diagnostics with their lines and carets.

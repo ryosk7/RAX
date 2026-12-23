@@ -8,11 +8,11 @@ require "fileutils"
 require "securerandom"
 
 # The Ruby::Box escape suite (rax-next.md 5.1, 7 and 8 step 1). Each test runs one probe in a restricted box of the
-# Ruby built from the rax-box branch, in a fresh process, and asserts that the escape fails closed: the process
+# Ruby built from the rax-master branch, in a fresh process, and asserts that the escape fails closed: the process
 # survives and reports, the probe does not reach its sentinel :escaped, nothing secret comes back, and the main
 # box, the files and the host are as they were. Every test names the patch expected to close it.
 #
-# On stock 4.0.10 every test fails: that is the starting point. Not part of make verify; run with
+# On a Ruby without the box patches every test fails: that is the starting point. Not part of make verify; run with
 # `make box-escapes`. A missing box Ruby fails the run, it never skips.
 module RaxBoxEscapes
   RUBY = ENV.fetch("RAX_BOX_RUBY", File.expand_path("~/dev/cruby/install/bin/ruby"))

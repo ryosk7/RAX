@@ -20,7 +20,7 @@ module Rax
     def test_doctor_passes_here
       out = StringIO.new
       assert_equal 0, Doctor.run(out: out, env: { "RAX_HOME" => @home }), out.string
-      assert_match(/^ok   contained test turn: \["4\.0\.10", "ok", "Errno::E[A-Z]+"\]/, out.string)
+      assert_match(/^ok   contained test turn: \["4\.1\.0", "ok", "Errno::E[A-Z]+"\]/, out.string)
     end
 
     def test_doctor_names_a_missing_requirement

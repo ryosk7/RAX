@@ -25,7 +25,7 @@ module Rax
     # As Ruby's own error_highlight does: the dot and the name.
     def test_the_caret_points_at_the_method_name
       code = "name = 'a'\ntotal = name.lenght"
-      call = Analysis.parse(code, []).value.breadth_first_search { _1.is_a?(Prism::CallNode) && _1.name == :lenght }
+      call = Analysis.parse(code, []).value.breadth_first_search { _1.is_a?(Ruby::Prism::CallNode) && _1.name == :lenght }
       assert_equal "    total = name.lenght\n                ^^^^^^^", Analysis.caret(code, [], call.node_id, "NoMethodError")
     end
 

@@ -19,7 +19,7 @@ module Rax
 
     def test_the_guest_runs_this_ruby
       guest = start_guest
-      assert_equal "4.0.10", guest.boot["ruby"]
+      assert_equal "4.1.0", guest.boot["ruby"]
     end
 
     def test_the_project_is_readable_and_writable_and_writes_are_journaled

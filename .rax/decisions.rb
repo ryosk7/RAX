@@ -80,13 +80,13 @@ module Decisions
       found = []
       walk = lambda do |node|
         case node
-        when Prism::StringNode then found << [node.unescaped, node.location.start_line]
-        when Prism::ConstantReadNode, Prism::ConstantWriteNode then found << [node.name.to_s, node.location.start_line]
-        when Prism::ModuleNode, Prism::ClassNode then found << [node.constant_path.slice, node.location.start_line]
+        when Ruby::Prism::StringNode then found << [node.unescaped, node.location.start_line]
+        when Ruby::Prism::ConstantReadNode, Ruby::Prism::ConstantWriteNode then found << [node.name.to_s, node.location.start_line]
+        when Ruby::Prism::ModuleNode, Ruby::Prism::ClassNode then found << [node.constant_path.slice, node.location.start_line]
         end
         node.compact_child_nodes.each(&walk)
       end
-      walk.(Prism.parse_file(File.join(root, rel)).value)
+      walk.(Ruby::Prism.parse_file(File.join(root, rel)).value)
       found
     end
 

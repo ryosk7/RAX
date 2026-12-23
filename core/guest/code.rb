@@ -58,12 +58,12 @@ module Code
       changed = []
       paths(under).each do |path|
         source = File.read(full(path))
-        result = Prism.parse(source)
+        result = Ruby::Prism.parse(source)
         spots = []
         walk(result.value) do |node|
           case node
-          when Prism::DefNode then spots << node.name_loc if node.name.to_s == from
-          when Prism::CallNode then spots << node.message_loc if node.name.to_s == from && node.message_loc
+          when Ruby::Prism::DefNode then spots << node.name_loc if node.name.to_s == from
+          when Ruby::Prism::CallNode then spots << node.message_loc if node.name.to_s == from && node.message_loc
           end
         end
         next if spots.empty?
@@ -108,18 +108,18 @@ module Code
 
     def summarize(path)
       source = File.read(full(path))
-      result = Prism.parse(source)
+      result = Ruby::Prism.parse(source)
       lines = source.lines
       hit = ->(kind, name, line) { Hit.new(path:, line:, kind:, name:, text: lines[line - 1].to_s.strip[0, 160]) }
       s = { defs: [], calls: [], consts: [], comments: [] }
       walk(result.value) do |node|
         case node
-        when Prism::DefNode then s[:defs] << hit.(:def, node.name, node.location.start_line)
-        when Prism::ClassNode, Prism::ModuleNode
-          s[:defs] << hit.(node.is_a?(Prism::ClassNode) ? :class : :module, node.constant_path.slice.to_sym, node.location.start_line)
-        when Prism::CallNode then s[:calls] << hit.(:call, node.name, node.location.start_line)
-        when Prism::ConstantReadNode then s[:consts] << hit.(:const, node.name, node.location.start_line)
-        when Prism::ConstantPathNode then s[:consts] << hit.(:const, node.slice.to_sym, node.location.start_line)
+        when Ruby::Prism::DefNode then s[:defs] << hit.(:def, node.name, node.location.start_line)
+        when Ruby::Prism::ClassNode, Ruby::Prism::ModuleNode
+          s[:defs] << hit.(node.is_a?(Ruby::Prism::ClassNode) ? :class : :module, node.constant_path.slice.to_sym, node.location.start_line)
+        when Ruby::Prism::CallNode then s[:calls] << hit.(:call, node.name, node.location.start_line)
+        when Ruby::Prism::ConstantReadNode then s[:consts] << hit.(:const, node.name, node.location.start_line)
+        when Ruby::Prism::ConstantPathNode then s[:consts] << hit.(:const, node.slice.to_sym, node.location.start_line)
         end
       end
       result.comments.each do |c|

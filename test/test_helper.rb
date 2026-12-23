@@ -1,6 +1,10 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+
+# The first guest moves STDOUT and STDERR to the pipes it drains (Rax::Guest.stdio), and STDOUT is the object
+# $stdout names, which Minitest reports to: report to a copy of the original instead.
+$stdout = STDOUT.dup.tap { _1.sync = true }
 require "rax/canonical_json"
 require "net/http"
 

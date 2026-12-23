@@ -47,23 +47,22 @@ module Rax
     NAME_LISTS = { "analysis.rb" => "DEFINING_CALLS" }.freeze
 
     def test_the_core_has_no_eval_or_reflective_dispatch
-      require "prism"
       offenders = core_files.flat_map do |file|
-        tree = Prism.parse_file(file).value
+        tree = Ruby::Prism.parse_file(file).value
         exempt = NAME_LISTS[File.basename(file)]
         found = []
         walk = lambda do |node, in_list|
           case node
-          when Prism::CallNode
-            box_call = [File.basename(file), node.receiver.is_a?(Prism::LocalVariableReadNode) && node.receiver.name.to_s,
+          when Ruby::Prism::CallNode
+            box_call = [File.basename(file), node.receiver.is_a?(Ruby::Prism::LocalVariableReadNode) && node.receiver.name.to_s,
                         node.name] == BOX_CALL
             found << "#{File.basename(file)}:#{node.location.start_line}: call of #{node.name}" if FORBIDDEN.include?(node.name) && !box_call
-          when Prism::SymbolNode
+          when Ruby::Prism::SymbolNode
             if FORBIDDEN.include?(node.unescaped.to_sym) && !in_list
               found << "#{File.basename(file)}:#{node.location.start_line}: symbol :#{node.unescaped}"
             end
           end
-          in_list ||= node.is_a?(Prism::ConstantWriteNode) && node.name.to_s == exempt
+          in_list ||= node.is_a?(Ruby::Prism::ConstantWriteNode) && node.name.to_s == exempt
           node.compact_child_nodes.each { walk.call(_1, in_list) }
         end
         walk.call(tree, false)
@@ -72,12 +71,12 @@ module Rax
       assert_empty offenders
     end
 
-    # D-0008: Ruby is pinned to 4.0.10; the default gems the core relies on
-    # are those of that release. A change here is a deliberate re-pin.
-    STDLIB_VERSIONS = { "json" => "2.18.3", "prism" => "1.8.2" }.freeze
+    # D-0030: RAX runs on ruby master with the box patches; the default gem and the parser the core relies on are
+    # those of the master it is built on. A change here is a deliberate re-pin.
+    STDLIB_VERSIONS = { "json" => "3.3.2", "Ruby::Prism" => "2.3.0" }.freeze
 
     def test_default_gem_versions_match_the_pin
-      script = "require 'json'; require 'prism'; puts JSON::VERSION, Prism::VERSION"
+      script = "require 'json'; puts JSON::VERSION, Ruby::Prism::VERSION"
       out, err, status = Open3.capture3(RbConfig.ruby, "--disable-gems", "-e", script)
       assert status.success?, err
       assert_equal STDLIB_VERSIONS.values, out.lines.map(&:chomp)

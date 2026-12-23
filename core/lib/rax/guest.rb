@@ -241,7 +241,7 @@ module Rax
       line = line.b.force_encoding(Encoding::UTF_8)
       raise Killed.new("broken_frame", "a frame is not valid UTF-8") unless line.valid_encoding?
 
-      frame = JSON.parse(line, max_nesting: 64, create_additions: false, allow_nan: false)
+      frame = JSON.parse(line, max_nesting: 64, allow_nan: false)
       raise Killed.new("broken_frame", "a frame is not an object") unless frame.is_a?(Hash) && frame["t"].is_a?(String)
 
       frame

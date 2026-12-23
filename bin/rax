@@ -1,8 +1,8 @@
 #!/bin/sh
-# Finds Ruby 4.0.10 (D-0008) and runs the rax command (design 10.1) with Ruby::Box on (rax-next 4).
-# Order: $RAX_RUBY, the box Ruby box/build-ruby installs, ruby on PATH, then rv's and rbenv's default locations. A
-# Ruby without the restricted box runs rax, and `rax ruby` says it cannot run and how to fix it.
-PIN=4.0.10
+# Finds the box Ruby, ruby master with the box patches (D-0030), and runs the rax command (design 10.1) with
+# Ruby::Box on (rax-next 4). Order: $RAX_RUBY, the box Ruby box/build-ruby installs, then ruby on PATH. A Ruby without
+# the restricted box runs rax, and `rax ruby` says it cannot run and how to fix it.
+PIN=4.1.0
 SELF=$0 # follow links, so that a link to this file on PATH finds the checkout
 while [ -L "$SELF" ]; do
   LINK=$(readlink "$SELF")
@@ -10,12 +10,10 @@ while [ -L "$SELF" ]; do
 done
 ROOT=$(cd "$(dirname "$SELF")/.." && pwd)
 is_pin() { [ -x "$1" ] && [ "$("$1" -e 'print RUBY_VERSION' 2>/dev/null)" = "$PIN" ]; }
-for candidate in "${RAX_RUBY:-}" "$HOME/dev/cruby/install/bin/ruby" "$(command -v ruby 2>/dev/null)" \
-    "$HOME/.local/share/rv/rubies/ruby-$PIN/bin/ruby" "$HOME/.rbenv/versions/$PIN/bin/ruby" \
-    "$HOME/.rubies/ruby-$PIN/bin/ruby" "/opt/rubies/ruby-$PIN/bin/ruby"; do
+for candidate in "${RAX_RUBY:-}" "$HOME/dev/cruby/install/bin/ruby" "$(command -v ruby 2>/dev/null)"; do
   if [ -n "$candidate" ] && is_pin "$candidate"; then
     RUBY_BOX=1 exec "$candidate" -W:no-experimental -E UTF-8 -I "$ROOT/core/lib" -I "$ROOT/agents/lib" "$ROOT/agents/lib/rax/agent_cli.rb" "$@"
   fi
 done
-echo "rax: Ruby $PIN not found. Install it (for example: rv ruby install $PIN) or set RAX_RUBY to its ruby." >&2
+echo "rax: Ruby $PIN with the box patches not found. Build it with box/build-ruby or set RAX_RUBY to its ruby." >&2
 exit 1

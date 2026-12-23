@@ -3,7 +3,7 @@
 require "rbconfig"
 
 module Rax
-  # The CRuby the guest runs: the host's own Ruby 4.0.10 (D-0008), its install prefix, and the load paths of
+  # The CRuby the guest runs: the host's own Ruby, ruby master with the box patches (D-0030), its install prefix, and the load paths of
   # the bundled gems the guest gets on -I without RubyGems (design 6.1). Every path is a real path on the host.
   class RubyInstall < Data.define(:ruby, :prefix, :version, :platform, :gem_paths)
     # Bundled gems scripts commonly require. Fiddle is left out: it makes native calls.

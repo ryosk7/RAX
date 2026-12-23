@@ -137,6 +137,9 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
       Done on branch `rax-master` (ruby-core-proposals.md): btest, test-all and the containment suite pass on it;
       RAX's tests fail only where step 4d changes RAX.
    d. Move bin/rax, doctor, box/build-ruby and `.ruby-version` to the master branch in one change.
+      Done: `.ruby-version` is 4.1.0, master's version; box/build-ruby builds `rax-master`; RAX uses `Ruby::Prism`
+      and json 3; `make verify` passes `RAX_RUBY` to the bin/rax its tests run, and runs the escape suite's host side
+      on the box Ruby. CI builds with a released base Ruby, as master has no release.
 5. Settle the open questions with the person.
 
 Each step keeps `make verify` passing and changes no behaviour an agent sees, except where the step says so.

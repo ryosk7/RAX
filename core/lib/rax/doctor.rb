@@ -9,7 +9,7 @@ module Rax
   # `rax doctor` (design 10.1): checks what the guest needs, runs one contained test turn in a temporary
   # project, and prints what to fix. Returns the exit status: 0 when everything works.
   module Doctor
-    PIN = "4.0.10"
+    PIN = "4.1.0"
 
     module_function
 

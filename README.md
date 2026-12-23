@@ -3,14 +3,14 @@
 An experimental execution model for LLM agents on CRuby.
 
 RAX gives coding agents (Claude Code, Codex, any agent with a shell) one command, `rax ruby -e '...'`, that runs real
-CRuby 4.0.10 in a persistent session per project. Locals, methods, classes and constants survive across calls and
+CRuby (ruby master with RAX's patches) in a persistent session per project. Locals, methods, classes and constants survive across calls and
 across agent sessions, and every agent working in a project shares its session, so the agent can keep its working
 notes and intermediate data as Ruby values and bring back only what it needs. The Ruby runs in a restricted
 `Ruby::Box` of a per-project host process, on a CRuby built with RAX's patches (box/): it reads and edits the project
 except `.git/`, has no network and starts no process, and every write is journaled so a call's edits can be undone.
 
 Status: the box guest passes its containment and escape suites on Linux (x86_64) and on macOS 15 and 26 (arm64), in
-CI with the box Ruby built from the `rax-box` branch of github.com/ryosk7/ruby. There is no
+CI with the box Ruby built from the `rax-master` branch of github.com/ryosk7/ruby. There is no
 second wall under the box: a memory-safety bug in CRuby becomes an escape into your account. Do not use it on
 projects you care about yet.
 
@@ -18,8 +18,8 @@ Design: [docs/design/rax-design.md](docs/design/rax-design.md).
 
 ## Install
 
-Requirements: the CRuby 4.0.10 that `box/build-ruby` builds from the `rax-box` branch (installed to
-`~/dev/cruby/install`, or set `RAX_RUBY` to its `ruby`). `bin/rax` runs it with `RUBY_BOX=1`.
+Requirements: the CRuby that `box/build-ruby` builds from the `rax-master` branch, ruby master with RAX's patches
+(installed to `~/dev/cruby/install`, or set `RAX_RUBY` to its `ruby`). `bin/rax` runs it with `RUBY_BOX=1`.
 
 Put `bin/` of a checkout of this repository on PATH and run the setup for your agent:
 
