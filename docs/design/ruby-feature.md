@@ -60,7 +60,7 @@ What belongs here, from today's files:
 | core/lib/rax/ruby_install.rb | the CRuby the guest runs | |
 | core/lib/rax/doctor.rb | checks the requirements | |
 | core/lib/rax/terminal.rb | makes text from the guest safe for a terminal | |
-| core/lib/rax/cli.rb | the command | keeps `ruby`, `undo`, `reset`, `stop`, `host`, `doctor`, `version`; `setup` and `hook` move to layer 3 |
+| core/lib/rax/cli.rb | the command | `ruby`, `undo`, `reset`, `stop`, `host`, `doctor`, `version`; it names no agent |
 
 What has to change for it to be natural as Ruby:
 
@@ -78,9 +78,10 @@ What has to change for it to be natural as Ruby:
 
 | File | Role |
 |---|---|
-| core/lib/rax/setup.rb | `rax setup claude|codex`: settings, rule and instructions for an agent |
-| core/lib/rax/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rax/` |
-| core/lib/rax/handoff.rb | the hand-off hook (D-0028) |
+| agents/lib/rax/agent_cli.rb | what bin/rax runs: the session's command, plus `setup` and `hook` |
+| agents/lib/rax/setup.rb | `rax setup claude|codex`: settings, rule and instructions for an agent |
+| agents/lib/rax/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rax/` |
+| agents/lib/rax/handoff.rb | the hand-off hook (D-0028) |
 | core/lib/rax/observation.rb | the report printed for a model, once layer 2 returns values |
 | experiments/ | every measurement |
 
@@ -105,8 +106,12 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
 
 ## 8. Order of work
 
-1. Remove the unused code (section 6). Done in the same change as this plan.
+1. Remove the unused code (section 6). Done (`20b0236`), and the recorded streams of the local model
+   (test/fixtures/openai_compatible) with step 2.
 2. Move `setup` and `hook` out of the gem's command and files into a layer 3 directory; layer 2 must not require them.
+   Done: agents/lib/rax/ holds them and bin/rax runs agents/lib/rax/agent_cli.rb, which hands the session's commands
+   to core/lib/rax/cli.rb. Tests of layer 3 are under test/agents/, and test/core/layers_test.rb checks that nothing
+   under core/ requires a file of agents/lib/rax/ or names an agent. Every command and its output are as before.
 3. Give the session a Ruby API that returns values; make `rax ruby` and observation.rb use it from layer 3.
 4. Cut the `rax-box` branch into the proposals of ruby-core-proposals.md, each passing `make test-all` alone.
 5. Settle the open questions with the person.

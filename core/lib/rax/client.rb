@@ -60,7 +60,7 @@ module Rax
       socket&.close
     end
 
-    SANDBOX_HINT = "if an agent's sandbox runs `rax ruby`, let it run outside the sandbox (for Codex: rax setup codex)"
+    SANDBOX_HINT = "if a sandbox runs this command, let it run outside that sandbox: the box is the boundary"
 
     # Connects, starting the host first when none is listening. A host that is starting, or one another client
     # started at the same moment, is waited for. A host that exits without listening has failed, or left the project

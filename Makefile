@@ -16,7 +16,7 @@ BOX_RUBY ?= $(HOME)/dev/cruby/install/bin/ruby
 
 verify:
 	$(BOX_RUBY) -e 'v = File.read(".ruby-version").strip; abort("need Ruby #{v}, got #{RUBY_VERSION}") unless RUBY_VERSION == v'
-	RUBY_BOX=1 $(BOX_RUBY) -W -W:no-experimental -Itest -Icore/lib -e 'Dir["test/**/*_test.rb"].sort.each { |f| require_relative f }'
+	RUBY_BOX=1 $(BOX_RUBY) -W -W:no-experimental -Itest -Icore/lib -Iagents/lib -e 'Dir["test/**/*_test.rb"].sort.each { |f| require_relative f }'
 
 # The Ruby::Box escape suite (docs/design/rax-next.md 8, step 1): runs probes in a restricted box of the Ruby built
 # from the rax-box branch (box/build-ruby). It is not part of verify: on stock 4.0.10 every test fails, and the

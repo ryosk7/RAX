@@ -54,7 +54,7 @@ module Sessions
 
   # S: the hooks `rax setup claude --handoff` writes (D-0028), to check the shipped command in a real session.
   SHIPPED = begin
-    require_relative "../../core/lib/rax/setup"
+    require_relative "../../agents/lib/rax/setup"
     Rax::Setup.add_handoff!({})["hooks"].freeze
   end
 

@@ -15,7 +15,7 @@ require "tmpdir"
 require "fileutils"
 require_relative "tasks"
 require_relative "structure"
-require_relative "../../core/lib/rax/setup"
+require_relative "../../agents/lib/rax/setup"
 
 module G5P
   REPO = File.expand_path("../..", __dir__)

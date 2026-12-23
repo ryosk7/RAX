@@ -83,8 +83,8 @@ module Rax
                          "boot_ms" => elapsed_ms(started), "locals" => [])
     end
 
-    # keep "note": a note the session keeps for the next Claude Code or Codex session and across a compaction of the
-    # context (the SessionStart hook prints them); keep with no note lists them; keep "note", drop: true removes one.
+    # keep "note": a note the session keeps in its index for later sessions and for whatever reads the index (the
+    # agents' SessionStart hook prints them); keep with no note lists them; keep "note", drop: true removes one.
     def self.install_keep
       kept = S
       # A private method of Object, as a top-level def would be, so the session's own `def keep` replaces it.

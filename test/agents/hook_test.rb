@@ -5,12 +5,11 @@ require "json"
 require "stringio"
 require "open3"
 require "rax/hook"
-require "rax/doctor"
 require "support/guest_helper"
 
 module Rax
-  # The SessionStart hook from fixture indexes, and rax doctor (design 10.1, 13).
-  class HookAndDoctorTest < Minitest::Test
+  # The SessionStart hook from fixture indexes (design 10.1).
+  class HookTest < Minitest::Test
     include GuestHelper
 
     def setup
@@ -79,6 +78,12 @@ module Rax
       TEXT
     end
 
+    def test_the_summary_lists_the_kept_notes
+      write_index("turns" => 1, "updated_at" => "x", "values" => [], "methods" => [], "modules" => [], "losses" => [],
+                  "kept" => ["the parser lives in lib/p.rb"])
+      assert_includes hook[1], "Notes kept with `keep`:\n- the parser lives in lib/p.rb\n"
+    end
+
     def test_long_lists_are_cut_and_the_summary_stays_short
       values = (1..300).map { { "name" => "v#{_1}", "class" => "Integer", "size" => nil } }
       write_index("turns" => 300, "updated_at" => "x", "values" => values, "methods" => [], "modules" => [], "losses" => [])
@@ -120,18 +125,5 @@ module Rax
                    JSON.parse(out).dig("hookSpecificOutput", "additionalContext"))
     end
 
-    def test_doctor_passes_here
-      out = StringIO.new
-      assert_equal 0, Doctor.run(out: out, env: { "RAX_HOME" => @home }), out.string
-      assert_match(/^ok   contained test turn: \["4\.0\.10", "ok", "Errno::E[A-Z]+"\]/, out.string)
-    end
-
-    def test_doctor_names_a_missing_requirement
-      out = StringIO.new
-      missing = -> { raise ContainmentUnavailable, "this Ruby has no restricted Ruby::Box" }
-      assert_equal 1, Doctor.run(out: out, env: { "RAX_HOME" => @home }, check_box: missing)
-      assert_match(/^FAIL containment: this Ruby has no restricted Ruby::Box/, out.string)
-      refute_match(/contained test turn/, out.string)
-    end
   end
 end

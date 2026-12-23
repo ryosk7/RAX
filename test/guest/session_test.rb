@@ -184,14 +184,12 @@ module Rax
                    value(s.run("rate = 3\n[double.(2), groups[:a], groups[:b], double.(1), @inner.(), inc.(), get.()]"))
     end
 
-    def test_kept_notes_survive_a_restart_and_reach_the_hook
+    def test_kept_notes_survive_a_restart_and_reach_the_index
       s = open_session
       s.run("keep 'the parser lives in lib/p.rb'; keep 'drop me'; keep 'drop me', drop: true")
       s = reopen(s)
       assert_equal '["the parser lives in lib/p.rb"]', value(s.run("keep"))
-      require "rax/hook"
-      summary = Hook.summary(JSON.parse(File.read(File.join(s.store.dir, "index.json"))))
-      assert_includes summary, "Notes kept with `keep`:\n- the parser lives in lib/p.rb\n"
+      assert_equal ["the parser lives in lib/p.rb"], JSON.parse(File.read(File.join(s.store.dir, "index.json")))["kept"]
     end
 
     def test_writes_of_a_killed_turn_can_be_undone
