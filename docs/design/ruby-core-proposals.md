@@ -13,7 +13,7 @@ master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any pa
 | Proposal | On master |
 |---|---|
 | 1. Marshal and user classes | fixed on master (Bug #22090): dropped |
-| 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there: an ISeq compiled and run in main, then run in a box that has no `MAIN_ONLY`, returns main's `:main`. Same family as Bug #21362, where matz wrote that cache poisoning is a bug to fix; #21362's own case (builtins) no longer poisons on master. A proposal of its own; raising in a second box is our choice of fix, for them to judge |
+| 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there, for constants and methods both: an ISeq run in main returns main's constant in a box, and one run in a box makes main call the box's method. Same family as Bug #21362, where matz wrote that cache poisoning is a bug to fix; #21362's own case (builtins) no longer poisons on master, since builtins always run in the root box. Ported: branch `box-iseq-cache`, see below |
 | 2. Kernel output and the box's `$stdout` | fixed on master another way (streams per ractor, see below): dropped |
 | 3. The main object and `TOPLEVEL_BINDING` | in progress for files: pull request 18707 (Bug #22331, agreed at the Ruby::Box meeting of 2026-11-06, open) gives each box its own main as the self of the files it requires and loads. It leaves the self of `Ruby::Box#eval` and `TOPLEVEL_BINDING.receiver` unchanged, on purpose (checked on master with 18707 merged: both are still main's). Not ported now; the rest is a follow-up on #22331 once 18707 is merged |
 | 4. A Ractor breaks later boxes | the crash is fixed on master (`RactorRequire` is gone); the require is not: in a Ractor, `require` and `Ruby::Box#require` load into the main box (Bug #22750, open, no fix yet). Ported: branch `box-ractor-require` of the fork, see below |
@@ -190,3 +190,28 @@ afterwards run the file in the master box, so what it defines is seen in every b
 Also found: with RubyGems on, `require` in a Ractor made in a box raises `Ractor::IsolationError`
 (`RUBYGEMS_ACTIVATION_MONITOR`), on master as on the branch. Pull request 19605 says the same for boxes other
 than the one that made the first Ractor, and leaves it.
+
+## The port of proposal 1, second half: `box-iseq-cache` (2026-12-23)
+
+Branch `box-iseq-cache` of github.com/ryosk7/ruby, on master 525c78703b, one commit, `Run a top-level
+InstructionSequence in one Ruby::Box only` (e2c9bae1ae). Master keeps no box in an inline cache: it relies on each
+ISeq running in one box, which holds for files (each box compiles its own) and for builtins (they run in the root
+box). `RubyVM::InstructionSequence#eval` and the `load_iseq` hook are the two ways one ISeq reaches two boxes. The
+commit records the box that first evaluates an ISeq in its `rb_iseq_variable` (allocated only when used, so other
+ISeqs do not grow) and raises `RuntimeError` when another box evaluates it; with boxes off nothing changes. Six
+files, 74 lines, the ZJIT bindings with the new field; one test: an ISeq main ran, then a box; one a box ran,
+then main; one the hook hands to two boxes.
+
+The choice to raise, not to run the ISeq in its first box, keeps every result that is right today and turns only
+the wrong ones into errors; which of the two fits "no local rebinding" (matz in #21362) is for the Box authors.
+rax-box raised `ArgumentError`; the branch raises `RuntimeError`, since the receiver is not an argument. The
+containment case accepts any error.
+
+Checks: the test fails on master in its three error cases and passes on the branch; the box, iseq, require,
+autoload, ractor and coverage tests pass (578 tests); `make btest` 2163 pass; `make test-all` 42442 tests, the same
+3 environment failures as on master.
+
+Found on the way: on master, a `load_iseq` hook defined in a box is never called, and main's hook is called for
+the files a box requires, with gems on or off. Bug #21339 (assigned) expects each box's own hook to be called, and
+#21830 says a box's own decorations of loading should be used; so it reads as #21339 in a new form, not a decision.
+Not fixed here (it is assigned); the test defines the hook in main and in each box, so it holds either way.
