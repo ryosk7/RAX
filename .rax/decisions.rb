@@ -569,3 +569,20 @@ Decisions.add "D-0029", date: "2026-12-23", area: "global", status: "active", bu
     measured in layer 3.
   - Code no layer uses is removed.
 TEXT
+
+Decisions.add "D-0030", date: "2026-12-23", area: "global", status: "active", built: "none",
+              replaces: {"D-0008" => "Ruby is pinned to 4.0.10"}, text: <<~'TEXT'
+  The CRuby patches are made on ruby master, not on v4.0.10 (the person, 2026-12-23, "ok, go ahead", after the
+  proposals were checked on master: of six fixes, three were already fixed there another way, and the rest no longer
+  apply to it [docs/design/ruby-core-proposals.md]). ruby-core takes changes against master, and box changes fast
+  there, so patches kept on a release drift away from what Ruby would merge (D-0029).
+
+  - A branch of the patches on master replaces `rax-box` (v4.0.10). Until that branch passes RAX's `make verify` and
+    the containment suite, `rax-box` stays what RAX runs; then bin/rax, doctor, box/build-ruby and `.ruby-version`
+    move to it in one change. The master branch is rebased onto a newer master at each step.
+  - Before a patch is ported, master's history and bugs.ruby-lang.org are searched for the same problem; a patch
+    for one that is fixed, decided otherwise or in progress there is not ported.
+  - Where master has decided otherwise, the decision stands and the restricted box makes its own exception. First
+    case: master keeps `$stdin`, `$stdout`, `$>` and `$stderr` per ractor, not per box, on purpose (commit aca98ee9c7,
+    Bug #21867); a restricted box keeps its own, or code in it would replace the host's.
+TEXT
