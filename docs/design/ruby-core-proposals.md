@@ -233,3 +233,34 @@ for #21339 lands on master the branch is dropped and the test is checked against
 Checks: the test fails on master and passes on the branch; the box, iseq, require, autoload, ractor and coverage
 tests pass (578 tests); `make btest` 2163 pass; `make test-all` 42439 tests, the same 3 environment failures as on
 master.
+
+## The port of proposal 5: `objspace-watch-writes` (2026-12-23)
+
+Branch `objspace-watch-writes` of github.com/ryosk7/ruby, on master 525c78703b, one commit, `Add
+ObjectSpace.watch_writes` (63ed9523ba). No ticket or commit on master proposes the same; three things changed
+from the 4.0.10 patch:
+
+- The flag. Bit 9 is `RUBY_FL_WEAK_REFERENCE` on master; the flag takes bit 10, which `FL_EXIVAR` left (removed
+  2025-06), and replaces `RUBY_FL_UNUSED10` in the header, the YJIT and ZJIT bindings and tool/timeline.
+  The bindings are edited by hand (a rename, and `RSTRING_DEPENDANT_MASK`, which now holds the flag through
+  `STR_UNMODIFIABLE_MASK`): this machine has no libclang for `make yjit-bindgen`.
+- The JITs. Both write some objects without `rb_check_frozen`, so the patch alone misses those writes. YJIT's
+  ivar write after its shape guard and its Struct member write, and ZJIT's not-frozen guard, its array store, its
+  optimized ivar write and its `String#setbyte` (through the string mask) now exit for a watched object, and the
+  interpreter records the write. For ZJIT this is also needed for safety: it calls `rb_str_setbyte` as a call
+  that cannot allocate, and recording a write allocates. Cost when unused: YJIT and ZJIT ivar writes load and test
+  the flags word once more; the other guards only widen a mask they already test. 52 ZJIT snapshot tests change,
+  only by the wider mask's name and value and by the new guard before an ivar write (checked line by line).
+- Ractors. The running watch was one static variable; it is now Ractor-local, so two Ractors can watch at once.
+
+Tests: the 4.0.10 test; one with two Ractors watching at the same time (fails with the static variable); one in
+test_yjit.rb and one in ZJIT's codegen tests, each writing through a compiled ivar write, attr_writer, Struct
+member and array element (and `setbyte` for ZJIT), which fail without the JIT guards.
+
+Checks: `make btest` 2163 pass, also with `--yjit-call-threshold=1` (2160) and with `--zjit-call-threshold=1`
+(2163) ; `make zjit-test` 2254 pass (built with rustup's Rust 1.100.1 in ~/.cargo, the system's 1.75 is too old
+for ZJIT; it is passed only to this build's configure); `make test-all` 42448 tests, the same 3 environment
+failures as on master.
+
+Open for ruby-core, besides the earlier name, old headers and nesting questions: whether the flags load the JIT ivar
+writes gain is acceptable, or the flag should instead live in the shape, which those writes already guard.
