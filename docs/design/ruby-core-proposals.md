@@ -8,17 +8,17 @@ released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
 ## Checked against master (2026-12-23)
 
 ruby-core takes changes against master, so each proposal was checked again on `ruby 4.1.0dev (2026-12-23T01:56:17Z
-master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported (ruby-feature.md 3).
+master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported (ruby-feature.md 3). Each was then looked up in master's history, its open pull requests and the 55 tickets on bugs.ruby-lang.org whose subject names Box (D-0030).
 
 | Proposal | On master |
 |---|---|
-| 1. Marshal and user classes | fixed on master: dropped |
-| 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there: an ISeq compiled and run in main, then run in a box that has no `MAIN_ONLY`, returns main's `:main`. A proposal of its own |
+| 1. Marshal and user classes | fixed on master (Bug #22090): dropped |
+| 1, second half: a top-level ISeq keeps the inline caches of the box that first ran it | still there: an ISeq compiled and run in main, then run in a box that has no `MAIN_ONLY`, returns main's `:main`. Same family as Bug #21362, where matz wrote that cache poisoning is a bug to fix; #21362's own case (builtins) no longer poisons on master. A proposal of its own; raising in a second box is our choice of fix, for them to judge |
 | 2. Kernel output and the box's `$stdout` | fixed on master another way (streams per ractor, see below): dropped |
-| 3. The main object and `TOPLEVEL_BINDING` | still there, both parts. The `rax-box` fix gives only a restricted box its own `TOPLEVEL_BINDING`; the port gives every box one, as section 3 says |
-| 4. A Ractor breaks later boxes | fixed on master (`RactorRequire` is gone): dropped |
-| 4b. Module names under the box | still there |
-| 5. `ObjectSpace.watch_writes` | its commit applies to v4.0.10 alone; to be checked on master |
+| 3. The main object and `TOPLEVEL_BINDING` | in progress for files: pull request 18707 (Bug #22331, agreed at the Ruby::Box meeting of 2026-11-06, open) gives each box its own main as the self of the files it requires and loads. It leaves the self of `Ruby::Box#eval` and `TOPLEVEL_BINDING.receiver` unchanged, on purpose (checked on master with 18707 merged: both are still main's). Not ported now; the rest is a follow-up on #22331 once 18707 is merged |
+| 4. A Ractor breaks later boxes | the crash is fixed on master (`RactorRequire` is gone); the require is not: in a Ractor made in a box, `require` loads into the main box (Bug #22750, open, no fix yet). `rax-box` fixes that form but not the ticket's other one (`box.require` from a Ractor outside the box, both fail on `rax-box` too). Ported, for both forms, as a fix for #22750 |
+| 4b. Module names under the box | still there on master; fixed by pull request 18707, which stops wrapping a loaded file in the box (checked with it merged: `K`). Not ported |
+| 5. `ObjectSpace.watch_writes` | a new feature; no ticket on it. To be ported |
 
 New on master, not on 4.0.10: `$stdout = StringIO.new` in a box replaces main's `$stdout` too, and `$stderr` the
 same; a plain global variable set in a box stays in the box. This is not a regression but a decision: commit
