@@ -1,12 +1,57 @@
 # frozen_string_literal: true
 
 require "rax/terminal"
+require "rax/session"
 
 module Rax
-  # The text `rax ruby` prints for one turn (design 7.4, 7.5): plain and short, in a fixed order, with
-  # empty sections left out. Every string that came from the guest is shown as data (Terminal.sanitize).
+  # The text `rax ruby` prints for one turn (design 7.4, 7.5), made from the session's Result (D-0029: the session
+  # returns data, and what an agent's model reads is made here): plain and short, in a fixed order, with empty
+  # sections left out. Every string that came from the guest is shown as data (Terminal.sanitize).
   module Observation
+    Output = Data.define(:stdout, :stderr, :dropped)
+
     module_function
+
+    # The whole text for a Result, with the output cut to the limits.
+    def render(result, limits)
+      notes = result.notes.map { note(_1) }
+      case result.status
+      when "unavailable" then result.message.to_s
+      when "not_run" then syntax_error(turn: result.turn, text: result.message, notes: notes)
+      when "killed"
+        text = killed(turn: result.turn, limit: result.limit, output: output(result), limits: limits,
+                      previous: result.previous, notes: notes)
+        later = result.restart_notes.map { note(_1) }
+        later.empty? ? text : "#{text}\n#{later.join("\n")}"
+      else
+        reply = { "turn" => result.turn, "status" => result.status, "ms" => result.ms, "value" => result.value,
+                  "error" => result.error, "changes" => result.changes, "losses" => result.losses,
+                  "warnings" => result.warnings }
+        background = result.background && Output.new(stdout: result.background, stderr: "", dropped: 0)
+        turn(reply: reply, output: output(result), caret: result.error&.fetch("caret", nil), limits: limits,
+             notes: notes, background: background)
+      end
+    end
+
+    def output(result) = Output.new(stdout: result.stdout, stderr: result.stderr, dropped: result.dropped)
+
+    # The line for one of the session's notes (Result::Note).
+    def note(note)
+      d = note.detail
+      case note.kind
+      when :ephemeral then Session::EPHEMERAL_NOTE
+      when :knowledge_loaded then "loaded .rax: #{Array(d).join(', ')}"
+      when :knowledge_failed then "not loaded: #{d}"
+      when :knowledge_stopped then ".rax was not loaded: the guest was stopped while loading it (#{d})"
+      when :restored
+        restored(turns: d["turns"], methods: d["methods"], modules: d["modules"], values: d["values"], ms: d["ms"],
+                 failed: d["failed"], losses: d["losses"])
+      when :image_missing then "the image of turn #{d} is missing: nothing from the session's turns was restored"
+      when :written then "files written: #{Array(d).join(', ')}"
+      when :restart_failed then "the guest could not be restarted: #{d}"
+      else clean(d)
+      end
+    end
 
     def clean(text) = Terminal.sanitize(text.to_s)
 

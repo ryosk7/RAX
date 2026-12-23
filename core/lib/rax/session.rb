@@ -8,7 +8,7 @@ require "rax/guest"
 require "rax/edits"
 require "rax/journal"
 require "rax/limits"
-require "rax/observation"
+require "rax/result"
 require "rax/ruby_install"
 require "rax/store"
 
@@ -20,7 +20,7 @@ module Rax
   # to the store (design 8.6). The guest's writes to the project are journaled by the box, one directory of
   # edits/ per box, and a turn's writes can be undone (rax-next 3).
   class Session
-    # What one call of `rax ruby` returns: the observation and whether it is an error.
+    # What undo and reset return: a message and whether it is an error. A turn returns a Result.
     Reply = Data.define(:text, :error)
 
     EPHEMERAL_NOTE = "ephemeral session: another rax host owns this project's Ruby session; " \
@@ -65,7 +65,7 @@ module Rax
       nil
     end
 
-    # One call of `rax ruby` (design 3.3).
+    # Evaluates code as the session's next turn (design 3.3) and returns a Result.
     def run(code, timeout_s: nil)
       @mutex.synchronize { run_locked(code.to_s, timeout_s) }
     end
@@ -161,7 +161,7 @@ module Rax
       end
       @snapshot_bytes = @store.read_snapshot(@snapshot_turn) if @snapshot_turn
       if @snapshot_turn && @snapshot_bytes.nil?
-        @notes << "the image of turn #{@snapshot_turn} is missing: nothing from the session's turns was restored"
+        @notes << Result::Note.new(kind: :image_missing, detail: @snapshot_turn)
       end
       @restore_pending = @turns.positive?
     end
@@ -233,10 +233,10 @@ module Rax
         "#{where}: #{e['error']}"
       end
       journal(:knowledge_load, loaded: loaded, errors: errors)
-      @notes << "loaded .rax: #{loaded.join(', ')}" unless loaded.empty?
-      errors.each { @notes << "not loaded: #{_1}" }
+      @notes << Result::Note.new(kind: :knowledge_loaded, detail: loaded) unless loaded.empty?
+      errors.each { @notes << Result::Note.new(kind: :knowledge_failed, detail: _1) }
     rescue Guest::Killed => e
-      @notes << ".rax was not loaded: the guest was stopped while loading it (#{e.message})"
+      @notes << Result::Note.new(kind: :knowledge_stopped, detail: e.message)
       journal(:knowledge_load, loaded: [], errors: ["killed: #{e.message}"])
       @guest = start_guest
     end
@@ -262,9 +262,10 @@ module Rax
       @locals = Array(reply["locals"]).grep(String)
       journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: reply["ms"], failed: failed)
       inventory = reply["inventory"].is_a?(Hash) ? reply["inventory"] : {}
-      @notes << Observation.restored(turns: @turns, methods: Array(inventory["methods"]).size,
-                                     modules: Array(inventory["modules"]).size, values: Array(inventory["values"]).size,
-                                     ms: reply["ms"], failed: failed, losses: @losses)
+      @notes << Result::Note.new(kind: :restored, detail: {
+        "turns" => @turns, "methods" => Array(inventory["methods"]).size, "modules" => Array(inventory["modules"]).size,
+        "values" => Array(inventory["values"]).size, "ms" => reply["ms"], "failed" => failed, "losses" => @losses
+      })
     end
 
     def journal(type, **fields)
@@ -279,7 +280,7 @@ module Rax
 
     def take_notes
       notes = @notes
-      notes = [EPHEMERAL_NOTE, *notes] if @ephemeral
+      notes = [Result::Note.new(kind: :ephemeral, detail: nil), *notes] if @ephemeral
       @notes = []
       notes
     end
@@ -288,17 +289,18 @@ module Rax
       turn = @turns + 1
       file = format("turn-%04d.rb", turn)
       if (error = Analysis.syntax_error(code, @locals, file))
-        return Reply.new(text: Observation.syntax_error(turn: turn, text: error, notes: take_notes), error: true)
+        return Result.new(turn: turn, status: "not_run", message: error, notes: take_notes)
       end
 
       begin
         ensure_guest(@restore_pending ? "restore" : "new")
       rescue ContainmentUnavailable => e
-        return Reply.new(text: "rax cannot run Ruby here: #{e.message}", error: true)
+        return Result.new(status: "unavailable", message: "rax cannot run Ruby here: #{e.message}")
       rescue Guest::Killed => e
         stop_guest
-        return Reply.new(text: "the Ruby guest could not start or restore the session (#{e.message}); if this " \
-                               "keeps happening, `rax reset` starts a new session and archives this one", error: true)
+        return Result.new(status: "unavailable",
+                          message: "the Ruby guest could not start or restore the session (#{e.message}); if this " \
+                                   "keeps happening, `rax reset` starts a new session and archives this one")
       end
       @restore_pending = false
       background = @guest.take_output
@@ -346,7 +348,7 @@ module Rax
 
     def edit_notes(turn)
       changed = take_edits(turn)
-      changed.empty? ? [] : ["files written: #{changed.join(', ')}"]
+      changed.empty? ? [] : [Result::Note.new(kind: :written, detail: changed)]
     end
 
     def finish(turn, code, reply, background)
@@ -375,9 +377,12 @@ module Rax
         )
         write_index(reply["inventory"])
       end
-      text = Observation.turn(reply: reply.merge("losses" => new_losses), output: output, caret: caret, limits: @limits, notes: take_notes,
-                              background: background)
-      Reply.new(text: text, error: reply["status"] != "ok")
+      error = error.slice("class", "message", "frames").merge("caret" => caret) if error
+      Result.new(turn: turn, status: reply["status"], value: reply["value"].is_a?(Hash) ? reply["value"] : nil,
+                 error: error, stdout: utf8(output.stdout), stderr: utf8(output.stderr), dropped: output.dropped,
+                 background: background && utf8(background.stdout + background.stderr),
+                 changes: reply["changes"].is_a?(Hash) ? reply["changes"] : {}, losses: new_losses,
+                 warnings: Array(reply["warnings"]), ms: reply["ms"].is_a?(Hash) ? reply["ms"] : {}, notes: take_notes)
     end
 
     def json_ms(ms)
@@ -386,9 +391,10 @@ module Rax
       ms.slice("ruby", "snapshot").select { |_, v| v.is_a?(Numeric) }.transform_values(&:to_f)
     end
 
-    def output_blob(output) = JSON.generate("stdout" => output.stdout.dup.force_encoding("UTF-8").scrub,
-                                            "stderr" => output.stderr.dup.force_encoding("UTF-8").scrub,
+    def output_blob(output) = JSON.generate("stdout" => utf8(output.stdout), "stderr" => utf8(output.stderr),
                                             "dropped" => output.dropped)
+
+    def utf8(bytes) = bytes.dup.force_encoding("UTF-8").scrub
 
     def caret_for(error)
       turn = error["turn"]
@@ -429,12 +435,10 @@ module Rax
         ensure_guest("kill")
       rescue ContainmentUnavailable, Guest::Killed => e
         stop_guest
-        notes << "the guest could not be restarted: #{e.message}"
+        notes << Result::Note.new(kind: :restart_failed, detail: e.message)
       end
-      text = Observation.killed(turn: turn, limit: limit, output: output, limits: @limits,
-                                previous: turn - 1, notes: notes)
-      text += "\n#{take_notes.join("\n")}" unless @notes.empty?
-      Reply.new(text: text, error: true)
+      Result.new(turn: turn, status: "killed", limit: limit, previous: turn - 1, stdout: utf8(output.stdout),
+                 stderr: utf8(output.stderr), dropped: output.dropped, notes: notes, restart_notes: take_notes)
     end
   end
 end

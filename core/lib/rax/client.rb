@@ -22,9 +22,16 @@ module Rax
     end
 
     def ephemeral? = false
-    def run(code, timeout_s: nil) = call({ "op" => "run", "code" => code.to_s, "timeout_s" => timeout_s }.compact)
-    def undo = call("op" => "undo")
-    def reset = call("op" => "reset")
+    # A Result, as Session#run returns it. A host that could not run the request answers with a message.
+    def run(code, timeout_s: nil)
+      reply = call({ "op" => "run", "code" => code.to_s, "timeout_s" => timeout_s }.compact)
+      return Result.from_json_object(reply["result"]) if reply["result"].is_a?(Hash)
+
+      Result.new(status: "unavailable", message: reply["text"].to_s)
+    end
+
+    def undo = message(call("op" => "undo"))
+    def reset = message(call("op" => "reset"))
 
     def warm_up
       call("op" => "warm")
@@ -50,12 +57,14 @@ module Rax
 
     private
 
+    def message(reply) = Session::Reply.new(text: reply["text"].to_s, error: reply["error"] == true)
+
     def call(request)
       socket = connect
       socket.write(JSON.generate(request) + "\n")
       line = socket.gets or raise HostUnavailable, "the project's host closed the connection without a reply"
       reply = JSON.parse(line)
-      Session::Reply.new(text: reply["text"].to_s, error: reply["error"] == true)
+      reply.is_a?(Hash) ? reply : {}
     ensure
       socket&.close
     end

@@ -26,6 +26,7 @@ module Rax
       case command
       when "setup" then setup(rest)
       when "hook" then hook(rest)
+      when "ruby" then ruby(rest)
       when *CLI::COMMANDS
         CLI.hint = HINT
         CLI.main(argv)
@@ -45,6 +46,22 @@ module Rax
       in ["claude", "--project", *dir] if dir.size <= 1 then Setup.claude_project(Store.project_root(dir.first || Dir.pwd))
       else usage
       end
+    end
+
+    # `rax ruby` for an agent's model: the same turn as the session's command runs, printed as the observation
+    # (observation.rb), which says what the turn did and what it defined.
+    def ruby(args)
+      require "rax/client"
+      require "rax/observation"
+      parsed = CLI.ruby_args(args) or return usage
+      code, timeout = parsed
+      result = CLI.client(Dir.pwd).run(code, timeout_s: timeout)
+      text = Observation.render(result, Limits.load(File.join(Store.home, "config.json")))
+      $stdout.write(text.end_with?("\n") || text.empty? ? text : "#{text}\n")
+      result.failed? ? 1 : 0
+    rescue HostUnavailable => e
+      CLI.hint = HINT
+      CLI.unavailable(e)
     end
 
     def hook(rest)

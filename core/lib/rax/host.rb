@@ -109,7 +109,7 @@ module Rax
       case request["op"]
       when "run"
         timeout = request["timeout_s"]
-        result(@session.run(request["code"].to_s, timeout_s: timeout.is_a?(Integer) ? timeout : nil))
+        { "result" => @session.run(request["code"].to_s, timeout_s: timeout.is_a?(Integer) ? timeout : nil).to_json_object }
       when "undo" then result(@session.undo)
       when "reset" then result(@session.reset)
       when "stop"

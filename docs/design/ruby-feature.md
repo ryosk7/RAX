@@ -49,7 +49,8 @@ What belongs here, from today's files:
 
 | File | Role | Note |
 |---|---|---|
-| core/lib/rax/session.rb | a project's session: guest, record, turns | the centre of the gem's API |
+| core/lib/rax/session.rb | a project's session: guest, record, turns | the centre of the gem's API; `run` returns a Result |
+| core/lib/rax/result.rb | what a turn gives back, as data | |
 | core/lib/rax/guest.rb, core/guest/driver.rb | the restricted box and the code that runs in it | |
 | core/guest/code.rb | the project's Ruby as Prism sees it | |
 | core/lib/rax/host.rb, client.rb | one process per project, reached over a Unix socket | |
@@ -82,7 +83,7 @@ What has to change for it to be natural as Ruby:
 | agents/lib/rax/setup.rb | `rax setup claude|codex`: settings, rule and instructions for an agent |
 | agents/lib/rax/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rax/` |
 | agents/lib/rax/handoff.rb | the hand-off hook (D-0028) |
-| core/lib/rax/observation.rb | the report printed for a model, once layer 2 returns values |
+| agents/lib/rax/observation.rb | the report printed for a model, made from a Result |
 | experiments/ | every measurement |
 
 The entry an agent uses stays the shell command for now (D-0027). Whether Claude Code should reach layer 2 another
@@ -113,6 +114,13 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
    to core/lib/rax/cli.rb. Tests of layer 3 are under test/agents/, and test/core/layers_test.rb checks that nothing
    under core/ requires a file of agents/lib/rax/ or names an agent. Every command and its output are as before.
 3. Give the session a Ruby API that returns values; make `rax ruby` and observation.rb use it from layer 3.
+   Done for turns: `Session#run` returns a `Rax::Result` (status, value, error with its caret, output, changes,
+   losses, warnings, times, and the session's notes as `Result::Note` kinds with their details), the host sends it as
+   JSON and `Client#run` gives the same Result back. observation.rb moved to agents/ and renders a Result as before;
+   bin/rax prints that, byte for byte the text it printed before. The session's own command prints what Ruby would:
+   the output, then `=> value`, or the exception and its frames on stderr. test/guest/session_result_test.rb checks
+   the data; test/agents/session_test.rb keeps every earlier assertion on the text, through the renderer. Undo and
+   reset still answer with a message (`Session::Reply`); they become data when their callers need more than it.
 4. Cut the `rax-box` branch into the proposals of ruby-core-proposals.md, each passing `make test-all` alone.
 5. Settle the open questions with the person.
 

@@ -2,11 +2,24 @@
 
 require "test_helper"
 require "support/guest_helper"
+require "delegate"
 require "rax/session"
+require "rax/observation"
 
 module Rax
-  # Persistence and restore (design 8, 13) through the session, with real guests and a temporary $RAX_HOME.
+  # Persistence and restore (design 8, 13) through the session, with real guests and a temporary $RAX_HOME, read as
+  # what `rax ruby` prints for an agent's model: each Result rendered by Observation (D-0029).
   class SessionTest < Minitest::Test
+    # A session whose run answers with the rendered text and whether the turn failed, as bin/rax prints it.
+    class Printed < SimpleDelegator
+      Turn = Data.define(:text, :error, :result)
+
+      def run(...)
+        result = __getobj__.run(...)
+        Turn.new(text: Observation.render(result, limits), error: result.failed?, result: result)
+      end
+    end
+
     include GuestHelper
 
     def setup
@@ -21,7 +34,7 @@ module Rax
     end
 
     def open_session(**over)
-      s = Session.new(project: @project, home: @home, limits: test_limits(**over))
+      s = Printed.new(Session.new(project: @project, home: @home, limits: test_limits(**over)))
       @sessions << s
       s
     end
