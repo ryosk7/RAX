@@ -1,10 +1,10 @@
 #!/bin/sh
-# Builds the box Ruby: ruby master from source with the box patches, the rax-master branch of
+# Builds the box Ruby: ruby master from source with the box patches, the rws-master branch of
 # github.com/ryosk7/ruby (D-0030, docs/design/ruby-core-proposals.md).
 #
 #   box/build-ruby [SOURCE_DIR] [PREFIX]
 #
-# SOURCE_DIR defaults to ~/dev/cruby/ruby (cloned from the rax-master branch if absent),
+# SOURCE_DIR defaults to ~/dev/cruby/ruby (cloned from the rws-master branch if absent),
 # PREFIX to ~/dev/cruby/install. The build is out of tree in SOURCE_DIR/../build. A base Ruby is needed to build from
 # git: BASERUBY, else ruby on PATH. CONFIGURE_ARGS are passed to configure (on macOS, Homebrew's openssl and the like).
 # YJIT needs rustc 1.58 or newer. Debian/Ubuntu packages: autoconf bison pkg-config rustc libyaml-dev libssl-dev
@@ -18,12 +18,12 @@ baseruby=${BASERUBY:-$(command -v ruby || true)}
 
 fork=https://github.com/ryosk7/ruby.git
 if [ ! -d "$src" ]; then
-  git clone --depth 1 --branch rax-master "$fork" "$src"
+  git clone --depth 1 --branch rws-master "$fork" "$src"
 fi
-if ! git -C "$src" rev-parse --verify --quiet rax-master >/dev/null; then
-  git -C "$src" fetch --depth 1 "$fork" rax-master:rax-master
+if ! git -C "$src" rev-parse --verify --quiet rws-master >/dev/null; then
+  git -C "$src" fetch --depth 1 "$fork" rws-master:rws-master
 fi
-git -C "$src" switch rax-master
+git -C "$src" switch rws-master
 
 (cd "$src" && ./autogen.sh)
 build="$src/../build"

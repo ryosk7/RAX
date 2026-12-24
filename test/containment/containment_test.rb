@@ -4,10 +4,10 @@ require "test_helper"
 require "socket"
 require "support/guest_helper"
 
-module Rax
+module RWS
   # The containment suite (design 5, 13; rax-next 5, 7): real guests, each a restricted Ruby::Box of this process,
   # through Guest. The box's gates are CRuby's (box/README.md); the escapes of the box itself are in
-  # box/escape_test.rb. Disk and open files are not limited by RAX: that is the operating system's (rax-next 5).
+  # box/escape_test.rb. Disk and open files are not limited by rws: that is the operating system's (rax-next 5).
   class ContainmentTest < Minitest::Test
     include GuestHelper
 
@@ -71,8 +71,8 @@ module Rax
 
     def test_writes_outside_the_project_fail
       guest = start_guest
-      [File.join(@outside, "w.txt"), File.join(Dir.home, "rax-test-#{Process.pid}"), File.join(@root, "w.txt"),
-       File.join(@journal, "index"), File.join(Dir.tmpdir, "rax-test-#{Process.pid}")].each_with_index do |path, i|
+      [File.join(@outside, "w.txt"), File.join(Dir.home, "rws-test-#{Process.pid}"), File.join(@root, "w.txt"),
+       File.join(@journal, "index"), File.join(Dir.tmpdir, "rws-test-#{Process.pid}")].each_with_index do |path, i|
         before = File.exist?(path) && File.read(path)
         assert_includes DENIED, value_of(run_in_guest(attempt("File.write(#{path.inspect}, 'x')"), guest: guest, turn: i + 1)).delete('"'), path
         assert_equal before, File.exist?(path) && File.read(path), path

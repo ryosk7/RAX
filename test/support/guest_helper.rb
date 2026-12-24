@@ -2,8 +2,8 @@
 
 require "tmpdir"
 require "fileutils"
-require "rax/guest"
-require "rax/client"
+require "rws/guest"
+require "rws/client"
 
 # Real guests for tests (design 13): a project with a file, a journal directory, and an outside directory with a
 # secret, all in fresh temporary directories that are real paths.
@@ -11,32 +11,32 @@ module GuestHelper
   MiB = 1024 * 1024
 
   def make_dirs
-    @root = File.realpath(Dir.mktmpdir("rax-test-"))
+    @root = File.realpath(Dir.mktmpdir("rws-test-"))
     @project = File.join(@root, "project")
     @journal = File.join(@root, "journal")
     @outside = File.join(@root, "outside")
     [@project, @journal, @outside].each { Dir.mkdir(_1, 0o700) }
     File.write(File.join(@project, "a.txt"), "hello\n")
     @secret = File.join(@outside, "secret.txt")
-    File.write(@secret, "rax-test-secret\n")
+    File.write(@secret, "rws-test-secret\n")
   end
 
   def remove_dirs
     @guests&.each(&:kill)
-    Rax::Client.new(project: @project, home: @home).stop if @home && @project # a host an entry started for the test
+    RWS::Client.new(project: @project, home: @home).stop if @home && @project # a host an entry started for the test
     FileUtils.rm_rf(@root) if @root
   end
 
   def test_limits(**over)
-    Rax::Limits.default.with(memory_bytes: 512 * MiB, soft_ms: 10_000, hard_extra_ms: 3000, boot_ms: 20_000, **over)
+    RWS::Limits.default.with(memory_bytes: 512 * MiB, soft_ms: 10_000, hard_extra_ms: 3000, boot_ms: 20_000, **over)
   end
 
   def spec(**over)
-    Rax::Guest::Spec.new(ruby: Rax::RubyInstall.current, project: @project, journal: @journal, limits: test_limits(**over))
+    RWS::Guest::Spec.new(ruby: RWS::RubyInstall.current, project: @project, journal: @journal, limits: test_limits(**over))
   end
 
   def start_guest(**over)
-    guest = Rax::Guest.start(spec(**over))
+    guest = RWS::Guest.start(spec(**over))
     (@guests ||= []) << guest
     guest
   end

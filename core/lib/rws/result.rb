@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Rax
+module RWS
   # What one evaluation in a project's session gives back (D-0029): data only. Turning it into text for a person or a
   # model is the caller's work. Every string in it came from the guest or describes it, and is data.
   #
@@ -16,9 +16,9 @@ module Rax
   class Result
     # One thing that happened in the session around a turn. kind and detail:
     #   ephemeral         nil: another host owns the session, nothing of this one is kept
-    #   knowledge_loaded  the .rax files loaded, by name
-    #   knowledge_failed  "where: error" for a .rax file that did not load
-    #   knowledge_stopped why loading .rax was stopped
+    #   knowledge_loaded  the .rws files loaded, by name
+    #   knowledge_failed  "where: error" for a .rws file that did not load
+    #   knowledge_stopped why loading .rws was stopped
     #   restored          the restore: "turns", "methods", "modules", "values", "ms", "failed", "losses"
     #   image_missing     the turn whose image is missing
     #   written           the project files the turn wrote, one summary each

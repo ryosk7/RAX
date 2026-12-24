@@ -1,25 +1,25 @@
-# RAX: brief for every agent
+# rws: brief for every agent
 
-RAX (Ruby Agent Execution) gives an LLM agent a real CRuby to think in. From any agent's shell, `rax ruby` runs CRuby
-(ruby master with RAX's box patches) in a persistent session per project; the session survives across agent sessions.
-The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rax-master` branch
+rws (Ruby Workspace) gives an LLM agent a real CRuby to think in. From any agent's shell, `rws ruby` runs CRuby
+(ruby master with rws's box patches) in a persistent session per project; the session survives across agent sessions.
+The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rws-master` branch
 (docs/design/ruby-core-proposals.md, box/README.md): it reads and writes the project except `.git/`, has no network
-and starts no process; every write is journaled and can be undone. RAX is built to become a feature of Ruby (D-0029):
+and starts no process; every write is journaled and can be undone. rws is built to become a feature of Ruby (D-0029):
 CRuby patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/ruby-feature.md).
 
-Design: docs/design/rax-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
+Design: docs/design/rws-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
 under experiments/. Read the sections your task names before writing code.
-Decisions: `.rax/decisions.rb`, loaded into this project's Ruby session. `rax ruby -e 'Decisions.list'` prints one
+Decisions: `.rws/decisions.rb`, loaded into this project's Ruby session. `rws ruby -e 'Decisions.list'` prints one
 line each (id, date, status, what replaced it, headline); `Decisions.lines(/MCP/)` prints only the matching lines of
 their texts; `Decisions["D-0026"].text` is one whole; `.replaces` and `.replaced_by` say which decisions replace which,
 and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, shown one line each. After a change, run
-`rax ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
+`rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
 violation. They are fixed constraints: never contradict one; a change of
 scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file. The current work is section 8 of docs/design/ruby-feature.md;
 section 8 of docs/design/rax-next.md and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
 
-Architecture in one paragraph: the host (`rax host`, trusted Ruby) is one process per project, which every entry
-(`rax ruby`, `rax undo`, `rax reset`) reaches over a Unix socket and starts when none runs (D-0026; no MCP server,
+Architecture in one paragraph: the host (`rws host`, trusted Ruby) is one process per project, which every entry
+(`rws ruby`, `rws undo`, `rws reset`) reaches over a Unix socket and starts when none runs (D-0026; no MCP server,
 D-0027). It owns the per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box with
 the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
 evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.

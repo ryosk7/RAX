@@ -1,8 +1,8 @@
 # The box Ruby and its escape suite
 
-Step 1 of docs/design/rax-next.md section 8: CRuby built from source with RAX's patches, and the `Ruby::Box`
+Step 1 of docs/design/rax-next.md section 8: CRuby built from source with rws's patches, and the `Ruby::Box`
 escapes of section 5.1 as a test suite that fails without them. The patches were made on v4.0.10 (the `rax-box`
-branch); since D-0030 they are on ruby master, the `rax-master` branch, and what changed in the move is in
+branch); since D-0030 they are on ruby master, the `rws-master` branch, and what changed in the move is in
 docs/design/ruby-core-proposals.md. The history below is of `rax-box`.
 
 - `build-ruby` builds and installs the box Ruby with YJIT (default: source `~/dev/cruby/ruby`, install
@@ -32,7 +32,7 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 99 tests: 83 escapes, each naming the patch that closes it, and 16 checks that a restricted box keeps the language
 and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor, its local storage and
 its requires, threads and their locals, a box inside the box, boxes made after a ractor, files in the project, the
-standard library, code in `.rax/`, Marshal of its own classes, an environment of its own, plain data passed in). On the unpatched branch every escape failed; each probe was also checked to escape a plain
+standard library, code in `.rws/`, Marshal of its own classes, an environment of its own, plain data passed in). On the unpatched branch every escape failed; each probe was also checked to escape a plain
 `Ruby::Box.new` (experiments/box-probe/probe-results.md and the first run of this suite).
 
 With the patches applied (Linux x86_64, and macOS 15 and 26 on arm64 in CI): every escape fails closed and all 16
@@ -77,7 +77,7 @@ ISeq belongs to the first box that evaluates it, its inline caches with it; eval
 
 The journal: before the first write to a project path in a run, the file gate records what the path held (a file's
 content, a link's target, a directory, or nothing) in the journal directory, as a line of its `index` and a blob; a
-write whose record cannot be written is refused. RAX reads it to list a call's changed files and to undo them.
+write whose record cannot be written is refused. rws reads it to list a call's changed files and to undo them.
 
 Disk space and open files have no budget in the box API: they are the operating system's to limit.
 

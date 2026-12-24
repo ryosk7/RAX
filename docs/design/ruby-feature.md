@@ -1,12 +1,12 @@
-# RAX as a feature of Ruby (D-0029)
+# rws as a feature of Ruby (D-0029)
 
 Status: plan, agreed with the person on 2026-12-23. Nothing below is built yet unless it says so.
 
 ## 1. The intent
 
 The person, 2026-12-23: "irb is only one example. I want it positioned as a feature taken into Ruby. The intent is
-to build it so it can be merged into Ruby later, and easily." D-0023 already said RAX is meant to become part of Ruby
-one day, as irb did. D-0029 makes that the rule for how RAX is cut: what could go into Ruby is built as Ruby builds
+to build it so it can be merged into Ruby later, and easily." D-0023 already said rws is meant to become part of Ruby
+one day, as irb did. D-0029 makes that the rule for how rws is cut: what could go into Ruby is built as Ruby builds
 things, and what only an agent needs stays outside it.
 
 This is not about copying irb's commands. irb is the example of a tool that started outside Ruby and now ships with
@@ -49,28 +49,28 @@ What belongs here, from today's files:
 
 | File | Role | Note |
 |---|---|---|
-| core/lib/rax/session.rb | a project's session: guest, record, turns | the centre of the gem's API; `run` returns a Result |
-| core/lib/rax/result.rb | what a turn gives back, as data | |
-| core/lib/rax/guest.rb, core/guest/driver.rb | the restricted box and the code that runs in it | |
+| core/lib/rws/session.rb | a project's session: guest, record, turns | the centre of the gem's API; `run` returns a Result |
+| core/lib/rws/result.rb | what a turn gives back, as data | |
+| core/lib/rws/guest.rb, core/guest/driver.rb | the restricted box and the code that runs in it | |
 | core/guest/code.rb | the project's Ruby as Prism sees it | |
-| core/lib/rax/host.rb, client.rb | one process per project, reached over a Unix socket | |
-| core/lib/rax/store.rb, blob_store.rb, journal.rb, canonical_json.rb | the session's record | |
-| core/lib/rax/edits.rb | the box's writes and undo | |
-| core/lib/rax/limits.rb | budgets of a guest | |
-| core/lib/rax/analysis.rb | syntax check and caret of an error, with Prism | |
-| core/lib/rax/ruby_install.rb | the CRuby the guest runs | |
-| core/lib/rax/doctor.rb | checks the requirements | |
-| core/lib/rax/terminal.rb | makes text from the guest safe for a terminal | |
-| core/lib/rax/cli.rb | the command | `ruby`, `undo`, `reset`, `stop`, `host`, `doctor`, `version`; it names no agent |
-| core/exe/rax | the gem's executable | runs cli.rb with Ruby::Box on, on the Ruby that runs it |
+| core/lib/rws/host.rb, client.rb | one process per project, reached over a Unix socket | |
+| core/lib/rws/store.rb, blob_store.rb, journal.rb, canonical_json.rb | the session's record | |
+| core/lib/rws/edits.rb | the box's writes and undo | |
+| core/lib/rws/limits.rb | budgets of a guest | |
+| core/lib/rws/analysis.rb | syntax check and caret of an error, with Prism | |
+| core/lib/rws/ruby_install.rb | the CRuby the guest runs | |
+| core/lib/rws/doctor.rb | checks the requirements | |
+| core/lib/rws/terminal.rb | makes text from the guest safe for a terminal | |
+| core/lib/rws/cli.rb | the command | `ruby`, `undo`, `reset`, `stop`, `host`, `doctor`, `version`; it names no agent |
+| core/exe/rws | the gem's executable | runs cli.rb with Ruby::Box on, on the Ruby that runs it |
 
 What has to change for it to be natural as Ruby:
 
-- **A Ruby API first.** Today the way in is the command `rax ruby`, and the session's answer is the text the command
+- **A Ruby API first.** Today the way in is the command `rws ruby`, and the session's answer is the text the command
   prints. The gem should be usable from Ruby (open a project's session, evaluate code in it, read the value back,
   undo), with the command as a thin layer over that API.
-- **Answers are values.** core/lib/rax/observation.rb prints a report for every call: `turn N ok in X ms`, `defined:`,
-  `assigned:`, `not kept across restarts:`. It is the turn report from the time RAX ran its own agent loop. Loading
+- **Answers are values.** core/lib/rws/observation.rb prints a report for every call: `turn N ok in X ms`, `defined:`,
+  `assigned:`, `not kept across restarts:`. It is the turn report from the time rws ran its own agent loop. Loading
   minitest once listed more than 50 classes under `defined:`. The API returns the value, output and error; any report
   for a model is formatted in layer 3.
 - **Conventions of gems shipped with Ruby.** No dependency outside Ruby; tests that Ruby's own test runner can run;
@@ -80,11 +80,11 @@ What has to change for it to be natural as Ruby:
 
 | File | Role |
 |---|---|
-| agents/lib/rax/agent_cli.rb | what bin/rax runs: the session's command, plus `setup` and `hook`, and where this checkout's box Ruby comes from |
-| agents/lib/rax/setup.rb | `rax setup claude|codex`: settings, rule and instructions for an agent |
-| agents/lib/rax/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rax/` |
-| agents/lib/rax/handoff.rb | the hand-off hook (D-0028) |
-| agents/lib/rax/observation.rb | the report printed for a model, made from a Result |
+| agents/lib/rws/extension.rb, agent/commands.rb | the extension of the rws command: `setup`, `hook`, `rws ruby`'s report for a model, and where this checkout's box Ruby comes from |
+| agents/lib/rws/agent/setup.rb | `rws setup claude|codex`: settings, rule and instructions for an agent |
+| agents/lib/rws/agent/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rws/` |
+| agents/lib/rws/agent/handoff.rb | the hand-off hook (D-0028) |
+| agents/lib/rws/agent/observation.rb | the report printed for a model, made from a Result |
 | experiments/ | every measurement |
 
 The entry an agent uses stays the shell command for now (D-0027). Whether Claude Code should reach layer 2 another
@@ -92,14 +92,15 @@ way is a layer 3 question, decided by measurement and by the person.
 
 ## 6. Removed: code no layer uses
 
-`core/lib/rax/http_transport.rb` and `core/lib/rax/sse.rb`, with their tests, are what is left of RAX's own model
-clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their tests requires them now.
+`core/lib/rws/http_transport.rb` and `core/lib/rws/sse.rb`, with their tests, are what is left of rws's own model
+clients: `rws run` and the clients went in `a4f21a9`, and nothing outside their tests requires them now.
 
 ## 7. Open questions
 
 1. **The name.** Decided (D-0033): layer 2 is `rws`, Ruby Workspace, the place where an LLM thinks and works in
    Ruby. irb's `IRB::WorkSpace` is the binding code is evaluated in; this one is a project's, and it lasts and is
-   contained. Layer 3 keeps the name RAX and the command `rax`. The rename is made when the gem is made (D-0032).
+   contained. Everything is named so: layer 3 is the extension of the same `rws` command, and the CRuby branch is
+   `rws-master`; nothing reads the earlier rax names.
 2. **Default gem or bundled gem.** Decided (D-0031): a bundled gem. Ruby is moving gems from default to bundled
    (irb, reline, rdoc and logger by 4.0, prism on master), and a default gem is for what Ruby or RubyGems needs to
    start. A bundled gem is first an ordinary gem; the session depends on layer 1 being in Ruby, so it can only be
@@ -110,23 +111,23 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
 4. **Where layer 3 lives.** Decided (D-0032): in this repository, with layer 2, until the gem is proposed. Before
    that, layer 2 moves to a repository of its own, which Ruby's CI would clone and the ruby organization would
    likely take over; agents/, experiments/ and box/ stay here, and layer 3 later ships as a gem of its own that
-   uses layer 2. Until then layer 2 is kept ready to move: it has its own command (core/exe/rax), its tests
+   uses layer 2. Until then layer 2 is kept ready to move: it has its own command (core/exe/rws), its tests
    (test/core, test/guest, test/containment) run it through that command, and test/core/layers_test.rb checks
-   that neither the code nor those tests reach agents/ or bin/rax.
+   that neither the code nor those tests reach agents/ or bin/rws.
 
 ## 8. Order of work
 
 1. Remove the unused code (section 6). Done (`20b0236`), and the recorded streams of the local model
    (test/fixtures/openai_compatible) with step 2.
 2. Move `setup` and `hook` out of the gem's command and files into a layer 3 directory; layer 2 must not require them.
-   Done: agents/lib/rax/ holds them and bin/rax runs agents/lib/rax/agent_cli.rb, which hands the session's commands
-   to core/lib/rax/cli.rb. Tests of layer 3 are under test/agents/, and test/core/layers_test.rb checks that nothing
-   under core/ requires a file of agents/lib/rax/ or names an agent. Every command and its output are as before.
-3. Give the session a Ruby API that returns values; make `rax ruby` and observation.rb use it from layer 3.
-   Done for turns: `Session#run` returns a `Rax::Result` (status, value, error with its caret, output, changes,
+   Done: agents/lib/rws/agent/ holds them, and agents/lib/rws/extension.rb adds them to the rws command, which loads
+   an installed rws/extension.rb as RubyGems loads its plugins (D-0033). Tests of layer 3 are under test/agents/, and
+   test/core/layers_test.rb checks that nothing under core/ requires a file of agents/lib/rws/ or names an agent. Every command and its output are as before.
+3. Give the session a Ruby API that returns values; make `rws ruby` and observation.rb use it from layer 3.
+   Done for turns: `Session#run` returns a `RWS::Result` (status, value, error with its caret, output, changes,
    losses, warnings, times, and the session's notes as `Result::Note` kinds with their details), the host sends it as
    JSON and `Client#run` gives the same Result back. observation.rb moved to agents/ and renders a Result as before;
-   bin/rax prints that, byte for byte the text it printed before. The session's own command prints what Ruby would:
+   bin/rws prints that, byte for byte the text it printed before. The session's own command prints what Ruby would:
    the output, then `=> value`, or the exception and its frames on stderr. test/guest/session_result_test.rb checks
    the data; test/agents/session_test.rb keeps every earlier assertion on the text, through the renderer. Undo and
    reset still answer with a message (`Session::Reply`); they become data when their callers need more than it.
@@ -142,12 +143,12 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
    b. For each left: search master's history and bugs.ruby-lang.org first; port only what is still open, as its
       own branch on master with its tests, passing `make test-all` alone.
    c. Redesign the restricted box (P6) and the box image (P7) on master, with the restricted box's own standard
-      streams; keep RAX's `make verify` and the containment suite passing on the result.
-      Done on branch `rax-master` (ruby-core-proposals.md): btest, test-all and the containment suite pass on it;
-      RAX's tests fail only where step 4d changes RAX.
-   d. Move bin/rax, doctor, box/build-ruby and `.ruby-version` to the master branch in one change.
-      Done: `.ruby-version` is 4.1.0, master's version; box/build-ruby builds `rax-master`; RAX uses `Ruby::Prism`
-      and json 3; `make verify` passes `RAX_RUBY` to the bin/rax its tests run, and runs the escape suite's host side
+      streams; keep rws's `make verify` and the containment suite passing on the result.
+      Done on branch `rws-master` (ruby-core-proposals.md): btest, test-all and the containment suite pass on it;
+      rws's tests fail only where step 4d changes rws.
+   d. Move bin/rws, doctor, box/build-ruby and `.ruby-version` to the master branch in one change.
+      Done: `.ruby-version` is 4.1.0, master's version; box/build-ruby builds `rws-master`; rws uses `Ruby::Prism`
+      and json 3; `make verify` passes `RWS_RUBY` to the bin/rws its tests run, and runs the escape suite's host side
       on the box Ruby. CI builds with a released base Ruby, as master has no release.
 5. Settle the open questions with the person.
 

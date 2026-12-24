@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 require "json"
-require "rax/limits"
-require "rax/ruby_install"
+require "rws/limits"
+require "rws/ruby_install"
 
-module Rax
+module RWS
   # The guest cannot run: this Ruby has no restricted Ruby::Box, or the box refuses to start. Nothing runs; the
   # message names what is missing and how to fix it.
   class ContainmentUnavailable < StandardError; end
@@ -35,7 +35,7 @@ module Rax
     Output = Data.define(:stdout, :stderr, :dropped)
 
     # What the guest gets: the Ruby install, the project (read and write, except .git/), the limits, the
-    # directory where the box journals its writes, and the project's knowledge directory .rax (D-0021).
+    # directory where the box journals its writes, and the project's knowledge directory .rws (D-0021).
     Spec = Data.define(:ruby, :project, :limits, :journal, :knowledge) do
       def initialize(ruby:, project:, limits:, journal:, knowledge: nil) = super
     end
@@ -46,11 +46,11 @@ module Rax
     # Raises ContainmentUnavailable unless this process can make a restricted box.
     def self.check!
       unless defined?(::Ruby::Box) && ::Ruby::Box.respond_to?(:enabled?) && ::Ruby::Box.enabled?
-        raise ContainmentUnavailable, "Ruby::Box is off in this process; run rax with RUBY_BOX=1"
+        raise ContainmentUnavailable, "Ruby::Box is off in this process; run rws with RUBY_BOX=1"
       end
       return if ::Ruby::Box.method_defined?(:stop) && ::Ruby::Box.const_defined?(:Stopped, false)
 
-      raise ContainmentUnavailable, "#{RbConfig.ruby} has no restricted Ruby::Box; run rax on a Ruby that has one"
+      raise ContainmentUnavailable, "#{RbConfig.ruby} has no restricted Ruby::Box; run rws on a Ruby that has one"
     end
 
     def self.start(spec, max_frame: MAX_FRAME)
@@ -163,7 +163,7 @@ module Rax
       deadline_ms = @limits.boot_ms
       call_box(File.read(DRIVER), deadline_ms, string: false)
       call_box(File.read(CODE), deadline_ms, string: false) # the Code queries, before the boot marks the baseline
-      @boot = parse_frame(call_box("Rax::Driver.boot(#{spec.project.dump})", deadline_ms))
+      @boot = parse_frame(call_box("RWS::Driver.boot(#{spec.project.dump})", deadline_ms))
       expect(@boot, "boot")
       take_output # the boot's own output is not a turn's
     rescue ::Ruby::Box::Stopped, SecurityError, ScriptError, StandardError => e
@@ -178,7 +178,7 @@ module Rax
     def request(frame, timeout_ms:)
       raise Killed.new("died", "the guest is gone") if @dead
 
-      parse_frame(call_box("Rax::Driver.handle(#{JSON.generate(frame).dump})", timeout_ms))
+      parse_frame(call_box("RWS::Driver.handle(#{JSON.generate(frame).dump})", timeout_ms))
     rescue Killed
       kill
       raise

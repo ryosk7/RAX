@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-module Rax
+module RWS
   # Canonical JSON for the host.
   #
   # The host checksums journal records and model requests (design 8.2), so the

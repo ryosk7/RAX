@@ -2,9 +2,9 @@
 
 require "test_helper"
 require "tmpdir"
-require "rax/journal"
+require "rws/journal"
 
-module Rax
+module RWS
   class JournalTest < Minitest::Test
     CLOCK = -> { Time.utc(2026, 12, 16, 10, 0, 0.123r) }
 

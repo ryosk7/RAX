@@ -1,7 +1,7 @@
 name: verify
 
-# Builds the box Ruby (ruby master with the Ruby::Box patches, the rax-master branch of github.com/ryosk7/ruby) and
-# runs the whole suite and the escape suite with it, on Linux and on every macOS release RAX supports (D-0012, D-0016).
+# Builds the box Ruby (ruby master with the Ruby::Box patches, the rws-master branch of github.com/ryosk7/ruby) and
+# runs the whole suite and the escape suite with it, on Linux and on every macOS release rws supports (D-0012, D-0016).
 
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ jobs:
           rustc --version || true
       - name: The box Ruby's commit
         id: box
-        run: echo "sha=$(git ls-remote https://github.com/ryosk7/ruby.git refs/heads/rax-master | cut -f1)" >> "$GITHUB_OUTPUT"
+        run: echo "sha=$(git ls-remote https://github.com/ryosk7/ruby.git refs/heads/rws-master | cut -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: cache
         with:

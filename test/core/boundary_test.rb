@@ -4,7 +4,7 @@ require "test_helper"
 require "open3"
 require "rbconfig"
 
-module Rax
+module RWS
   # The core's module boundary, checked in a fresh process because this test
   # process may have loaded other libraries.
   class BoundaryTest < Minitest::Test
@@ -17,15 +17,15 @@ module Rax
     end
 
     # D-0007: no provider API client. The model adapters speak HTTP through
-    # Rax::HTTPTransport; no provider SDK or multi-provider library is loaded.
+    # RWS::HTTPTransport; no provider SDK or multi-provider library is loaded.
     def test_loading_the_core_loads_no_provider_sdk
       script = <<~'EOS'
         ARGV.each { |file| require file }
         sdk = /anthropic|openai|ruby_llm|langchain|faraday|httpx|gemini/i
-        puts $LOADED_FEATURES.reject { |f| f.start_with?(ENV.fetch("RAX_CORE_LIB")) }.grep(sdk)
+        puts $LOADED_FEATURES.reject { |f| f.start_with?(ENV.fetch("RWS_CORE_LIB")) }.grep(sdk)
         puts Gem.loaded_specs.keys.grep(sdk) if defined?(Gem)
       EOS
-      out, err, status = Open3.capture3({ "RAX_CORE_LIB" => CORE_LIB }, RbConfig.ruby, "-I", CORE_LIB, "-e", script,
+      out, err, status = Open3.capture3({ "RWS_CORE_LIB" => CORE_LIB }, RbConfig.ruby, "-I", CORE_LIB, "-e", script,
                                         *core_files)
       assert status.success?, "loading the core failed: #{err}"
       assert_equal "", out, "the core must not load a provider SDK"
@@ -36,7 +36,7 @@ module Rax
     # does evaluate the LLM's code, lives outside core/lib. Checked on the
     # syntax tree: no call of these methods, and no symbol naming one (which
     # could reach it through Kernel#method), except the names
-    # Rax::Analysis matches in the LLM's source, which it never calls. The
+    # RWS::Analysis matches in the LLM's source, which it never calls. The
     # one call of eval is Guest's call into the restricted box (rax-next 4):
     # Ruby::Box#eval on the box, which evaluates there and never in the host,
     # with code the host built (the driver's source, a frame as a dumped
@@ -71,7 +71,7 @@ module Rax
       assert_empty offenders
     end
 
-    # D-0030: RAX runs on ruby master with the box patches; the default gem and the parser the core relies on are
+    # D-0030: rws runs on ruby master with the box patches; the default gem and the parser the core relies on are
     # those of the master it is built on. A change here is a deliberate re-pin.
     STDLIB_VERSIONS = { "json" => "3.3.2", "Ruby::Prism" => "2.3.0" }.freeze
 

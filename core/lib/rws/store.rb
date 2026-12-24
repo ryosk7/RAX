@@ -3,12 +3,12 @@
 require "digest"
 require "fileutils"
 require "json"
-require "rax/canonical_json"
+require "rws/canonical_json"
 
-module Rax
+module RWS
   # A project's directory in the session store (design 8.1):
   #
-  #   $RAX_HOME/projects/<name>-<hash>/
+  #   $RWS_HOME/projects/<name>-<hash>/
   #     project.json  lock  journal.jsonl  blobs/  snapshots/<turn>.bin  index.json  edits/
   #
   # Files are 0600 and directories 0700; snapshots, the index and project.json are written atomically.
@@ -16,10 +16,10 @@ module Rax
     KEEP_SNAPSHOTS = 3
 
     def self.home(env = ENV)
-      return File.expand_path(env["RAX_HOME"]) if env["RAX_HOME"] && !env["RAX_HOME"].empty?
+      return File.expand_path(env["RWS_HOME"]) if env["RWS_HOME"] && !env["RWS_HOME"].empty?
 
       data = env["XDG_DATA_HOME"].to_s.empty? ? File.join(Dir.home, ".local", "share") : env["XDG_DATA_HOME"]
-      File.join(data, "rax")
+      File.join(data, "rws")
     end
 
     # The git top level of dir, or dir itself when it is not in git; always a real path.

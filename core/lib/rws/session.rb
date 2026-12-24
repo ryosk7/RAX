@@ -3,16 +3,16 @@
 require "json"
 require "tmpdir"
 require "fileutils"
-require "rax/analysis"
-require "rax/guest"
-require "rax/edits"
-require "rax/journal"
-require "rax/limits"
-require "rax/result"
-require "rax/ruby_install"
-require "rax/store"
+require "rws/analysis"
+require "rws/guest"
+require "rws/edits"
+require "rws/journal"
+require "rws/limits"
+require "rws/result"
+require "rws/ruby_install"
+require "rws/store"
 
-module Rax
+module RWS
   VERSION = "0.1.0"
 
   # A project's Ruby session (design 3.3, 8): the guest, its record in the store, and the turns. The session
@@ -23,7 +23,7 @@ module Rax
     # What undo and reset return: a message and whether it is an error. A turn returns a Result.
     Reply = Data.define(:text, :error)
 
-    EPHEMERAL_NOTE = "ephemeral session: another rax host owns this project's Ruby session; " \
+    EPHEMERAL_NOTE = "ephemeral session: another rws host owns this project's Ruby session; " \
                      "nothing from this one is kept"
 
     attr_reader :store, :limits, :turns
@@ -38,7 +38,7 @@ module Rax
       @guest = nil
       @ephemeral = !@store.lock!
       if @ephemeral
-        @edits_root = File.realpath(Dir.mktmpdir("rax-ephemeral-"))
+        @edits_root = File.realpath(Dir.mktmpdir("rws-ephemeral-"))
         records = @store.exist? ? Journal.read(@store.dir) : []
         @journal = nil
       else
@@ -50,7 +50,7 @@ module Rax
       load_state(records)
       if @journal && records.none? { _1["t"] == "session_open" }
         @journal.append_durable(:session_open, project: project, ruby: @ruby.version, platform: RUBY_PLATFORM,
-                                               rax_version: VERSION)
+                                               rws_version: VERSION)
       end
     end
 
@@ -84,7 +84,7 @@ module Rax
         @store.create!
         @journal = Journal.open(@store.dir, clock: @clock)
         @journal.append_durable(:session_open, project: @store.project, ruby: @ruby.version, platform: RUBY_PLATFORM,
-                                               rax_version: VERSION)
+                                               rws_version: VERSION)
         @journal.append_durable(:session_reset, archive: archive)
         load_state([])
         Reply.new(text: "the session was reset; the old one is in #{archive}", error: false)
@@ -184,10 +184,10 @@ module Rax
       dir
     end
 
-    # The project's knowledge directory, .rax (D-0021): created when missing; anything but a real directory (a link
+    # The project's knowledge directory, .rws (D-0021): created when missing; anything but a real directory (a link
     # above all) stops the session, since the guest may write there.
     def knowledge_dir
-      dir = File.join(@store.project, ".rax")
+      dir = File.join(@store.project, ".rws")
       begin
         Dir.mkdir(dir, 0o755) unless File.exist?(dir) || File.symlink?(dir)
       rescue Errno::EEXIST
@@ -215,7 +215,7 @@ module Rax
 
     def start_guest = Guest.start(spec)
 
-    # Loads .rax/*.rb into a new guest, in name order, and notes what loaded and what failed. A load the guest does
+    # Loads .rws/*.rb into a new guest, in name order, and notes what loaded and what failed. A load the guest does
     # not survive (a hang, a crash) is noted, and the session goes on in a new guest without them.
     def load_knowledge
       dir = knowledge_dir
@@ -229,7 +229,7 @@ module Rax
       @guest.take_output
       loaded = Array(reply["loaded"]).map { File.basename(_1.to_s) }
       errors = Array(reply["errors"]).map do |e|
-        where = e["file"] ? ".rax/#{File.basename(e['file'].to_s)}#{e['line'] ? ":#{e['line']}" : ''}" : ".rax"
+        where = e["file"] ? ".rws/#{File.basename(e['file'].to_s)}#{e['line'] ? ":#{e['line']}" : ''}" : ".rws"
         "#{where}: #{e['error']}"
       end
       journal(:knowledge_load, loaded: loaded, errors: errors)
@@ -295,12 +295,12 @@ module Rax
       begin
         ensure_guest(@restore_pending ? "restore" : "new")
       rescue ContainmentUnavailable => e
-        return Result.new(status: "unavailable", message: "rax cannot run Ruby here: #{e.message}")
+        return Result.new(status: "unavailable", message: "rws cannot run Ruby here: #{e.message}")
       rescue Guest::Killed => e
         stop_guest
         return Result.new(status: "unavailable",
                           message: "the Ruby guest could not start or restore the session (#{e.message}); if this " \
-                                   "keeps happening, `rax reset` starts a new session and archives this one")
+                                   "keeps happening, `rws reset` starts a new session and archives this one")
       end
       @restore_pending = false
       background = @guest.take_output

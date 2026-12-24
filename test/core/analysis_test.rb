@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require "rax/analysis"
+require "rws/analysis"
 
-module Rax
+module RWS
   class AnalysisTest < Minitest::Test
     def test_code_that_parses_has_no_syntax_error
       assert_nil Analysis.syntax_error("x = 1\nx + 1", [], "turn-0001.rb")

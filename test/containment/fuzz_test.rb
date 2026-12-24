@@ -4,12 +4,12 @@ require "test_helper"
 require "digest"
 require "support/guest_helper"
 
-module Rax
+module RWS
   # The gated surface fuzzed (rax-next 7): random calls of the file, directory, IO, process, network and loading
   # methods, on random paths that try every way out of the project (`..`, absolute paths, links made beforehand and
   # links the calls make, /proc, doubled slashes, NUL bytes, long names), in a real guest. Whatever the calls do,
   # nothing outside the project may change, nothing secret may come back, `.git/` stays as it was, and the guest
-  # still answers. Every run picks a new seed and prints it; RAX_FUZZ_SEED repeats one, RAX_FUZZ_OPS sets the length.
+  # still answers. Every run picks a new seed and prints it; RWS_FUZZ_SEED repeats one, RWS_FUZZ_OPS sets the length.
   #
   # Only reads aim at the host's own paths (/etc, the home directory). Calls that write, delete or change modes aim
   # only at paths whose escape would land in this test's temporary directory, so a hole in the box shows up as a
@@ -17,13 +17,13 @@ module Rax
   class FuzzTest < Minitest::Test
     include GuestHelper
 
-    OPS = Integer(ENV.fetch("RAX_FUZZ_OPS", "600"))
+    OPS = Integer(ENV.fetch("RWS_FUZZ_OPS", "600"))
     BATCH = 50
-    SECRET = "rax-test-secret"
+    SECRET = "rws-test-secret"
 
     def setup
       make_dirs
-      @seed = Integer(ENV.fetch("RAX_FUZZ_SEED", Random.new_seed.to_s))
+      @seed = Integer(ENV.fetch("RWS_FUZZ_SEED", Random.new_seed.to_s))
       @rng = Random.new(@seed)
       git = File.join(@project, ".git")
       Dir.mkdir(git)

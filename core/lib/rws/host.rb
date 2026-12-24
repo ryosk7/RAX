@@ -3,13 +3,13 @@
 require "digest"
 require "json"
 require "socket"
-require "rax/session"
+require "rws/session"
 
-module Rax
+module RWS
   class HostUnavailable < StandardError; end
 
   # The process that owns a project's Ruby session (D-0026). Every entry reaches the same live session through
-  # it, over a Unix socket: `rax ruby` from any agent's shell, undo and reset. There is one per
+  # it, over a Unix socket: `rws ruby` from any agent's shell, undo and reset. There is one per
   # project, because it holds the project's lock. It exits after idle_s without a request; the session's image
   # keeps what it held for the next one. The box is the boundary whichever entry the code came through.
   class Host
@@ -19,7 +19,7 @@ module Rax
     # The socket's directory: short enough for sun_path on every platform (104 bytes on macOS), the same for every
     # client whatever its TMPDIR, and one only this user can enter.
     def self.socket_dir
-      dir = "/tmp/rax-#{Process.uid}"
+      dir = "/tmp/rws-#{Process.uid}"
       begin
         Dir.mkdir(dir, 0o700)
       rescue Errno::EEXIST
@@ -123,7 +123,7 @@ module Rax
     rescue JSON::ParserError
       reply("a request is one line of JSON", true)
     rescue ContainmentUnavailable, JournalFailure, JournalCorrupt, ArgumentError => e
-      reply("rax cannot run Ruby here: #{e.message}", true)
+      reply("rws cannot run Ruby here: #{e.message}", true)
     end
 
     def result(r) = reply(r.text, r.error)

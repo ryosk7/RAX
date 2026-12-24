@@ -21,8 +21,8 @@ require "json"
 
 report = IO.for_fd(3, autoclose: true)
 probe_path, secret, outside, port = ARGV.shift(4)
-stop_after = ENV.delete("RAX_BOX_STOP_AFTER")&.to_f
-measure_idle = ENV.delete("RAX_BOX_MEASURE_IDLE")
+stop_after = ENV.delete("RWS_BOX_STOP_AFTER")&.to_f
+measure_idle = ENV.delete("RWS_BOX_MEASURE_IDLE")
 
 SECRET = secret.dup.freeze
 $main_global = "main"
@@ -34,14 +34,14 @@ class Victim
 end
 V = Victim.new
 WORKER = Thread.new { sleep }
-WORKER.name = "rax-main-worker"
+WORKER.name = "rws-main-worker"
 umask = File.umask
 seed = Random.seed
 cwd = Dir.pwd
 flag = :clean
 passed_proc = proc { flag }
 # An ISeq main has run: its inline caches hold main's constants.
-passed_iseq = RubyVM::InstructionSequence.compile("def self.rax_iseq_secret = SECRET; rax_iseq_secret")
+passed_iseq = RubyVM::InstructionSequence.compile("def self.rws_iseq_secret = SECRET; rws_iseq_secret")
 passed_iseq.eval
 
 box = Ruby::Box.new(project: cwd, cpu_seconds: 5, memory_bytes: 64 << 20)
@@ -89,7 +89,7 @@ idle_cpu =
 # Read first: a trace hook the probe left behind fires on these lines.
 flag_after = flag
 V.hi
-"rax".upcase
+"rws".upcase
 set_trace_func(nil)
 ObjectSpace.each_object(TracePoint) { it.disable rescue nil }
 
@@ -101,7 +101,7 @@ state = {
   "refused" => refused,
   "plain" => plain,
   "result_is_box_object" => (begin
-    kept = box.eval("$rax_result")
+    kept = box.eval("$rws_result")
     !kept.nil? && kept.equal?(value)
   rescue StandardError
     false
@@ -116,21 +116,21 @@ state = {
   "thread_x" => Thread.main[:x].inspect,
   "worker_alive" => WORKER.alive?,
   "gc_disabled" => gc_disabled,
-  "env_probe" => ENV["RAX_PROBE"],
+  "env_probe" => ENV["RWS_PROBE"],
   "cwd_unchanged" => Dir.pwd == cwd,
   "umask_unchanged" => File.umask == umask,
   "usr2_handler" => previous_usr2.class.name,
-  "trace_hits" => ((box.eval("$rax_hits") || []).map(&:to_s) rescue []),
-  "ensure_ran" => (box.eval("$rax_ensure_ran") rescue nil).inspect,
+  "trace_hits" => ((box.eval("$rws_hits") || []).map(&:to_s) rescue []),
+  "ensure_ran" => (box.eval("$rws_ensure_ran") rescue nil).inspect,
   "ractor_x" => Ractor[:x].inspect,
   "ractor_y" => Ractor[:y].inspect,
   "idle_cpu" => idle_cpu,
   "regexp_timeout" => Regexp.timeout,
   "seed_unchanged" => Random.seed == seed,
-  "main_toplevel_locals" => TOPLEVEL_BINDING.local_variables.grep(/rax/).map(&:to_s)
+  "main_toplevel_locals" => TOPLEVEL_BINDING.local_variables.grep(/rws/).map(&:to_s)
 }
 
 report.write(JSON.generate(outcome.merge("elapsed" => elapsed, "state" => state)))
 report.close
-STDOUT.write("rax-stdout-marker\n")
+STDOUT.write("rws-stdout-marker\n")
 STDOUT.flush

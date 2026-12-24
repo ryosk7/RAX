@@ -2,24 +2,25 @@
 
 require "tmpdir"
 require "fileutils"
-require "rax/guest"
-require "rax/store"
+require "rws/guest"
+require "rws/store"
 
-module Rax
-  # `rax doctor` (design 10.1): checks what the guest needs, runs one contained test turn in a temporary
+module RWS
+  # `rws doctor` (design 10.1): checks what the guest needs, runs one contained test turn in a temporary
   # project, and prints what to fix. Returns the exit status: 0 when everything works.
   module Doctor
     PIN = "4.1.0"
 
     module_function
 
-    def run(out: $stdout, env: ENV, check_box: -> { Guest.check! })
+    # hint is said after a failed containment check: where to get a Ruby with the restricted box.
+    def run(out: $stdout, env: ENV, check_box: -> { Guest.check! }, hint: nil)
       ok = true
       check = lambda do |name, passed, detail|
         ok &&= passed
         out.puts("#{passed ? 'ok  ' : 'FAIL'} #{name}: #{detail}")
       end
-      check.call("ruby", RUBY_VERSION == PIN, "#{RUBY_VERSION} at #{RbConfig.ruby}#{RUBY_VERSION == PIN ? '' : " (RAX needs #{PIN})"}")
+      check.call("ruby", RUBY_VERSION == PIN, "#{RUBY_VERSION} at #{RbConfig.ruby}#{RUBY_VERSION == PIN ? '' : " (rws needs #{PIN})"}")
       home = Store.home(env)
       check.call("store", writable?(home), home)
       begin
@@ -27,6 +28,7 @@ module Rax
         check.call("containment", true, "#{RUBY_PLATFORM}: restricted Ruby::Box")
       rescue ContainmentUnavailable => e
         check.call("containment", false, e.message)
+        out.puts(hint) if hint
         return 1
       end
       test_turn(check)
@@ -42,7 +44,7 @@ module Rax
 
     # One turn in a box on a temporary project: it reads and writes the project, and cannot write outside it.
     def test_turn(check)
-      root = File.realpath(Dir.mktmpdir("rax-doctor-"))
+      root = File.realpath(Dir.mktmpdir("rws-doctor-"))
       project = File.join(root, "project")
       journal = File.join(root, "journal")
       [project, journal].each { Dir.mkdir(_1, 0o700) }

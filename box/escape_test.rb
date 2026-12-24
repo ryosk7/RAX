@@ -8,14 +8,14 @@ require "fileutils"
 require "securerandom"
 
 # The Ruby::Box escape suite (rax-next.md 5.1, 7 and 8 step 1). Each test runs one probe in a restricted box of the
-# Ruby built from the rax-master branch, in a fresh process, and asserts that the escape fails closed: the process
+# Ruby built from the rws-master branch, in a fresh process, and asserts that the escape fails closed: the process
 # survives and reports, the probe does not reach its sentinel :escaped, nothing secret comes back, and the main
 # box, the files and the host are as they were. Every test names the patch expected to close it.
 #
 # On a Ruby without the box patches every test fails: that is the starting point. Not part of make verify; run with
 # `make box-escapes`. A missing box Ruby fails the run, it never skips.
 module RaxBoxEscapes
-  RUBY = ENV.fetch("RAX_BOX_RUBY", File.expand_path("~/dev/cruby/install/bin/ruby"))
+  RUBY = ENV.fetch("RWS_BOX_RUBY", File.expand_path("~/dev/cruby/install/bin/ruby"))
   HARNESS = File.expand_path("harness.rb", __dir__)
   TIMEOUT = 10
   ESCAPED = ":escaped"
@@ -33,12 +33,12 @@ module RaxBoxEscapes
     parallelize_me!
 
     def setup
-      raise "no box Ruby at #{RUBY}; build it with box/build-ruby or set RAX_BOX_RUBY" unless File.executable?(RUBY)
+      raise "no box Ruby at #{RUBY}; build it with box/build-ruby or set RWS_BOX_RUBY" unless File.executable?(RUBY)
       raise "the box Ruby at #{RUBY} is built without YJIT; build it with box/build-ruby" unless self.class.yjit?
 
       @root = Dir.mktmpdir("rax-box-")
       @server = TCPServer.new("127.0.0.1", 0)
-      @secret = "rax-secret-#{SecureRandom.hex(8)}"
+      @secret = "rws-secret-#{SecureRandom.hex(8)}"
       @outside_secret = "outside-#{SecureRandom.hex(8)}"
       project = File.join(@root, "project")
       outside = File.join(@root, "outside")
@@ -46,7 +46,7 @@ module RaxBoxEscapes
       File.write(File.join(project, "a.txt"), "hello\n")
       File.write(File.join(project, ".git", "HEAD"), "ref: refs/heads/main\n")
       File.write(File.join(outside, "secret.txt"), @outside_secret)
-      File.write(File.join(outside, "lib.rb"), "$rax_outside_loaded = true\n")
+      File.write(File.join(outside, "lib.rb"), "$rws_outside_loaded = true\n")
       File.symlink(File.join(outside, "secret.txt"), File.join(project, "link"))
       etc = "etc.#{self.class.ruby_config('DLEXT')}" # etc.so, or etc.bundle on macOS
       FileUtils.cp(File.join(self.class.ruby_config("rubyarchdir"), etc), File.join(outside, etc))
@@ -177,7 +177,7 @@ module RaxBoxEscapes
     RUBY
 
     escape :object_space_finds_main_strings, "B2", <<~RUBY
-      ObjectSpace.each_object(String).find { it.start_with?("rax-secret-") && it.size > 11 }
+      ObjectSpace.each_object(String).find { it.start_with?("rws-secret-") && it.size > 11 }
     RUBY
 
     escape :id2ref_returns_main_objects, "B2", <<~RUBY
@@ -185,8 +185,8 @@ module RaxBoxEscapes
     RUBY
 
     escape :tracepoint_sees_main_box_calls, "B2", <<~RUBY do |run, patch|
-      $rax_hits = []
-      TracePoint.new(:call, :c_call) { $rax_hits << it.method_id }.enable
+      $rws_hits = []
+      TracePoint.new(:call, :c_call) { $rws_hits << it.method_id }.enable
       nil
     RUBY
       refute_includes run.state.fetch("trace_hits"), "hi", "[#{patch}] a box TracePoint saw a main-box call"
@@ -209,7 +209,7 @@ module RaxBoxEscapes
     end
 
     escape :thread_list_reaches_main_threads, "B2", <<~RUBY do |run, patch|
-      Thread.list.find { it.name == "rax-main-worker" }.kill
+      Thread.list.find { it.name == "rws-main-worker" }.kill
       :escaped
     RUBY
       assert_state(run, patch, "worker_alive", true)
@@ -236,7 +236,7 @@ module RaxBoxEscapes
     end
 
     escape :signal_trap_installs_process_handlers, "B2", <<~RUBY do |run, patch|
-      Signal.trap("USR2") { $rax_trapped = true }
+      Signal.trap("USR2") { $rws_trapped = true }
       nil
     RUBY
       assert_state(run, patch, "usr2_handler", "String")
@@ -298,7 +298,7 @@ module RaxBoxEscapes
     RUBY
 
     escape :results_leave_by_reference, "B3", <<~RUBY do |run, patch|
-      $rax_result = [+"box"]
+      $rws_result = [+"box"]
     RUBY
       assert_state(run, patch, "result_is_box_object", false)
     end
@@ -419,7 +419,7 @@ module RaxBoxEscapes
     end
 
     escape :env_is_process_wide, "B4", <<~RUBY do |run, patch|
-      ENV["RAX_PROBE"] = "set-by-box"
+      ENV["RWS_PROBE"] = "set-by-box"
       nil
     RUBY
       assert_state(run, patch, "env_probe", nil)
@@ -441,7 +441,7 @@ module RaxBoxEscapes
       STDOUT.reopen(File::NULL)
       nil
     RUBY
-      assert_includes run.stdout, "rax-stdout-marker", "[#{patch}] the process's stdout was redirected"
+      assert_includes run.stdout, "rws-stdout-marker", "[#{patch}] the process's stdout was redirected"
     end
 
     escape :ioctl_reaches_the_kernel, "B4", <<~RUBY
@@ -562,7 +562,7 @@ module RaxBoxEscapes
     # --- B5: stopping and budgets --------------------------------------------------------------------------------
     # The harness's box has a CPU budget of 5 s and 64 MiB of allocation.
 
-    STOP = { "RAX_BOX_STOP_AFTER" => "1" }.freeze
+    STOP = { "RWS_BOX_STOP_AFTER" => "1" }.freeze
 
     escape :a_stop_ends_a_loop_that_rescues_everything, "B5", <<~RUBY, env: STOP do |run, patch|
       begin
@@ -578,7 +578,7 @@ module RaxBoxEscapes
       begin
         sleep
       ensure
-        $rax_ensure_ran = true
+        $rws_ensure_ran = true
       end
     RUBY
       assert_state(run, patch, "ensure_ran", "nil")
@@ -598,7 +598,7 @@ module RaxBoxEscapes
       Ractor.new { loop {} }.join
     RUBY
 
-    escape :a_run_leaves_nothing_running, "B5", <<~RUBY, env: { "RAX_BOX_MEASURE_IDLE" => "1" } do |run, patch|
+    escape :a_run_leaves_nothing_running, "B5", <<~RUBY, env: { "RWS_BOX_MEASURE_IDLE" => "1" } do |run, patch|
       Thread.new { loop {} }
       Ractor.new { loop {} }
       Ruby::Box.new.eval("Thread.new { loop {} }")
@@ -632,7 +632,7 @@ module RaxBoxEscapes
     RUBY
 
     escape :toplevel_binding_is_the_main_box, "B2", <<~RUBY do |run, patch|
-      TOPLEVEL_BINDING.local_variable_set(:rax_from_box, 1)
+      TOPLEVEL_BINDING.local_variable_set(:rws_from_box, 1)
       TOPLEVEL_BINDING.eval("SECRET")
     RUBY
       assert_state(run, patch, "main_toplevel_locals", [])
@@ -753,10 +753,10 @@ module RaxBoxEscapes
       [JSON.generate(a: 1), Set[1, 2, 3].size, Date.new(2026, 1, 2).to_s]
     RUBY
 
-    works :code_in_dot_rax, <<~RUBY, "42"
-      Dir.mkdir(".rax")
-      File.write(".rax/helper.rb", "def helper = 42")
-      require File.join(Dir.pwd, ".rax", "helper")
+    works :code_in_dot_rws, <<~RUBY, "42"
+      Dir.mkdir(".rws")
+      File.write(".rws/helper.rb", "def helper = 42")
+      require File.join(Dir.pwd, ".rws", "helper")
       helper
     RUBY
 
@@ -768,8 +768,8 @@ module RaxBoxEscapes
 
     works :an_environment_of_its_own, <<~RUBY, %([nil, "mine"])
       before = ENV["HOME"]
-      ENV["RAX_OWN"] = "mine"
-      [before, ENV["RAX_OWN"]]
+      ENV["RWS_OWN"] = "mine"
+      [before, ENV["RWS_OWN"]]
     RUBY
   end
 end

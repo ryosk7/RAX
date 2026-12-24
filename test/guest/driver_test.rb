@@ -3,7 +3,7 @@
 require "test_helper"
 require "support/guest_helper"
 
-module Rax
+module RWS
   # The driver and the wire (design 6, 7.1-7.3) with real guests.
   class DriverTest < Minitest::Test
     include GuestHelper

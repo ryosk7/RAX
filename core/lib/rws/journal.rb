@@ -3,10 +3,10 @@
 require "digest"
 require "fileutils"
 require "json"
-require "rax/canonical_json"
-require "rax/blob_store"
+require "rws/canonical_json"
+require "rws/blob_store"
 
-module Rax
+module RWS
   # An fsync failed: what was appended may not be durable, so the session
   # stops at once; nothing is retried as success. Every later append raises
   # it too.

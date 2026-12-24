@@ -131,13 +131,13 @@ each useful alone:
   `trap`, `at_exit`, `exit!`, `Warning[]=`, default encodings, `ObjectSpace.each_object`, `_id2ref`, TracePoint
   outside the caller's frames, file opens (with the path resolved beneath a root, as `openat2(RESOLVE_BENEATH)` does on
   Linux), file mutators, `chdir`, `IO.for_fd`, `ioctl`, `syscall`, process creation, sockets, name lookup and
-  extension loading. RAX's box policy is one such callback; a sandboxing gem or an embedder would be others.
+  extension loading. rws's box policy is one such callback; a sandboxing gem or an embedder would be others.
 
-A lesson for where the file hooks sit: they must judge where a path ends up, not how it is spelled. RAX's first
+A lesson for where the file hooks sit: they must judge where a path ends up, not how it is spelled. rws's first
 fuzz runs of the gates (random file calls on paths that try every way out) found a box changing `.git/` through a
 link to it and through a hard link to one of its files, and a hard link that would give a standard library file a
 writable name; the walk now reports where it ended, and a hard link's source is gated as a write (commit `6164ccb`).
-The fuzz test runs in RAX's CI on Linux and macOS.
+The fuzz test runs in rws's CI on Linux and macOS.
 
 Where each hook sits is in commits `e5c332e` (B1, B2) and `9f1137c` (B4). Not proposed: B3 (copy-only crossing),
 B5 (budgets and an uncatchable stop) and the journal, which are policy rather than mechanism.
@@ -156,12 +156,12 @@ own, each useful to a REPL, a notebook or a debugger that wants to save a sessio
 - A method's kind and lexical nesting (`iseq` with its cref chain, `attr_reader`, `bmethod`, `alias`), and a proc's
   nesting.
 
-Not proposed: the image format and its rules for what is the box's own code, which are RAX's policy.
+Not proposed: the image format and its rules for what is the box's own code, which are rws's policy.
 
 ## What is not ready
 
 - Portability beyond Linux and macOS: the file gate walks paths with `openat` and `O_NOFOLLOW` (commit `47d2ec8`,
-  `56aafd4`) and CPU budgets read Mach's `thread_info` on macOS (`bf01e23`); RAX's suites pass on Linux and macOS 15
+  `56aafd4`) and CPU budgets read Mach's `thread_info` on macOS (`bf01e23`); rws's suites pass on Linux and macOS 15
   and 26, but the BSDs and Windows are not built or tested.
 - A memory-safety bug in CRuby becomes an escape from a restricted box; ruby-core should hear that stated plainly
   with section 6, as it was the reason `$SAFE` was removed.
@@ -226,7 +226,7 @@ the hook that box defines is asked; with boxes off, or when the caller is the lo
 files, 40 lines; one test: hooks in main and in a box, files from `box.require`, `box.load`, a require inside
 `box.eval` and a require in main, each seen by its own box's hook.
 
-#21339 is assigned to the Box author and has had no update since 2025-06-03. RAX needs the fix to run its ISeq
+#21339 is assigned to the Box author and has had no update since 2025-06-03. rws needs the fix to run its ISeq
 binary cache (X10) in a box, so the person chose to carry it as a stopgap: it stays its own branch, and when a fix
 for #21339 lands on master the branch is dropped and the test is checked against that fix.
 
@@ -265,10 +265,10 @@ failures as on master.
 Open for ruby-core, besides the earlier name, old headers and nesting questions: whether the flags load the JIT ivar
 writes gain is acceptable, or the flag should instead live in the shape, which those writes already guard.
 
-## The restricted box and the box image on master: `rax-master` (2026-12-23)
+## The restricted box and the box image on master: `rws-master` (2026-12-23)
 
-Branch `rax-master` of github.com/ryosk7/ruby, on master 525c78703b, 39 commits: PR 19605 and PR 18707 as they are,
-the four port branches above, and the 28 commits of rax-box (v4.0.10..rax-box) moved onto them. It is the CRuby RAX
+Branch `rws-master` of github.com/ryosk7/ruby, on master 525c78703b, 39 commits: PR 19605 and PR 18707 as they are,
+the four port branches above, and the 28 commits of rax-box (v4.0.10..rax-box) moved onto them. It is the CRuby rws
 runs on from step 4d; the proposals are still cut from it one by one, so it is not a branch to propose.
 
 Where master or PR 18707 already solves what a rax-box commit did, the commit keeps only what is left, often its
@@ -280,7 +280,7 @@ test:
   `Ruby::Box::Image` uses `Ruby::Prism`.
 - The main object and module names. PR 18707 copies every box's main from main at boot and names a box's loaded
   modules as at the top level, so `box_copy_main_methods` and the `variable.c` and `proc.c` parts of the module
-  names commit are dropped; their tests stay and pass. rax-master depends on PR 18707 for this.
+  names commit are dropped; their tests stay and pass. rws-master depends on PR 18707 for this.
 - Plain-data copies across a restricted box are made as `Ractor#send` makes them (master's courier), after a check
   that every object is plain data.
 - Budgets and stop, and the CPU time on macOS, follow master's lock rules: other Ractors' threads change only
@@ -295,11 +295,11 @@ Two bugs found on the way, fixed on the branch with a test each that fails witho
   shared by every box: a method one box defined there appeared in every box and the main box. Also on plain master;
   one line (`Copy a class the master box makes for each box that changes it`). A candidate for ruby-core.
 - A restricted box in the main Ractor took the first value of its own `$stdout` from the variable every other box
-  shares (master, Bug #21867), and `Kernel#puts` used that variable until the box read `$stdout`. With RAX's host,
+  shares (master, Bug #21867), and `Kernel#puts` used that variable until the box read `$stdout`. With rws's host,
   which moves the main box's `$stdout` to a copy of the terminal, guest output reached the terminal. The box's
   streams now start from `STDIN`, `STDOUT` and `STDERR`, whichever path reads them first.
 
-Two more found by RAX's `make verify` on the branch (step 4d), fixed with a test each that fails without the fix:
+Two more found by rws's `make verify` on the branch (step 4d), fixed with a test each that fails without the fix:
 
 - A thread a restricted box made reported the exception it died of with no frame of the box left, so the report
   went to the stream every box shares. It now goes to the box that made the thread.
@@ -315,8 +315,8 @@ file loaded into the box runs with the box's own; it now runs with the box's own
 for either.
 
 Checks: `make btest` 2163 pass; `make test-all` 42499 tests, the same 3 environment failures as on master; the
-containment suite `box/escape_test.rb` 99 runs pass on an install of the branch. RAX's own tests on that install
-fail only where step 4d changes RAX: the pinned version (doctor and containment tests), `Prism` where master has
+containment suite `box/escape_test.rb` 99 runs pass on an install of the branch. rws's own tests on that install
+fail only where step 4d changes rws: the pinned version (doctor and containment tests), `Prism` where master has
 `Ruby::Prism` (error_highlight on master spots `Ruby::Prism` nodes only), and `JSON.parse`'s `create_additions:`,
 removed in json 3. The test reporter also wrote into the guest's pipe once a guest had started: on master `$stdout` is `STDOUT`
 itself, which the host moves to that pipe, so test/test_helper.rb reports to a copy of it (step 4d).

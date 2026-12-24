@@ -4,7 +4,7 @@ require "test_helper"
 require "json"
 require "bigdecimal"
 
-module Rax
+module RWS
   class CanonicalJSONTest < Minitest::Test
     # RFC 8785 Appendix B number vectors, checked against an ECMAScript
     # engine: the IEEE 754 double's hex bits -> the text the module must
@@ -27,7 +27,7 @@ module Rax
     def test_rfc8785_number_vectors
       RFC8785.each do |bits, expected|
         x = [bits].pack("H*").unpack1("G")
-        assert_equal expected, Rax::CanonicalJSON.generate(x), "bits #{bits}"
+        assert_equal expected, RWS::CanonicalJSON.generate(x), "bits #{bits}"
       end
     end
 
@@ -79,7 +79,7 @@ module Rax
         "\u{1F600}" => "{\"a\":\"\u{1F600}\"}",
       }
       cases.each do |char, expected|
-        assert_equal expected, Rax::CanonicalJSON.generate({ "a" => char }),
+        assert_equal expected, RWS::CanonicalJSON.generate({ "a" => char }),
           "character #{char.inspect}"
       end
     end
@@ -90,12 +90,12 @@ module Rax
       # UTF-16 code units its first unit D83D < FF61, so U+1F600 sorts
       # first. The design (and this module) sort by UTF-8 bytes.
       h = { "\u{1F600}" => 1, "\u{FF61}" => 2 }
-      assert_equal "{\"\u{FF61}\":2,\"\u{1F600}\":1}", Rax::CanonicalJSON.generate(h)
+      assert_equal "{\"\u{FF61}\":2,\"\u{1F600}\":1}", RWS::CanonicalJSON.generate(h)
 
       # Keys sharing a prefix: "a" < "a\0" < "ab" by bytes, independent of
       # the insertion order below.
       h = { "ab" => 3, "a" => 1, "a\u0000" => 2 }
-      assert_equal '{"a":1,"a\u0000":2,"ab":3}', Rax::CanonicalJSON.generate(h)
+      assert_equal '{"a":1,"a\u0000":2,"ab":3}', RWS::CanonicalJSON.generate(h)
     end
 
     def test_property
@@ -103,18 +103,18 @@ module Rax
       1.upto(PROPERTY_COUNT) do |i|
         floats = []
         v = generate_value(rng, 0, floats)
-        s = Rax::CanonicalJSON.generate(v)
+        s = RWS::CanonicalJSON.generate(v)
 
         # Round trip: parsing the output with the standard JSON.parse and
         # regenerating gives the same bytes. An integral double below 1e21
         # comes back as an Integer and must print the same text by the
         # Integer rule.
-        assert_equal s, Rax::CanonicalJSON.generate(JSON.parse(s)),
+        assert_equal s, RWS::CanonicalJSON.generate(JSON.parse(s)),
           -> { "round trip #{i} (seed #{PROPERTY_SEED}, value #{v.inspect})" }
 
         # Permutation: re-inserting every hash's keys in a shuffled order
         # gives the same output.
-        assert_equal s, Rax::CanonicalJSON.generate(shuffled(v, rng)),
+        assert_equal s, RWS::CanonicalJSON.generate(shuffled(v, rng)),
           -> { "permutation #{i} (seed #{PROPERTY_SEED}, value #{v.inspect})" }
 
         # No whitespace outside strings, and the output is valid JSON.
@@ -123,7 +123,7 @@ module Rax
         # Each generated double survives the trip as the same double (or
         # both zero).
         floats.each do |x|
-          f = Float(Rax::CanonicalJSON.generate(x))
+          f = Float(RWS::CanonicalJSON.generate(x))
           assert f == x || (f.zero? && x.zero?),
             -> { "double not preserved: #{x} -> #{f} (seed #{PROPERTY_SEED}, value #{v.inspect})" }
         end
@@ -159,50 +159,50 @@ module Rax
         "nested rejected value (Integer)" => { "a" => [1, 2**64] },
       }
       rejected.each do |label, value|
-        assert_raises(Rax::CanonicalJSON::Error, "expected #{label} to be rejected") do
-          Rax::CanonicalJSON.generate(value)
+        assert_raises(RWS::CanonicalJSON::Error, "expected #{label} to be rejected") do
+          RWS::CanonicalJSON.generate(value)
         end
       end
 
       # One nested case: the message names the path of the offender.
-      e = assert_raises(Rax::CanonicalJSON::Error) do
-        Rax::CanonicalJSON.generate({ "a" => [1, { "k" => Float::NAN }] })
+      e = assert_raises(RWS::CanonicalJSON::Error) do
+        RWS::CanonicalJSON.generate({ "a" => [1, { "k" => Float::NAN }] })
       end
       assert_includes e.message, '$["a"][1]["k"]'
       assert_includes e.message, "NaN"
 
       # Integer cases from the spec: these qualify and print as themselves.
-      assert_equal "100000000000000000000", Rax::CanonicalJSON.generate(100000000000000000000)
-      assert_equal "18446744073709552000", Rax::CanonicalJSON.generate(18446744073709552000)
+      assert_equal "100000000000000000000", RWS::CanonicalJSON.generate(100000000000000000000)
+      assert_equal "18446744073709552000", RWS::CanonicalJSON.generate(18446744073709552000)
       assert_equal("[100000000000000000000,18446744073709552000]",
-        Rax::CanonicalJSON.generate([100000000000000000000, 18446744073709552000]))
+        RWS::CanonicalJSON.generate([100000000000000000000, 18446744073709552000]))
     end
 
     def test_duplicate_keys_in_identity_hash_are_rejected
       h = {}.compare_by_identity
       h[+"k"] = 1
       h[+"k"] = 2
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate({ "outer" => h }) }
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate({ "outer" => h }) }
       assert_includes e.message, "$[\"outer\"]"
       assert_includes e.message, "duplicate"
       # distinct keys in an identity hash are fine
       ok = {}.compare_by_identity
       ok[+"b"] = 2
       ok[+"a"] = 1
-      assert_equal '{"a":1,"b":2}', Rax::CanonicalJSON.generate(ok)
+      assert_equal '{"a":1,"b":2}', RWS::CanonicalJSON.generate(ok)
     end
 
     def test_error_messages_are_bounded
       big = ("\xFF".b * 5_000_000).force_encoding(Encoding::UTF_8)
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate([big]) }
-      assert_operator e.message.bytesize, :<=, Rax::CanonicalJSON::MAX_MESSAGE_BYTES
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate([big]) }
+      assert_operator e.message.bytesize, :<=, RWS::CanonicalJSON::MAX_MESSAGE_BYTES
       assert_includes e.message, "5000000 bytes"
       huge_key = { ("k" * 5_000_000) => Float::NAN }
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate(huge_key) }
-      assert_operator e.message.bytesize, :<=, Rax::CanonicalJSON::MAX_MESSAGE_BYTES
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate(huge_key) }
+      assert_operator e.message.bytesize, :<=, RWS::CanonicalJSON::MAX_MESSAGE_BYTES
       assert e.message.valid_encoding?
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate([10**5000]) }
-      assert_operator e.message.bytesize, :<=, Rax::CanonicalJSON::MAX_MESSAGE_BYTES
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate([10**5000]) }
+      assert_operator e.message.bytesize, :<=, RWS::CanonicalJSON::MAX_MESSAGE_BYTES
     end
 
     def test_rejection_never_runs_the_values_code
@@ -210,18 +210,18 @@ module Rax
       def hostile.inspect = raise("inspect called")
       def hostile.to_s = raise("to_s called")
       def hostile.class = raise("class called")
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate([hostile]) }
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate([hostile]) }
       assert_includes e.message, "Object"
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate({ "b" => BasicObject.new }) }
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate({ "b" => BasicObject.new }) }
       assert_includes e.message, "BasicObject"
-      e = assert_raises(Rax::CanonicalJSON::Error) { Rax::CanonicalJSON.generate({ hostile => 1 }) }
+      e = assert_raises(RWS::CanonicalJSON::Error) { RWS::CanonicalJSON.generate({ hostile => 1 }) }
       assert_includes e.message, "object key"
     end
 
     def test_frozen_utf8_and_input_unchanged
       input = { "b" => [1, 2.5], "a" => { "z" => nil, "y" => true }, "s" => "\u{1F600}" }
       copy = Marshal.load(Marshal.dump(input))
-      out = Rax::CanonicalJSON.generate(input)
+      out = RWS::CanonicalJSON.generate(input)
       assert_equal Encoding::UTF_8, out.encoding
       assert out.frozen?
       assert_equal copy, input, "the input hash was changed by generate"

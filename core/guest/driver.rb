@@ -1,13 +1,13 @@
 # frozen_string_literal: true
 #
 # The guest driver (design 6; rax-next 4). The host evaluates this file in the project's restricted Ruby::Box and
-# calls Rax::Driver.boot and Rax::Driver.handle with JSON strings; each returns a JSON string. It runs each turn of
+# calls RWS::Driver.boot and RWS::Driver.handle with JSON strings; each returns a JSON string. It runs each turn of
 # the LLM's Ruby in the box's TOPLEVEL_BINDING as turn-NNNN.rb. Everything here runs with the box's rights, not
 # the host's: the host trusts none of it (design 3.2), and passes it no object but strings.
 #
 # The driver defines no top-level locals: they would be the LLM's (design 4).
 
-module Rax
+module RWS
   # Raised in the main thread when a turn passes its soft wall clock (design 7.3). An Exception, not a
   # StandardError, so that a plain `rescue` in the LLM's code does not swallow it.
   class TurnTimeout < Exception; end # rubocop:disable Lint/InheritException
@@ -331,7 +331,7 @@ module Rax
         truncated = true
       end
       { "text" => buf.text, "truncated" => truncated }.merge(describe(value))
-    rescue Rax::TurnTimeout
+    rescue RWS::TurnTimeout
       raise
     rescue Exception => e # rubocop:disable Lint/RescueException
       { "text" => "(the value's inspect raised #{call(:mod_name, call(:klass, e))})", "truncated" => false }
@@ -370,21 +370,21 @@ module Rax
       }
     end
 
-    # Runs a block with Rax::TurnTimeout raised in this thread after ms. The interrupt is only delivered inside
+    # Runs a block with RWS::TurnTimeout raised in this thread after ms. The interrupt is only delivered inside
     # the block; one that arrives after the block has ended is consumed, never left for the next turn.
     def self.with_soft_clock(ms)
       main = Thread.current
       timer = Thread.new do
         sleep(ms / 1000.0)
-        main.raise(Rax::TurnTimeout, "the turn passed its soft time budget of #{ms} ms")
+        main.raise(RWS::TurnTimeout, "the turn passed its soft time budget of #{ms} ms")
       end
-      Thread.handle_interrupt(Rax::TurnTimeout => :immediate) { yield }
+      Thread.handle_interrupt(RWS::TurnTimeout => :immediate) { yield }
     ensure
       timer&.kill
       timer&.join
       begin
-        Thread.handle_interrupt(Rax::TurnTimeout => :immediate) { nil } if Thread.pending_interrupt?
-      rescue Rax::TurnTimeout
+        Thread.handle_interrupt(RWS::TurnTimeout => :immediate) { nil } if Thread.pending_interrupt?
+      rescue RWS::TurnTimeout
         nil
       end
     end
@@ -421,7 +421,7 @@ module Rax
       written = []
       allocated = GC.stat(:total_allocated_objects)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      Thread.handle_interrupt(Rax::TurnTimeout => :never) do
+      Thread.handle_interrupt(RWS::TurnTimeout => :never) do
         begin
           with_soft_clock(soft) do
             S.recording = events
@@ -432,7 +432,7 @@ module Rax
             call(:local_set, BIND, :_, result)
             value = render(result, Integer(frame.fetch("value_chars")))
           end
-        rescue Rax::TurnTimeout => e
+        rescue RWS::TurnTimeout => e
           status = "timeout"
           error = error_info(e)
         rescue Exception => e # rubocop:disable Lint/RescueException
@@ -450,11 +450,11 @@ module Rax
       snap_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       snapshot = nil
       losses = []
-      Thread.handle_interrupt(Rax::TurnTimeout => :never) do
+      Thread.handle_interrupt(RWS::TurnTimeout => :never) do
         with_soft_clock(Integer(frame.fetch("snapshot_ms"))) do
           snapshot, losses = snapshot(Integer(frame.fetch("snapshot_bytes")))
         end
-      rescue Rax::TurnTimeout
+      rescue RWS::TurnTimeout
         snapshot = nil
         losses = [{ "name" => "(all)", "reason" => "dumping the snapshot passed its time budget" }]
       end
@@ -481,26 +481,26 @@ module Rax
       $stderr = err
     end
 
-    # The project's knowledge files, .rax/*.rb (D-0021), loaded in name order at the start of every guest, before
+    # The project's knowledge files, .rws/*.rb (D-0021), loaded in name order at the start of every guest, before
     # the session is restored. A file that raises is reported, and the rest still load.
     def self.load_knowledge(frame)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       loaded = []
       errors = []
       S.warnings = []
-      Thread.handle_interrupt(Rax::TurnTimeout => :never) do
+      Thread.handle_interrupt(RWS::TurnTimeout => :never) do
         with_soft_clock(Integer(frame.fetch("soft_ms"))) do
           Array(frame.fetch("files")).each do |path|
             quietly { call(:load, MAIN, String(path)) }
             loaded << path
-          rescue Rax::TurnTimeout
+          rescue RWS::TurnTimeout
             raise
           rescue Exception => e # rubocop:disable Lint/RescueException
             line = (call(:backtrace_locations, e) || []).find { _1.path == path }&.lineno
             errors << { "file" => path, "line" => line, "error" => "#{call(:mod_name, call(:klass, e))}: #{e.message}"[0, 500] }
           end
         end
-      rescue Rax::TurnTimeout
+      rescue RWS::TurnTimeout
         errors << { "file" => nil, "line" => nil, "error" => "loading passed its time budget" }
       end
       IMAGE_MARK.call # the files are loaded again before every restore: they are not in the session's image
@@ -517,7 +517,7 @@ module Rax
       if (image = frame["snapshot"])
         begin
           failed = quietly { IMAGE_LOAD.call(image.unpack1("m0"), BIND) }
-        rescue Rax::TurnTimeout
+        rescue RWS::TurnTimeout
           raise
         rescue Exception => e # rubocop:disable Lint/RescueException
           failed = [["(the image)", "#{call(:mod_name, call(:klass, e))}: #{e.message}"]]

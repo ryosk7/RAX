@@ -2,7 +2,7 @@
 
 require "fileutils"
 
-module Rax
+module RWS
   # The writes of the box to the project (rax-next 3). The box journals each project path before its first write in a
   # turn: a line of <dir>/index, "N<TAB>kind<TAB>mode<TAB>path", and for a file or a link a blob <dir>/N with its
   # content or target (CRuby's box.c). This reads those entries, says what a turn changed, and puts the paths back.
@@ -96,7 +96,7 @@ module Rax
         Dir.mkdir(target, e.mode)
       when "file"
         FileUtils.rm_rf(target) if current&.directory?
-        tmp = "#{target}.rax-undo-#{Process.pid}"
+        tmp = "#{target}.rws-undo-#{Process.pid}"
         File.binwrite(tmp, File.binread(File.join(dir, e.seq.to_s)))
         File.chmod(e.mode, tmp)
         File.rename(tmp, target)

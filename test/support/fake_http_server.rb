@@ -2,7 +2,7 @@
 
 require "socket"
 
-module Rax
+module RWS
   # A scripted HTTP/1.1 server on 127.0.0.1 for provider and transport
   # tests: no network, no real provider. Each connection takes the next
   # entry of the script:

@@ -5,14 +5,14 @@ require "open3"
 require "tmpdir"
 require "fileutils"
 
-# The person's decisions are kept as Ruby in .rax/decisions.rb, which every session of this project loads. This checks
+# The person's decisions are kept as Ruby in .rws/decisions.rb, which every session of this project loads. This checks
 # what the file states: ids in order with no gap, known statuses, earlier decisions in `replaces`, and that every
 # decision the repository names exists.
 class DecisionsTest < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
 
   def setup
-    load File.join(ROOT, ".rax", "decisions.rb") unless defined?(::Decisions)
+    load File.join(ROOT, ".rws", "decisions.rb") unless defined?(::Decisions)
   end
 
   def test_ids_run_in_order_with_no_gap
@@ -50,14 +50,14 @@ class DecisionsTest < Minitest::Test
 
   def test_the_rules_find_an_mcp_server_and_a_jit_flag
     Dir.mktmpdir do |root|
-      FileUtils.mkdir_p(File.join(root, "core/lib/rax"))
-      File.write(File.join(root, "core/lib/rax/mcp.rb"), "module Rax\n  module MCP\n    X = { \"jsonrpc\" => 1 }\n  end\nend\n")
-      File.write(File.join(root, "core/lib/rax/client.rb"), "spawn(\"ruby\", \"--yjit\", \"cli.rb\")\n")
+      FileUtils.mkdir_p(File.join(root, "core/lib/rws"))
+      File.write(File.join(root, "core/lib/rws/mcp.rb"), "module RWS\n  module MCP\n    X = { \"jsonrpc\" => 1 }\n  end\nend\n")
+      File.write(File.join(root, "core/lib/rws/client.rb"), "spawn(\"ruby\", \"--yjit\", \"cli.rb\")\n")
       out, = capture_io { Decisions.check(root) }
       assert_match(/over 2 files: 4 violations/, out)
-      assert_includes out, "D-0015: core/lib/rax/client.rb:1 names \"--yjit\""
-      assert_includes out, "D-0027: core/lib/rax/mcp.rb exists (a plugin or the MCP server)"
-      assert_includes out, "D-0027: core/lib/rax/mcp.rb:3 names \"jsonrpc\""
+      assert_includes out, "D-0015: core/lib/rws/client.rb:1 names \"--yjit\""
+      assert_includes out, "D-0027: core/lib/rws/mcp.rb exists (a plugin or the MCP server)"
+      assert_includes out, "D-0027: core/lib/rws/mcp.rb:3 names \"jsonrpc\""
     end
   end
 end

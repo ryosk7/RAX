@@ -3,7 +3,7 @@
 require "digest"
 require "fileutils"
 
-module Rax
+module RWS
   # The journal is corrupt or a blob does not match its name (design 8.2).
   class JournalCorrupt < StandardError; end
 

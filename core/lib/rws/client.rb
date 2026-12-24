@@ -4,9 +4,9 @@ require "fileutils"
 require "json"
 require "rbconfig"
 require "socket"
-require "rax/host"
+require "rws/host"
 
-module Rax
+module RWS
   # An entry's handle on the project's session (D-0026): it sends one request at a time to the project's host and
   # starts the host when none is listening. It answers like a Session.
   class Client
@@ -97,7 +97,7 @@ module Rax
     def start_host
       FileUtils.mkdir_p(@home, mode: 0o700) # another entry may be starting the host at the same moment
       log = File.open(log_path, File::WRONLY | File::APPEND | File::CREAT, 0o600)
-      env = { "RUBY_BOX" => "1", "RAX_HOME" => @home }.merge(@env)
+      env = { "RUBY_BOX" => "1", "RWS_HOME" => @home }.merge(@env)
       pid = Process.spawn(env, RbConfig.ruby, "-W:no-experimental", "-E", "UTF-8", "-I", LIB, CLI, "host", @project,
                           in: File::NULL, out: log, err: log, pgroup: true, chdir: @project)
       Process.detach(pid)

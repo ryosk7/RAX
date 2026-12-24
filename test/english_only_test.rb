@@ -3,7 +3,7 @@
 require "test_helper"
 require "open3"
 
-module Rax
+module RWS
   # Everything in the repository is English (AGENTS.md); reports to the person
   # are not part of it. Any Hiragana, Katakana or CJK ideograph in a tracked
   # text file fails, whatever tool wrote it.

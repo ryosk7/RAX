@@ -4,10 +4,10 @@ require "test_helper"
 require "json"
 require "stringio"
 require "support/guest_helper"
-require "rax/session"
-require "rax/cli"
+require "rws/session"
+require "rws/cli"
 
-module Rax
+module RWS
   # What the session returns for a turn: a Result, data only (D-0029, docs/design/ruby-feature.md 4). How an agent's
   # model reads it is tested in test/agents/session_test.rb.
   class SessionResultTest < Minitest::Test
@@ -100,7 +100,7 @@ module Rax
       out, err = capture_io { assert_equal 1, CLI.print_result(failed) }
       assert_equal ["", "RuntimeError: boom\n\tfrom turn-0002.rb:1:in '<main>'\n"], [out, err]
       out, err = capture_io { assert_equal 1, CLI.print_result(Result.new(status: "unavailable", message: "no box")) }
-      assert_equal ["", "rax: no box\n"], [out, err]
+      assert_equal ["", "rws: no box\n"], [out, err]
     end
   end
 end

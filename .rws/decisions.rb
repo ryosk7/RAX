@@ -69,7 +69,7 @@ module Decisions
     ALL = { "D-0015" => :no_jit, "D-0027" => :no_mcp_server }.freeze
     CODE_DIRS = %w[bin core].freeze
 
-    # The Ruby that RAX runs (bin, core): the files these rules read.
+    # The Ruby that rws runs (bin, core): the files these rules read.
     def self.code(root)
       CODE_DIRS.flat_map { Dir.glob("#{_1}/**/*", base: root) }
                .select { File.file?(File.join(root, _1)) && (_1.end_with?(".rb") || _1.start_with?("bin/")) }.sort
@@ -90,7 +90,7 @@ module Decisions
       found
     end
 
-    # D-0015: the guest runs without a JIT. No JIT flag, JIT variable or JIT enable call in RAX's code.
+    # D-0015: the guest runs without a JIT. No JIT flag, JIT variable or JIT enable call in rws's code.
     def self.no_jit(root)
       code(root).flat_map do |rel|
         words(root, rel).filter_map do |word, line|
@@ -99,9 +99,9 @@ module Decisions
       end
     end
 
-    # D-0027: no MCP server and no plugins. No plugin manifest, MCP module, `mcp` command or JSON-RPC in RAX's code.
+    # D-0027: no MCP server and no plugins. No plugin manifest, MCP module, `mcp` command or JSON-RPC in rws's code.
     def self.no_mcp_server(root)
-      plugins = %w[.claude-plugin .codex-plugin .agents/plugins hooks/hooks.json skills core/lib/rax/mcp.rb]
+      plugins = %w[.claude-plugin .codex-plugin .agents/plugins hooks/hooks.json skills core/lib/rws/mcp.rb]
                 .select { File.exist?(File.join(root, _1)) }.map { "#{_1} exists (a plugin or the MCP server)" }
       plugins + code(root).flat_map do |rel|
         words(root, rel).filter_map do |word, line|
@@ -617,18 +617,27 @@ Decisions.add "D-0032", date: "2026-12-24", area: "global", status: "active", bu
     from when the Ruby has no restricted box.
 TEXT
 
-Decisions.add "D-0033", date: "2026-12-24", area: "global", status: "active", built: "none", text: <<~'TEXT'
-  Layer 2 is named `rws`, Ruby Workspace (the person, 2026-12-24, "let's go with rws", answering open question 1 of
-  docs/design/ruby-feature.md section 7). It is named as what it is for an LLM: the place where the LLM thinks and
-  works in Ruby, keeping what it found and made as Ruby objects outside its context, and getting back only what its
-  code prints. irb's `IRB::WorkSpace` is the binding code is evaluated in; this workspace is a project's, it lasts
-  across calls and sessions, and it is contained.
+Decisions.add "D-0033", date: "2026-12-24", area: "global", status: "active", built: "done",
+              replaces: {"D-0021" => "the knowledge files are .rax/*.rb", "D-0026" => "the entry is `rax ruby`",
+                         "D-0027" => "`rax setup <agent>` writes the settings"}, text: <<~'TEXT'
+  Everything is named rws, Ruby Workspace (the person, 2026-12-24: "let's go with rws", then "wouldn't it be cleaner
+  to change everything to rws?", and "no need to think of compatibility with the rax days; nothing is released yet").
+  It is named as what it is for an LLM: the place where the LLM thinks and works in Ruby, keeping what it found and
+  made as Ruby objects outside its context, and getting back only what its code prints. irb's `IRB::WorkSpace` is the
+  binding code is evaluated in; this workspace is a project's, it lasts across calls and sessions, and it is
+  contained.
 
   - Layer 2 is built for LLMs (the person, 2026-12-24, "yes, that form"). D-0029's "no agent named in it" means no
     agent product (Claude Code, Codex and the like) is named in layer 2; saying that it is for LLMs is allowed. Layer
-    1 stays a Ruby feature for any use.
-  - Gem and command `rws`, module `RWS`. The gem name was free on rubygems.org on 2026-12-24.
-  - Layer 3 keeps the name RAX and the command `rax`; its gem, when there is one, takes another name, as `rax` on
-    rubygems.org is another project's.
-  - The rename from `Rax` is made when the gem is made (D-0032); until then the code keeps `Rax`.
+    1 stays a Ruby feature for any use, and names neither rax nor rws.
+  - Layer 2: gem and command `rws`, module `RWS` (core/lib/rws, core/exe/rws). The gem name was free on rubygems.org
+    on 2026-12-24.
+  - Layer 3 is the extension of the same command, as RubyGems plugins extend `gem`: the rws command loads every
+    rws/extension.rb on the load path or in an installed gem (the host loads none), and agents/lib/rws/extension.rb
+    adds `setup`, `hook`, the report for a model and the box Ruby's hint. Its module is `RWS::Agent`. This is no
+    agent plugin in D-0027's sense: nothing is installed into an agent.
+  - The agent's entry is `rws ruby`, its knowledge is `.rws/*.rb`, its store `~/.local/share/rws` (`RWS_HOME`), and
+    the CRuby branch `rws-master`. Nothing reads the rax names: earlier sessions in the rax store are not carried over.
+  - Records of what was measured and decided before (experiments/, docs/research/, evidence.md, rax-next.md, the
+    roadmaps and the texts of earlier decisions) keep the rax names they were written with.
 TEXT

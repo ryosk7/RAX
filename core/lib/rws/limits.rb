@@ -2,12 +2,12 @@
 
 require "json"
 
-module Rax
-  # The person's limits for a guest and its turns (design 7.3). Disk and open files have no limit of RAX's own: those
+module RWS
+  # The person's limits for a guest and its turns (design 7.3). Disk and open files have no limit of rws's own: those
   # are the operating system's (rax-next 5). The defaults
-  # are first values; $RAX_HOME/config.json may override any of them by name.
+  # are first values; $RWS_HOME/config.json may override any of them by name.
   class Limits < Data.define(
-    :soft_ms,            # soft wall clock per turn: the driver raises Rax::TurnTimeout
+    :soft_ms,            # soft wall clock per turn: the driver raises RWS::TurnTimeout
     :hard_extra_ms,      # the host kills the guest this long after the soft deadline
     :memory_bytes,       # bytes one turn may allocate in all, garbage included (the box's allocation budget)
     :output_bytes,       # output kept per turn and stream; the rest is counted

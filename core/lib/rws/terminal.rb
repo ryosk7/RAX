@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
-module Rax
-  # What RAX writes to a terminal: text that came from the guest or the
+module RWS
+  # What rws writes to a terminal: text that came from the guest or the
   # model can carry escape sequences that move the cursor, rewrite earlier
   # lines or change the title, so every byte goes through Terminal.sanitize;
-  # the only escape RAX writes itself is RESET.
+  # the only escape rws writes itself is RESET.
   module Terminal
     RESET = "\e[0m"
     # C0 controls except tab and newline, DEL, C1 controls, and the Unicode
