@@ -641,3 +641,16 @@ Decisions.add "D-0033", date: "2026-12-24", area: "global", status: "active", bu
   - Records of what was measured and decided before (experiments/, docs/research/, evidence.md, rax-next.md, the
     roadmaps and the texts of earlier decisions) keep the rax names they were written with.
 TEXT
+
+Decisions.add "D-0034", date: "2026-12-24", area: "global", status: "active", built: "done", text: <<~'TEXT'
+  The facts of the design are kept as Ruby in .rws/ and checked against the code (the person, 2026-12-24: "let's go
+  with this plan", allowing "the facts of the design are kept as Ruby in .rws/ and checked" as a decision). The docs
+  had drifted from the code with nothing to notice it; a fact kept as Ruby is checked after every change.
+
+  - .rws/design.rb holds the frames between host and box, the journal's records, the commands and the environment
+    variables, each field with what it means. `Design.check` compares them with what Prism reads in the code, checks
+    the paths the current docs name and the design sections the code cites, and prints each difference. Run it after
+    a change, as `Decisions.check`; test/design_test.rb runs it in `make verify`.
+  - Where a table of docs/design/rws-design.md would repeat such a fact, it points to `Design` instead. The design's
+    prose, the README, the agents' instructions and the drafts for ruby-core stay Markdown.
+TEXT

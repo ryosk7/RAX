@@ -33,6 +33,7 @@ D-0021), which git history keeps.
 | D-0029 | rws is built as a feature of Ruby, in three layers: CRuby patches, a bundled gem (D-0031), and what agents need outside it. |
 | D-0030 | The CRuby patches are made on ruby master; Ruby is pinned to master's version (`.ruby-version`, 4.1.0). It replaces D-0008's pin to 4.0.10. |
 | D-0033 | Everything is named rws; layer 3 is the extension of the `rws` command (agents/lib/rws/extension.rb). |
+| D-0034 | The design's checkable facts are Ruby in `.rws/design.rb`, checked against the code by `Design.check`. |
 
 Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
 first, then success rate (D-0009); a failed turn keeps its changes (D-0017).
@@ -217,15 +218,8 @@ copies of the original descriptors before the first box.
 Each request and reply is one JSON object passed as a String through `Box#eval`, at most 64 MiB; image bytes are
 base64.
 
-| Frame | Direction | Fields |
-|---|---|---|
-| `boot` | box -> host | `ruby`, `platform`, `boot_ms`, `locals` |
-| `run` | host -> box | `turn`, `code`, `soft_ms`, `value_chars`, `snapshot_ms`, `snapshot_bytes` |
-| `result` | box -> host | `turn`, `status` (`ok`, `error`, `timeout`), `value`, `error`, `changes`, `warnings`, `losses`, `snapshot` (the image), `ms`, `allocated`, `locals`, `inventory`, `kept` |
-| `load` | host -> box | `files` (the `.rws/*.rb` files to load), `soft_ms` |
-| `loaded` | box -> host | `loaded`, `errors`, `ms` |
-| `restore` | host -> box | `snapshot` (the image, base64), `kept` (the notes) |
-| `restored` | box -> host | `failed` (what the image could not bring back, with the error), `ms`, `locals`, `inventory` |
+The frames, each field with what it means: `rws ruby -e 'Design.frames'` and `Design.frame("run").fields`
+(.rws/design.rb, checked against the driver and the host by `Design.check`).
 
 A reply that is not a well-formed frame, or a driver that raises, stops the box and counts as `broken_frame` or
 `died` (7.3).
@@ -334,18 +328,8 @@ Files are created 0600 and directories 0700. Images, the index and `project.json
 Each record is one CanonicalJSON line with `v`, `n` (gapless), `t`, `at` and `sum` = `"sha256:" + hex(SHA-256(the
 record without sum))`. A torn last line is cut, and the cut is recorded.
 
-| `t` | Fields |
-|---|---|
-| `session_open` | `project`, `ruby`, `platform`, `rws_version` |
-| `guest_start` | `reason` (`new`, `restore`, `kill`), the restore's failures and time |
-| `knowledge_load` | `loaded`, `errors` |
-| `turn_begin` | `turn`, `code_ref` |
-| `turn_edits` | `turn`, `dir` (`edits/<box>`), `from` and `to` (the lines of that directory's index the turn wrote) |
-| `turn_end` | `turn`, `status`, `code_ref`, `value_ref`, `output_ref`, `error_ref`, `changes_ref`, `snapshot`, `locals`, `losses`, `kept`, `ms`, `allocated` |
-| `turn_killed` | `turn`, `limit`, `output_ref` |
-| `turn_undone` | the turn and the paths put back |
-| `session_reset` | `archive` |
-| `tail_truncated` | `at_n`, `bytes` (the torn last line that was cut) |
+The record types, each field with what it means: `rws ruby -e 'Design.records'` and `Design.record("turn_end").fields`
+(.rws/design.rb, checked against the code by `Design.check`).
 
 The journal is the audit record of what the agent ran, what it saw, and what was kept. It is never replayed.
 
@@ -396,20 +380,8 @@ host keeps nothing that depends on the box's object ids, hash seeds or addresses
 
 ### 10.1 The command
 
-```
-rws ruby [-e CODE] [--timeout S]    run CODE (or stdin) in the project's session and print the result
-rws undo [dir]                      put back the latest turn's writes
-rws reset [dir]                     archive the session and start empty
-rws stop [dir]                      stop the project's host; the next call starts one with the current code
-rws hook session-start              the SessionStart hook: what the session holds and the .rws files (starts nothing)
-rws setup codex|claude              install rws for an agent, for every project (setup and hook: layer 3)
-rws setup claude --project [dir]    install rws for Claude Code in one project only
-rws setup claude ... --handoff      also install the UserPromptSubmit hook that hands a large turn to a subagent
-rws hook user-prompt-submit         that hook (D-0028)
-rws doctor                          check the requirements and run a contained test turn
-rws host PROJECT                    the host; entries start it
-rws version                         print the version
-```
+`rws` with no command prints the usage of every command, those of the agents' extension included; `rws ruby -e
+'Design.commands'` lists them with their layer, and `Design.env` the environment variables rws reads.
 
 The exit status is 0 when the turn is `ok` and 1 otherwise. When the host cannot be reached because an agent's
 sandbox blocks the socket, the entry fails within a second and says how to let `rws ruby` run outside the sandbox.

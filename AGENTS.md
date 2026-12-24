@@ -14,7 +14,9 @@ line each (id, date, status, what replaced it, headline); `Decisions.lines(/MCP/
 their texts; `Decisions["D-0026"].text` is one whole; `.replaces` and `.replaced_by` say which decisions replace which,
 and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, shown one line each. After a change, run
 `rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
-violation. They are fixed constraints: never contradict one; a change of
+violation. The design's checkable facts (frames, journal records, commands, environment variables) are in
+`.rws/design.rb`: `Design.frames`, `.records`, `.commands`, `.env`; after a change also run `rws ruby -e 'Design.check'`
+(D-0034). Decisions are fixed constraints: never contradict one; a change of
 scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
 The plan is docs/design/ruby-feature.md; its order of work (section 8) is done. Section 8 of docs/design/rax-next.md
 and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
