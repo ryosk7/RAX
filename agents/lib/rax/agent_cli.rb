@@ -18,6 +18,8 @@ module Rax
                             at a large context, ask for the turn in a subagent (the --handoff hook)
     TEXT
     HINT = "for Codex: rax setup codex"
+    # The session's own message names nothing of this checkout; this says where its box Ruby comes from.
+    BOX_HINT = "rax needs the box Ruby: build it with box/build-ruby, or set RAX_RUBY to its ruby"
 
     module_function
 
@@ -27,6 +29,10 @@ module Rax
       when "setup" then setup(rest)
       when "hook" then hook(rest)
       when "ruby" then ruby(rest)
+      when "doctor"
+        status = CLI.main(argv)
+        (hint = box_hint) && puts(hint)
+        status
       when *CLI::COMMANDS
         CLI.hint = HINT
         CLI.main(argv)
@@ -57,11 +63,21 @@ module Rax
       code, timeout = parsed
       result = CLI.client(Dir.pwd).run(code, timeout_s: timeout)
       text = Observation.render(result, Limits.load(File.join(Store.home, "config.json")))
+      text = [text, box_hint].compact.join("\n") if result.status == "unavailable"
       $stdout.write(text.end_with?("\n") || text.empty? ? text : "#{text}\n")
       result.failed? ? 1 : 0
     rescue HostUnavailable => e
       CLI.hint = HINT
       CLI.unavailable(e)
+    end
+
+    # BOX_HINT when this Ruby, the one the host runs on too, has no restricted Ruby::Box; else nil.
+    def box_hint(check_box: -> { Guest.check! })
+      require "rax/guest"
+      check_box.call
+      nil
+    rescue ContainmentUnavailable
+      BOX_HINT
     end
 
     def hook(rest)

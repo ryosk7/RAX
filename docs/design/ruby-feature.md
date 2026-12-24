@@ -62,6 +62,7 @@ What belongs here, from today's files:
 | core/lib/rax/doctor.rb | checks the requirements | |
 | core/lib/rax/terminal.rb | makes text from the guest safe for a terminal | |
 | core/lib/rax/cli.rb | the command | `ruby`, `undo`, `reset`, `stop`, `host`, `doctor`, `version`; it names no agent |
+| core/exe/rax | the gem's executable | runs cli.rb with Ruby::Box on, on the Ruby that runs it |
 
 What has to change for it to be natural as Ruby:
 
@@ -79,7 +80,7 @@ What has to change for it to be natural as Ruby:
 
 | File | Role |
 |---|---|
-| agents/lib/rax/agent_cli.rb | what bin/rax runs: the session's command, plus `setup` and `hook` |
+| agents/lib/rax/agent_cli.rb | what bin/rax runs: the session's command, plus `setup` and `hook`, and where this checkout's box Ruby comes from |
 | agents/lib/rax/setup.rb | `rax setup claude|codex`: settings, rule and instructions for an agent |
 | agents/lib/rax/hook.rb, knowledge.rb | the SessionStart hook and what it says about `.rax/` |
 | agents/lib/rax/handoff.rb | the hand-off hook (D-0028) |
@@ -105,8 +106,12 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
 3. **Tests.** Decided with question 2 (D-0031): minitest, as today. Ruby's CI runs a bundled gem's own tests with
    `rake test` in its directory (`make test-bundled-gems`), so the gem gets a Rakefile whose `test` task runs the
    tests `make verify` runs.
-4. **Where layer 3 lives.** In this repository next to the gem, or as its own gem. It must not be inside the gem's
-   directory either way.
+4. **Where layer 3 lives.** Decided (D-0032): in this repository, with layer 2, until the gem is proposed. Before
+   that, layer 2 moves to a repository of its own, which Ruby's CI would clone and the ruby organization would
+   likely take over; agents/, experiments/ and box/ stay here, and layer 3 later ships as a gem of its own that
+   uses layer 2. Until then layer 2 is kept ready to move: it has its own command (core/exe/rax), its tests
+   (test/core, test/guest, test/containment) run it through that command, and test/core/layers_test.rb checks
+   that neither the code nor those tests reach agents/ or bin/rax.
 
 ## 8. Order of work
 

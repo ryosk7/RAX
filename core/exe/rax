@@ -1,0 +1,13 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The session's own command (D-0029, docs/design/ruby-feature.md 4): what the gem installs. It runs
+# core/lib/rax/cli.rb on the Ruby that runs it, with Ruby::Box on, which has to be set before Ruby starts. It names no
+# agent; bin/rax is the command that adds what agents need.
+unless ENV["RUBY_BOX"] == "1"
+  require "rbconfig"
+  exec({ "RUBY_BOX" => "1" }, RbConfig.ruby, "-W:no-experimental", "-E", "UTF-8", __FILE__, *ARGV)
+end
+
+require_relative "../lib/rax/cli"
+exit(Rax::CLI.main(ARGV))

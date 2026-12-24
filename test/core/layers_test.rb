@@ -20,6 +20,19 @@ module Rax
       end
     end
 
+    # The session's tests, which go with the gem, run it through its own command and load nothing of the agents.
+    def test_the_core_tests_never_reach_the_agents
+      tests = Dir[File.join(ROOT, "test/{core,guest,containment,support}/**/*.rb")] + [File.join(ROOT, "test/test_helper.rb")]
+      refute_empty tests
+      (tests.sort - [__FILE__]).each do |path|
+        source = File.read(path)
+        refute_match(%r{bin/rax|agents/lib}, source, path)
+        source.scan(/require(?:_relative)?\s*\(?\s*["']([^"']+)["']/).flatten.each do |feature|
+          refute_includes AGENT_FILES, File.basename(feature), "#{path} requires #{feature}"
+        end
+      end
+    end
+
     def test_the_core_names_no_agent
       CORE.each do |path|
         File.foreach(path).with_index(1) do |line, n|

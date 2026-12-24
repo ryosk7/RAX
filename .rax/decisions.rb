@@ -600,3 +600,19 @@ Decisions.add "D-0031", date: "2026-12-24", area: "global", status: "active", bu
   - A bundled gem is first an ordinary gem, in its own repository and on rubygems.org. When to publish it is the
     person's choice, and nothing is published before they say so.
 TEXT
+
+Decisions.add "D-0032", date: "2026-12-24", area: "global", status: "active", built: "partial",
+              replaces: {"D-0031" => "the gem's Rakefile runs the same tests as `make verify`"}, text: <<~'TEXT'
+  Layer 3 stays in this repository, and so does layer 2 until the gem is proposed (the person, 2026-12-24: "it means
+  nothing unless it works first, so let's go on as it is", answering open question 4 of docs/design/ruby-feature.md
+  section 7). Before the gem is proposed, layer 2 moves to a repository of its own: Ruby's CI clones a bundled gem's
+  repository, and 38 of the 40 bundled gems on master are under the ruby organization, so agent settings, the
+  experiments and box/ must not go with it. When to make that repository is the person's choice.
+
+  - Layer 2 is kept ready to move: its own command, core/exe/rax, runs cli.rb with Ruby::Box on, on the Ruby that
+    runs it; its tests (test/core, test/guest, test/containment, with test/support and test/test_helper.rb) run it
+    through that command and never bin/rax or agents/; test/core/layers_test.rb checks this.
+  - So the gem's `rake test` runs those tests, not all of `make verify`; layer 3's tests stay here.
+  - Nothing of this checkout is named in layer 2; bin/rax (agents/lib/rax/agent_cli.rb) says where its box Ruby comes
+    from when the Ruby has no restricted box.
+TEXT

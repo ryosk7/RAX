@@ -46,12 +46,11 @@ module Rax
     # Raises ContainmentUnavailable unless this process can make a restricted box.
     def self.check!
       unless defined?(::Ruby::Box) && ::Ruby::Box.respond_to?(:enabled?) && ::Ruby::Box.enabled?
-        raise ContainmentUnavailable, "Ruby::Box is off in this process; run rax with RUBY_BOX=1 (bin/rax does)"
+        raise ContainmentUnavailable, "Ruby::Box is off in this process; run rax with RUBY_BOX=1"
       end
       return if ::Ruby::Box.method_defined?(:stop) && ::Ruby::Box.const_defined?(:Stopped, false)
 
-      raise ContainmentUnavailable, "#{RbConfig.ruby} has no restricted Ruby::Box; build the box Ruby with box/build-ruby " \
-                                    "and point RAX_RUBY at it"
+      raise ContainmentUnavailable, "#{RbConfig.ruby} has no restricted Ruby::Box; run rax on a Ruby that has one"
     end
 
     def self.start(spec, max_frame: MAX_FRAME)

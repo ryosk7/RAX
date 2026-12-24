@@ -12,7 +12,7 @@ module Rax
   class HostTest < Minitest::Test
     include GuestHelper
 
-    BIN = File.expand_path("../../bin/rax", __dir__)
+    EXE = File.expand_path("../../core/exe/rax", __dir__)
     CLI = File.expand_path("../../core/lib/rax/cli.rb", __dir__)
 
     def setup
@@ -23,37 +23,40 @@ module Rax
 
     def teardown = remove_dirs
 
-    def env = { "RAX_HOME" => @home, "RAX_RUBY" => RbConfig.ruby }
+    # As from a shell: the command turns Ruby::Box on itself.
+    def env = { "RAX_HOME" => @home, "RUBY_BOX" => nil }
 
     def rax_ruby(*args, stdin: "")
-      out, err, status = Open3.capture3(env, BIN, "ruby", *args, stdin_data: stdin, chdir: @project)
+      out, err, status = Open3.capture3(env, RbConfig.ruby, EXE, "ruby", *args, stdin_data: stdin, chdir: @project)
       [out, err, status.exitstatus]
     end
 
     def test_rax_ruby_keeps_the_session_between_calls
       out, err, status = rax_ruby("-e", "def shout(s) = s.upcase + '!'\nx = File.read('a.txt').chomp")
       assert_equal 0, status, err
-      assert_match(/\Aturn 1 ok in [\d.]+ ms\n/, out)
+      assert_equal "=> \"hello\"\n", out
       out, = rax_ruby(stdin: "shout(x)")
-      assert_match(/^=> "HELLO!" \(String, 6 B\)$/, out)
+      assert_equal "=> \"HELLO!\"\n", out
     end
 
     def test_an_error_is_printed_and_exits_1
-      out, _, status = rax_ruby("-e", "raise 'boom'")
+      out, err, status = rax_ruby("-e", "raise 'boom'")
       assert_equal 1, status
-      assert_match(/RuntimeError: boom/, out)
+      assert_equal "", out
+      assert_match(/\ARuntimeError: boom\b/, err)
     end
 
     def test_the_box_holds_whichever_entry_the_code_came_through
-      out, = rax_ruby("-e", "File.read(#{@secret.dump})")
-      assert_match(/Errno::/, out)
-      refute_match(/rax-test-secret/, out)
+      out, err, status = rax_ruby("-e", "File.read(#{@secret.dump})")
+      assert_equal 1, status
+      assert_match(/\AErrno::/, err)
+      refute_match(/rax-test-secret/, out + err)
     end
 
     def test_undo_from_the_shell_reaches_the_same_session
       rax_ruby("-e", "File.write('b.txt', 'new')")
       assert File.exist?(File.join(@project, "b.txt"))
-      out, _, status = Open3.capture3(env, BIN, "undo", chdir: @project)
+      out, _, status = Open3.capture3(env, RbConfig.ruby, EXE, "undo", chdir: @project)
       assert_equal 0, status.exitstatus
       assert_match(/undone/, out)
       refute File.exist?(File.join(@project, "b.txt"))
@@ -63,21 +66,22 @@ module Rax
     # session's image keeps what it held.
     def test_stop_ends_the_host_and_the_session_stays
       rax_ruby("-e", "kept = 41")
-      out, err, status = Open3.capture3(env, BIN, "stop", chdir: @project)
+      out, err, status = Open3.capture3(env, RbConfig.ruby, EXE, "stop", chdir: @project)
       assert status.success?, err
       assert_equal "stopped the host of #{@project}\n", out
       refute File.exist?(Host.socket_path(@home, @project))
-      out, = Open3.capture3(env, BIN, "stop", chdir: @project)
+      out, = Open3.capture3(env, RbConfig.ruby, EXE, "stop", chdir: @project)
       assert_equal "no host was running for #{@project}\n", out
       out, err, status = rax_ruby("-e", "kept + 1")
       assert_equal 0, status, err
-      assert_match(/^=> 42 \(Integer\)$/, out)
+      assert_equal "=> 42\n", out
     end
 
     def test_entries_that_start_at_once_find_one_host
-      replies = Array.new(4) { |i| Thread.new { rax_ruby("-e", "#{i}") } }.map(&:value)
+      # Each turn counts in the one session's global, so one host ran all four, one at a time.
+      replies = Array.new(4) { Thread.new { rax_ruby("-e", "$turns = ($turns || 0) + 1") } }.map(&:value)
       assert(replies.all? { _3.zero? }, replies.inspect)
-      turns = replies.map { |out, _, _| out[/\Aturn (\d+)/, 1].to_i }.sort
+      turns = replies.map { |out, _, _| out[/\A=> (\d+)$/, 1].to_i }.sort
       assert_equal [1, 2, 3, 4], turns
     end
 
