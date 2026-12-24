@@ -14,9 +14,8 @@ facts the code can be checked against (frames, journal records, commands, enviro
 `.rws/design.rb` (D-0034). The decisions are in `.rws/decisions.rb` (`rws ruby -e 'Decisions.list'`), what was
 measured in `Evidence`, and what was tried and stopped in `History`.
 
-Evidence ids: [measured: En] an entry in `docs/design/evidence.md`; [measured: Xn] an experiment in
-`docs/research/cruby-harness-features.md`; [measured: G5'] `experiments/g5p/results.md`; [inference] a judgement
-not yet turned into a test or a measurement. `rws ruby -e 'Evidence["E25"]'` gives each.
+Evidence ids: [measured: En], [measured: Xn] and [measured: G5'] name items of `Evidence` (.rws/evidence.rb), each
+with where its record stands in git; [inference] is a judgement not yet turned into a test or a measurement. `rws ruby -e 'Evidence["E25"]'` gives each.
 
 ## 1. Scope
 
@@ -106,7 +105,7 @@ and CRIU (not restorable, not on macOS).
 ## 4. The box
 
 The box is a `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:, journal:)` in the host's process. What each patch
-does is in `rax-next.md` section 5.2 and `box/README.md`; what the box guarantees:
+does is in `box/README.md`; what the box guarantees:
 
 | Property | In the box |
 |---|---|
@@ -119,7 +118,7 @@ does is in `rax-next.md` section 5.2 and `box/README.md`; what the box guarantee
 | Crossing | arguments and results cross as copies (B3); the host passes only strings. |
 | Environment | an `ENV` of the box's own (empty); the working directory is the project. |
 | Budgets | CPU seconds per call (the hard clock) and allocation bytes per call, garbage included; past either the box is stopped. |
-| Disk, open files | no budget of rws's own: the operating system's limits apply (rax-next 5.2). |
+| Disk, open files | no budget of rws's own: the operating system's limits apply. |
 | Failing closed | `RWS::Guest.check!` refuses to run without a restricted `Ruby::Box`; there is no fallback to stock Ruby, no flag and no environment variable that turns the box off. |
 
 The file gate works on Linux and macOS with `openat` and `O_NOFOLLOW`; CPU time is read with `thread_info` on macOS.
@@ -158,7 +157,7 @@ Ruby is pinned to master's version, 4.1.0 (D-0030); the box Ruby is built from t
 - Capabilities from the box to the host (a sub-LLM call for map-reduce over data, a web fetch), each with policy,
   approvals and the journaling of effects; each needs a decision.
 - A faster image for large sessions: 150-350 ms for 50,000 rows of data, against about 20 ms for
-  Marshal [measured: rax-next 8, step 7].
+  Marshal (measured when the image was built, 2026-12-19).
 - Portability beyond Linux and macOS.
 - Removing the README's warning, which is the person's call.
 - The ruby-core proposals (`ruby-core-proposals.md`), sent when the person decides; `30f181153b` (a restricted box may

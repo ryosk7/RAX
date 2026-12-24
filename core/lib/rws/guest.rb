@@ -9,7 +9,7 @@ module RWS
   # message names what is missing and how to fix it.
   class ContainmentUnavailable < StandardError; end
 
-  # The project's code in a restricted Ruby::Box of this process (rax-next 4, 5). The host side: it makes the box,
+  # The project's code in a restricted Ruby::Box of this process. The host side: it makes the box,
   # evaluates the driver in it, and talks to the driver only in JSON strings. The box is the boundary: its file,
   # process, network and loading gates are in CRuby (box/README.md); the host stops the box when a turn passes its
   # hard limit. Nothing the driver returns is evaluated or opened: replies are size-capped JSON whose fields are

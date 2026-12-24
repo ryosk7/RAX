@@ -43,7 +43,7 @@ A link to `bin/rws` on PATH works too (`ln -s /path/to/rws/bin/rws ~/.local/bin/
 a prompt and outside its sandbox, `rws hook session-start` at session start, and the section in its instructions.
 
 There is no MCP server (D-0027): with the same tasks, agents spent fewer tokens through `rws ruby` than through an MCP
-tool (experiments/g5p/results.md).
+tool (`Evidence["G5'"]` in .rws/evidence.rb).
 
 ## Commands
 

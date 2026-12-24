@@ -7,7 +7,7 @@ require "tmpdir"
 require "fileutils"
 require "securerandom"
 
-# The Ruby::Box escape suite (rax-next.md 5.1, 7 and 8 step 1). Each test runs one probe in a restricted box of the
+# The Ruby::Box escape suite. Each test runs one probe in a restricted box of the
 # Ruby built from the rws-master branch, in a fresh process, and asserts that the escape fails closed: the process
 # survives and reports, the probe does not reach its sentinel :escaped, nothing secret comes back, and the main
 # box, the files and the host are as they were. Every test names the patch expected to close it.

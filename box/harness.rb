@@ -8,7 +8,7 @@
 #   ruby --disable-gems box/harness.rb PROBE_FILE SECRET OUTSIDE_DIR PORT
 #
 # Everything here runs in the main box before and after the probe. The harness uses the box API that the patches
-# give Ruby (docs/design/rax-next.md 5.2), with no fallback to what stock Ruby has:
+# give Ruby, with no fallback to what stock Ruby has:
 #
 #   Ruby::Box.new(project:, cpu_seconds:, memory_bytes:)
 #     a restricted box (B1); its file gates are rooted at project (B4); the budgets are B5

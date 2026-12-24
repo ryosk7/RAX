@@ -659,3 +659,21 @@ Decisions.add "D-0034", date: "2026-12-24", area: "global", status: "active", bu
     cited id, file and heading exists and that every quoted number stands in its source; test/knowledge_test.rb runs
     them.
 TEXT
+
+Decisions.add "D-0035", date: "2026-12-24", area: "global", status: "active", built: "done",
+              replaces: {"D-0034" => "The records stay Markdown, indexed as Ruby"}, text: <<~'TEXT'
+  The records of what was measured and tried are out of the repository's tree, kept in git history, and what they
+  found is Ruby in .rws/ (the person, 2026-12-24: "everything in docs is md; is it needed, why is it still md?",
+  "experiments does not need to be in the repository, does it?", then "take them out of the repository (gitignore),
+  and delete the scripts that were kept").
+
+  - Out of the tree and in .gitignore: experiments/, docs/research/, docs/roadmaps/ and, of docs/design/, evidence.md,
+    fewer-calls.md, rax-memory.md, rax-next.md and ruby-behind.md. They stand in git at e984bd1796cb and before. The
+    scripts of experiments/ are deleted; box/gem_paths.rb, which CI runs, moved out of it.
+  - .rws/evidence.rb holds each run, entry and probe as Ruby: its question and answer, or its title and result, and
+    `source`, the commit and path (and line) where its record stands. .rws/history.rb names its records the same way.
+    `Evidence.check` checks the ids the current docs cite; test/knowledge_test.rb checks with `git show` that each
+    record stands where its item says, so CI fetches the whole history.
+  - docs/design keeps the two that are current: rws-design.md (why rws is built as it is) and ruby-core-proposals.md
+    (the drafts for ruby-core).
+TEXT

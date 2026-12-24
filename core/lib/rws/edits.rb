@@ -3,7 +3,7 @@
 require "fileutils"
 
 module RWS
-  # The writes of the box to the project (rax-next 3). The box journals each project path before its first write in a
+  # The writes of the box to the project. The box journals each project path before its first write in a
   # turn: a line of <dir>/index, "N<TAB>kind<TAB>mode<TAB>path", and for a file or a link a blob <dir>/N with its
   # content or target (CRuby's box.c). This reads those entries, says what a turn changed, and puts the paths back.
   # Nothing here trusts the entries: a path that is absolute, has a "..", or lies under a link is refused.

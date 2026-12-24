@@ -5,7 +5,7 @@ require "digest"
 require "support/guest_helper"
 
 module RWS
-  # The gated surface fuzzed (rax-next 7): random calls of the file, directory, IO, process, network and loading
+  # The gated surface fuzzed: random calls of the file, directory, IO, process, network and loading
   # methods, on random paths that try every way out of the project (`..`, absolute paths, links made beforehand and
   # links the calls make, /proc, doubled slashes, NUL bytes, long names), in a real guest. Whatever the calls do,
   # nothing outside the project may change, nothing secret may come back, `.git/` stays as it was, and the guest

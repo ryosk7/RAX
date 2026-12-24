@@ -18,7 +18,7 @@ module RWS
   # A project's Ruby session: the guest, its record in the store, and the turns. The session
   # that holds the project's lock owns it and journals every turn; any other is ephemeral and writes nothing
   # to the store. The guest's writes to the project are journaled by the box, one directory of
-  # edits/ per box, and a turn's writes can be undone (rax-next 3).
+  # edits/ per box, and a turn's writes can be undone.
   class Session
     # What undo and reset return: a message and whether it is an error. A turn returns a Result.
     Reply = Data.define(:text, :error)
@@ -93,7 +93,7 @@ module RWS
 
     def guest_alive? = !!@guest&.alive?
 
-    # Puts back the files the latest turn with writes changed, as they were before it (rax-next 3). Each call
+    # Puts back the files the latest turn with writes changed, as they were before it. Each call
     # goes one such turn further back.
     def undo
       @mutex.synchronize do

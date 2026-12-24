@@ -30,7 +30,7 @@ module RWS
       MD
 
       HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
-      # Only with --handoff (docs/design/ruby-behind.md 31): Claude Code alone, as it reads the transcript's usage.
+      # Only with --handoff (D-0028): Claude Code alone, as it reads the transcript's usage.
       HANDOFF_NOTE = "wrote the UserPromptSubmit hook: from 100k tokens of context, turns go to a subagent (slower)"
       HANDOFF = { "type" => "command", "command" => "#{BIN} hook user-prompt-submit", "timeout" => 10 }.freeze
 

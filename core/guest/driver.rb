@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 #
-# The guest driver (rax-next 4). The host evaluates this file in the project's restricted Ruby::Box and
+# The guest driver. The host evaluates this file in the project's restricted Ruby::Box and
 # calls RWS::Driver.boot and RWS::Driver.handle with JSON strings; each returns a JSON string. It runs each turn of
 # the LLM's Ruby in the box's TOPLEVEL_BINDING as turn-NNNN.rb. Everything here runs with the box's rights, not
 # the host's: the host trusts none of it (design 2.2), and passes it no object but strings.

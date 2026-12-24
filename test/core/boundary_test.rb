@@ -37,7 +37,7 @@ module RWS
     # syntax tree: no call of these methods, and no symbol naming one (which
     # could reach it through Kernel#method), except the names
     # RWS::Analysis matches in the LLM's source, which it never calls. The
-    # one call of eval is Guest's call into the restricted box (rax-next 4):
+    # one call of eval is Guest's call into the restricted box:
     # Ruby::Box#eval on the box, which evaluates there and never in the host,
     # with code the host built (the driver's source, a frame as a dumped
     # string literal).
