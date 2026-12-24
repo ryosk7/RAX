@@ -653,4 +653,9 @@ Decisions.add "D-0034", date: "2026-12-24", area: "global", status: "active", bu
     a change, as `Decisions.check`; test/design_test.rb runs it in `make verify`.
   - Where a table of docs/design/rws-design.md would repeat such a fact, it points to `Design` instead. The design's
     prose, the README, the agents' instructions and the drafts for ruby-core stay Markdown.
+  - The records stay Markdown, indexed as Ruby: .rws/evidence.rb sums up each experiment (question, answer, the numbers
+    it rests on) and reads the entries of evidence.md and the probes of docs/research; .rws/history.rb holds each
+    idea that was tried and stopped, with its result and lesson. `Evidence.check` and `History.check` check that every
+    cited id, file and heading exists and that every quoted number stands in its source; test/knowledge_test.rb runs
+    them.
 TEXT

@@ -40,6 +40,9 @@ first, then success rate (D-0009); a failed turn keeps its changes (D-0017).
 
 ### 0.2 Evidence legend
 
+Each id below is indexed by `Evidence` (.rws/evidence.rb): `rws ruby -e 'Evidence["E25"]'` gives the entry, its file and
+line; `Evidence.check` checks that every id a current doc cites exists.
+
 - [measured: En] an entry in `docs/design/evidence.md`; [measured: Xn] an experiment in
   `docs/research/cruby-harness-features.md` (Ruby 4.0.10, Linux).
 - [measured: G5'] `experiments/g5p/results.md`; [measured: escape suite] `make box-escapes`.

@@ -7,16 +7,18 @@ The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built fr
 and starts no process; every write is journaled and can be undone. rws is built to become a feature of Ruby (D-0029):
 CRuby patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/ruby-feature.md).
 
-Design: docs/design/rws-design.md. Measured evidence: docs/design/evidence.md, docs/research/, and the RESULTS files
-under experiments/. Read the sections your task names before writing code.
+Design: docs/design/rws-design.md. What was measured: `rws ruby -e 'Evidence.list'` (`Evidence["G5'"]`, `.search(/re/)`;
+.rws/evidence.rb indexes docs/design/evidence.md, docs/research/ and experiments/). What was tried and stopped, and
+why: `History.list` and `History.lessons` (.rws/history.rb); read them before proposing an idea again. Read the
+sections your task names before writing code.
 Decisions: `.rws/decisions.rb`, loaded into this project's Ruby session. `rws ruby -e 'Decisions.list'` prints one
 line each (id, date, status, what replaced it, headline); `Decisions.lines(/MCP/)` prints only the matching lines of
 their texts; `Decisions["D-0026"].text` is one whole; `.replaces` and `.replaced_by` say which decisions replace which,
 and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, shown one line each. After a change, run
 `rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
 violation. The design's checkable facts (frames, journal records, commands, environment variables) are in
-`.rws/design.rb`: `Design.frames`, `.records`, `.commands`, `.env`; after a change also run `rws ruby -e 'Design.check'`
-(D-0034). Decisions are fixed constraints: never contradict one; a change of
+`.rws/design.rb`: `Design.frames`, `.records`, `.commands`, `.env`; after a change also run `rws ruby -e 'Design.check'`,
+and `Evidence.check` and `History.check` after a change to the records (D-0034). Decisions are fixed constraints: never contradict one; a change of
 scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
 The plan is docs/design/ruby-feature.md; its order of work (section 8) is done. Section 8 of docs/design/rax-next.md
 and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
