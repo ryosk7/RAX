@@ -112,17 +112,17 @@ module RWS
       end
 
       # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape.
-      def add_hook!(config)
-        groups = ((config["hooks"] ||= {})["SessionStart"] ||= [])
-        present = groups.any? { |g| Array(g["hooks"]).any? { |h| h["command"].to_s.end_with?("rws hook session-start") } }
-        groups << { "hooks" => [HOOK.dup] } unless present
-        config
-      end
+      def add_hook!(config) = put_hook!(config, "SessionStart", HOOK, "rws hook session-start")
 
-      def add_handoff!(config)
-        groups = ((config["hooks"] ||= {})["UserPromptSubmit"] ||= [])
-        present = groups.any? { |g| Array(g["hooks"]).any? { |h| h["command"].to_s.end_with?("rws hook user-prompt-submit") } }
-        groups << { "hooks" => [HANDOFF.dup] } unless present
+      def add_handoff!(config) = put_hook!(config, "UserPromptSubmit", HANDOFF, "rws hook user-prompt-submit")
+
+      # rws's hook for the event, written in place where one is there (its command names this checkout's bin/rws,
+      # which may have moved), added where none is.
+      def put_hook!(config, event, hook, suffix)
+        groups = ((config["hooks"] ||= {})[event] ||= [])
+        found = groups.flat_map { Array(_1["hooks"]) }.select { _1["command"].to_s.end_with?(suffix) }
+        found.each { _1.replace(hook.dup) }
+        groups << { "hooks" => [hook.dup] } if found.empty?
         config
       end
 

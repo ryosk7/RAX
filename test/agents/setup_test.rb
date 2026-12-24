@@ -60,6 +60,17 @@ module RWS
         end
       end
 
+      def test_setup_rewrites_a_hook_of_a_moved_checkout
+        require "rws/agent/setup"
+        old = { "hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command",
+                                                                 "command" => "/old/place/bin/rws hook session-start" }] }],
+                             "UserPromptSubmit" => [{ "hooks" => [{ "type" => "command",
+                                                                     "command" => "/old/place/bin/rws hook user-prompt-submit" }] }] } }
+        Setup.add_handoff!(Setup.claude_settings!(old))
+        assert_equal HOOK, old.dig("hooks", "SessionStart")
+        assert_equal [{ "hooks" => [Setup::HANDOFF] }], old.dig("hooks", "UserPromptSubmit")
+      end
+
       def test_the_handoff_hook_only_when_asked
         require "rws/agent/setup"
         require "tmpdir"
