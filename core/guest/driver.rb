@@ -50,9 +50,7 @@ module RWS
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
     MAIN = TOPLEVEL_BINDING.receiver
     # The driver's mutable state; the module itself is frozen after boot.
-    S = Struct.new(:warnings, :recording, :baseline, :kept).new
-    MAX_KEPT = 30
-    MAX_KEPT_CHARS = 300
+    S = Struct.new(:warnings, :recording, :baseline).new
     BIND = TOPLEVEL_BINDING
 
     def self.call(name, receiver, *args, **kw, &blk) = M.fetch(name).bind_call(receiver, *args, **kw, &blk)
@@ -70,8 +68,6 @@ module RWS
       ::Object.const_set(:PROJECT, Pathname.new(project).freeze)
       S.warnings = nil
       S.recording = nil
-      S.kept = []
-      install_keep
       install_warning_capture
       install_definition_hooks
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
@@ -81,22 +77,6 @@ module RWS
       [self, singleton_class, Limited, Limited::Full].each(&:freeze)
       JSON_GENERATE.call("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
                          "boot_ms" => elapsed_ms(started), "locals" => [])
-    end
-
-    # keep "note": a note the session keeps in its index for later sessions and for whatever reads the index (the
-    # agents' SessionStart hook prints them); keep with no note lists them; keep "note", drop: true removes one.
-    def self.install_keep
-      kept = S
-      # A private method of Object, as a top-level def would be, so the session's own `def keep` replaces it.
-      ::Object.send(:define_method, :keep) do |note = nil, drop: false|
-        if note
-          text = note.to_s[0, MAX_KEPT_CHARS]
-          drop ? kept.kept.delete(text) : (kept.kept << text unless kept.kept.include?(text))
-          kept.kept.shift while kept.kept.size > MAX_KEPT
-        end
-        kept.kept.dup
-      end
-      ::Object.send(:private, :keep)
     end
 
     def self.install_warning_capture
@@ -464,7 +444,7 @@ module RWS
         "snapshot" => snapshot && [snapshot].pack("m0"),
         "ms" => { "ruby" => ruby_ms, "snapshot" => elapsed_ms(snap_started) },
         "allocated" => GC.stat(:total_allocated_objects) - allocated,
-        "locals" => call(:local_variables, BIND).map(&:to_s), "inventory" => inventory, "kept" => S.kept.dup,
+        "locals" => call(:local_variables, BIND).map(&:to_s), "inventory" => inventory,
       }
     end
 
@@ -512,7 +492,6 @@ module RWS
     def self.restore(frame)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       S.warnings = []
-      S.kept.replace(Array(frame["kept"]).grep(String).first(MAX_KEPT).map { _1[0, MAX_KEPT_CHARS] })
       failed = []
       if (image = frame["snapshot"])
         begin

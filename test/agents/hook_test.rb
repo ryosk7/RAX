@@ -79,12 +79,6 @@ module RWS
         TEXT
       end
 
-      def test_the_summary_lists_the_kept_notes
-        write_index("turns" => 1, "updated_at" => "x", "values" => [], "methods" => [], "modules" => [], "losses" => [],
-                    "kept" => ["the parser lives in lib/p.rb"])
-        assert_includes hook[1], "Notes kept with `keep`:\n- the parser lives in lib/p.rb\n"
-      end
-
       def test_long_lists_are_cut_and_the_summary_stays_short
         values = (1..300).map { { "name" => "v#{_1}", "class" => "Integer", "size" => nil } }
         write_index("turns" => 300, "updated_at" => "x", "values" => values, "methods" => [], "modules" => [], "losses" => [])

@@ -84,8 +84,6 @@ module RWS
       @lock = nil
     end
 
-    def owner? = !@lock.nil?
-
     def write_atomic(target, bytes)
       tmp = "#{target}.tmp-#{Process.pid}"
       File.open(tmp, File::WRONLY | File::CREAT | File::TRUNC | File::BINARY, 0o600) do |f|

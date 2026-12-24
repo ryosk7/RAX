@@ -46,8 +46,6 @@ There is no MCP server: with the same tasks, agents spent fewer tokens through `
 
 - `rws doctor`: checks the requirements and runs a contained test turn.
 - `rws undo [dir]`: puts back the files the latest call with writes changed; again goes one call further back.
-- Notes: `keep "note"` in the session keeps a short note that the next session, and the context after a
-  compaction, are told by the SessionStart hook.
 - `rws stop [dir]`: stops the project's host; the next call starts one. After changing rws's own code, this makes the
   next call run it. The session stays.
 - `rws reset [dir]`: archives the project's session and starts an empty one; the project's files stay.

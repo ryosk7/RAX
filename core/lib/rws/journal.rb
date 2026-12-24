@@ -92,17 +92,6 @@ module RWS
       record
     end
 
-    # Every blob a record names exists and matches its name. Raises
-    # JournalCorrupt.
-    def verify_blobs!
-      records.each do |record|
-        record.each do |field, value|
-          @blobs.get(value) if field.end_with?("_ref") && value.is_a?(String)
-        end
-      end
-      true
-    end
-
     def failed?
       !@failed.nil?
     end

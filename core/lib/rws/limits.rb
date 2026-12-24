@@ -1,11 +1,8 @@
 # frozen_string_literal: true
 
-require "json"
-
 module RWS
-  # The person's limits for a guest and its turns. Disk and open files have no limit of rws's own: those
-  # are the operating system's. The defaults
-  # are first values; $RWS_HOME/config.json may override any of them by name.
+  # The limits for a guest and its turns. Disk and open files have no limit of rws's own: those are the operating
+  # system's.
   class Limits < Data.define(
     :soft_ms,            # soft wall clock per turn: the driver raises RWS::TurnTimeout
     :hard_extra_ms,      # the host kills the guest this long after the soft deadline
@@ -24,24 +21,6 @@ module RWS
     }.freeze
 
     def self.default = new(**DEFAULTS)
-
-    # The defaults overridden by the config file's members. An unknown name or
-    # a value that is not a positive integer is an error, never ignored.
-    def self.load(path)
-      return default unless File.exist?(path)
-
-      raw = JSON.parse(File.read(path))
-      raise ArgumentError, "#{path}: expected a JSON object" unless raw.is_a?(Hash)
-
-      overrides = raw.to_h do |name, value|
-        key = name.to_sym
-        raise ArgumentError, "#{path}: unknown limit #{name}" unless DEFAULTS.key?(key)
-        raise ArgumentError, "#{path}: #{name} must be a positive integer" unless value.is_a?(Integer) && value.positive?
-
-        [key, value]
-      end
-      new(**DEFAULTS, **overrides)
-    end
 
     def hard_ms = soft_ms + hard_extra_ms
   end

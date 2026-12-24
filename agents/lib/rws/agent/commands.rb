@@ -45,7 +45,7 @@ module RWS
       # and what it defined.
       def print_observation(result)
         require "rws/agent/observation"
-        text = Observation.render(result, Limits.load(File.join(Store.home, "config.json")))
+        text = Observation.render(result, Limits.default)
         text = [text, CLI.missing_box_hint].compact.join("\n") if result.status == "unavailable"
         $stdout.write(text.end_with?("\n") || text.empty? ? text : "#{text}\n")
         result.failed? ? 1 : 0

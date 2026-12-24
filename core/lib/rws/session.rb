@@ -30,7 +30,7 @@ module RWS
 
     def initialize(project:, home: Store.home, limits: nil, clock: -> { Time.now })
       @store = Store.new(home, project)
-      @limits = limits || Limits.load(File.join(home, "config.json"))
+      @limits = limits || Limits.default
       @clock = clock
       @ruby = RubyInstall.current
       @mutex = Mutex.new
@@ -128,7 +128,6 @@ module RWS
       @snapshot_bytes = nil
       @inventory = nil
       @edit_turns = []
-      @kept = []
       blobs = @journal ? @journal.blobs : (@store.exist? ? BlobStore.new(@store.path("blobs")) : nil)
       records.each do |r|
         case r["t"]
@@ -140,7 +139,6 @@ module RWS
           @codes[turn] = code
           @locals = Array(r["locals"])
           @losses = Array(r["losses"])
-          @kept = Array(r["kept"]).grep(String) if r.key?("kept")
           @snapshot_turn = r["snapshot"] if r["snapshot"]
         when "turn_killed"
           @turns = [@turns, r["turn"].to_i].max
@@ -234,12 +232,12 @@ module RWS
 
     def restore(reason)
       boot_ms = @guest.boot["boot_ms"]
-      if @snapshot_bytes.nil? && @kept.empty?
+      if @snapshot_bytes.nil?
         journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: 0, failed: [])
         return
       end
 
-      frame = { "t" => "restore", "kept" => @kept, "snapshot" => @snapshot_bytes && [@snapshot_bytes].pack("m0") }
+      frame = { "t" => "restore", "snapshot" => [@snapshot_bytes].pack("m0") }
       reply = @guest.request(frame, timeout_ms: @limits.boot_ms)
       raise Guest::Killed.new("broken_frame", "expected restored") unless reply["t"] == "restored"
 
@@ -344,7 +342,6 @@ module RWS
       caret = error && caret_for(error)
       snapshot = reply["snapshot"].is_a?(String) ? reply["snapshot"].unpack1("m0") : nil
       @locals = Array(reply["locals"]).grep(String)
-      @kept = Array(reply["kept"]).grep(String).first(30).map { _1.scrub[0, 300] }
       previous_losses = @losses.map { _1["name"] }
       @losses = Array(reply["losses"]).select { _1.is_a?(Hash) }
       new_losses = @losses.reject { previous_losses.include?(_1["name"]) }
@@ -359,7 +356,7 @@ module RWS
                      value_ref: blob(JSON.generate(reply["value"])), output_ref: blob(output_blob(output)),
                      error_ref: error && blob(JSON.generate(error)), changes_ref: blob(JSON.generate(reply["changes"])),
                      code_ref: blob(code), snapshot: snapshot ? turn : nil,
-                     locals: @locals, losses: @losses, kept: @kept, ms: json_ms(reply["ms"]), allocated: reply["allocated"].is_a?(Integer) ? reply["allocated"] : 0,
+                     locals: @locals, losses: @losses, ms: json_ms(reply["ms"]), allocated: reply["allocated"].is_a?(Integer) ? reply["allocated"] : 0,
         )
         write_index(reply["inventory"])
       end
@@ -397,7 +394,6 @@ module RWS
         "methods" => clean_list(inventory["methods"], %w[name arity at]),
         "modules" => clean_list(inventory["modules"], %w[name kind at]),
         "losses" => clean_list(@losses, %w[name reason]),
-        "kept" => @kept,
       )
     end
 

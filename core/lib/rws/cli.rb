@@ -56,7 +56,7 @@ module RWS
         return usage unless rest.size == 1
 
         require "rws/host"
-        Host.serve(project: rest.first, idle_s: (ENV["RWS_HOST_IDLE_S"] || Host::IDLE_S).to_f)
+        Host.serve(project: rest.first, idle_s: Host::IDLE_S)
       when "doctor"
         require "rws/doctor"
         Doctor.run(hint: CLI.box_hint)
