@@ -114,6 +114,14 @@ module History
                 "Judge in dollars at the real prices, not in weighted tokens; whether to keep D-0028 is open",
                 BEHIND, "## 33. The measure fixed, and every session experiment judged again in dollars",
                 ["R lower in 0 of 8, median 1.22", "Q lower in 7 of 8, median 0.46"], [], ["D-0028"]),
+Attempt.new("knowledge-as-ruby-lookup", "2026-12-20", "kept",
+            "Keep the decisions as Ruby (.rax/decisions.rb) instead of Markdown, for an agent to look them up",
+            "Six questions cost the same as with Markdown (0.654 USD against 0.638); the agent used the API " \
+            "but spent what it saved on a second call to check",
+            "Kept for the rules Decisions.check runs, not for lookup cost; Ruby does not make finding a fact " \
+            "cheaper than grep",
+            "experiments/kb/results.md", "## What the agent ran in Ruby, and a second try", ["0.654"], ["kb"],
+            ["D-0034"]),
     Attempt.new("code-queries", "2026-12-20", "kept",
                 "`Code` in the box answers definitions, calls, constants and comments from Prism in one call",
                 "No gain on the G5' tasks (69,661 input tokens a run against 64,732), which were about text",
