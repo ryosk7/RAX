@@ -2,6 +2,10 @@
 
 require "error_highlight"
 
+# Ruby::Prism loads here, before the host has other threads or a box. Its parser is set up once per process: the
+# autoload does that where every box shares it, while `require "ruby/prism"` leaves every other box without it.
+Ruby::Prism.parse("")
+
 module RWS
   # What the host learns from a turn's source with Prism: the syntax check and the caret line
   # of an error. The source is the code the host
