@@ -442,7 +442,7 @@ only from about that size up.
 
 ## 24. Large results kept by Ruby, in the long sessions
 
-`experiments/stash/hook.rb`, a PostToolUse hook for Read and Bash. A Read of a whole file of 8,000 characters or more
+A PostToolUse hook for Read and Bash (a prototype, not kept). A Read of a whole file of 8,000 characters or more
 gives the model an outline instead of the text (Ruby files: from Prism, every class, module, def, constant and
 attr line with its lines; Markdown: the headings with their lines; other files: the first 40 lines), headed by a line
 that says it is not the file's text and to read the lines needed with offset and limit; the file is on disk as it
@@ -571,7 +571,7 @@ whose context is at a limit or more, each paying 12k for starting the agent (so 
 saves at most 14.7% with no limit, 15.9% from 30k, 17.8% from 60k, 20.3% from 100k (2,755 of 9,805 turns), 16.2% from
 150k. The context alone picks well; long turns are not otherwise told apart at their start.
 
-`experiments/handoff/hook.rb`, a UserPromptSubmit hook: Ruby reads the session's context from the transcript (the last
+A UserPromptSubmit hook (the prototype of `agents/lib/rws/agent/handoff.rb`, D-0028): Ruby reads the session's context from the transcript (the last
 call's input, cache write and cache read) and, at 100k tokens or more, adds to the prompt: "This session's context is
 Nk tokens, so every step you take here reads all of it again. Do this turn's work in one subagent (the Agent tool,
 general-purpose): brief it with what it needs from this conversation, and finish from what it reports back." Below
@@ -654,8 +654,8 @@ eight fix tasks of section 29: P $1.91, R $2.29 (+20%), R higher in all 8 pairs.
 what went away was cheap cache reads, and the Opus subagents' writes and output cost more than that. So the claim of
 sections 29 to 31 and of D-0028, that the hand-off costs less, holds for tokens, not for money.
 
-Arm Q: R's hook asking for the subagent on Haiku 5.5 (the Agent tool's `model: "haiku"`; `RAX_HANDOFF_MODEL` in
-experiments/handoff/hook.rb), same eight tasks. All 8 succeeded; P $1.91, Q $1.04 (-45%), Q lower in 7 of 8,
+Arm Q: R's hook asking for the subagent on Haiku 5.5 (the Agent tool's `model: "haiku"`, set by the
+prototype hook), same eight tasks. All 8 succeeded; P $1.91, Q $1.04 (-45%), Q lower in 7 of 8,
 median 0.47. The subagents cost under a cent a run; what is left is the main session. The one dearer pair (h30 x05,
 1.17) is the main model checking Haiku's fix, finding it incomplete and fixing it itself (7 main calls): the check
 is what kept the success. Time: P 790 s, R 1,318 s, Q 1,222 s.

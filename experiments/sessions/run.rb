@@ -11,9 +11,9 @@
 #   ruby experiments/sessions/run.rb fork LABEL ARM TASK OUT  one fork; appends to results/OUT.jsonl
 #   ruby experiments/sessions/run.rb work LABEL ARM TASK OUT  a fork into its own copy of the project, for a task
 #                                                           that changes files (section 28)
-# Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH); H,
-# P's paragraph with the PostToolUse hook of experiments/stash/hook.rb (section 24); W, hand the work to a subagent
-# (section 28); R, P's paragraph with the UserPromptSubmit hook of experiments/handoff/hook.rb (section 29).
+# Arms: P, a paragraph that asks for nothing (PLACEBO); K, run the steps that need no judging together (BATCH); W,
+# hand the work to a subagent (section 28); S, P's paragraph with the hand-off hook `rws setup claude --handoff`
+# writes (D-0028). Arms H (section 24), R (section 29) and Q (section 32) ran prototype hooks that are gone.
 require "json"
 require "open3"
 require "fileutils"
@@ -42,28 +42,16 @@ module Sessions
 
   def env = { "PATH" => [File.dirname(ChainsRun::STOCK_RUBY), File.join(ChainsRun::REPO, "bin"), ENV["PATH"]].join(File::PATH_SEPARATOR) }
 
-  HOOK = { "PostToolUse" => [{ "matcher" => "Read|Bash", "hooks" => [{ "type" => "command",
-           "command" => "#{ChainsRun::STOCK_RUBY} #{File.expand_path('../stash/hook.rb', __dir__)}" }] }] }.freeze
-  
-  HANDOFF = { "UserPromptSubmit" => [{ "hooks" => [{ "type" => "command",
-               "command" => "#{ChainsRun::STOCK_RUBY} #{File.expand_path('../handoff/hook.rb', __dir__)}" }] }] }.freeze
-
-  # Q: R's hook asking for the subagent on Haiku (section 32).
-  HANDOFF_HAIKU = { "UserPromptSubmit" => [{ "hooks" => [{ "type" => "command",
-                    "command" => "RAX_HANDOFF_MODEL=haiku #{ChainsRun::STOCK_RUBY} #{File.expand_path('../handoff/hook.rb', __dir__)}" }] }] }.freeze
-
-  # S: the hooks `rax setup claude --handoff` writes (D-0028), to check the shipped command in a real session.
+  # S: the hooks `rws setup claude --handoff` writes (D-0028), to check the shipped command in a real session.
   SHIPPED = begin
-    require_relative "../../agents/lib/rax/setup"
-    Rax::Setup.add_handoff!({})["hooks"].freeze
+    $LOAD_PATH.unshift(File.expand_path("../../core/lib", __dir__), File.expand_path("../../agents/lib", __dir__))
+    require "rws/agent/setup"
+    RWS::Agent::Setup.add_handoff!({})["hooks"].freeze
   end
 
-  def claude(dir, prompt, resume: nil, fork: false, hook: false, handoff: false)
+  def claude(dir, prompt, resume: nil, fork: false, handoff: false)
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
-    settings["hooks"] = HOOK if hook
-    settings["hooks"] = HANDOFF if handoff == true
     settings["hooks"] = SHIPPED if handoff == :shipped
-    settings["hooks"] = HANDOFF_HAIKU if handoff == :haiku
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", MODEL,
            "--setting-sources", "project", "--settings", JSON.generate(settings), "--allowedTools", TOOLS.join(",")]
     cmd += ["--resume", resume] if resume
@@ -192,7 +180,7 @@ module Sessions
     end
     prompt = "#{task['prompt']}\n\n#{SUFFIX.fetch(%w[H R S Q].include?(arm) ? 'P' : arm)}"
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    result, calls, events, err, agent = claude(dir, prompt, resume: sid, hook: arm == "H", handoff: { "R" => true, "S" => :shipped, "Q" => :haiku }[arm] || false)
+    result, calls, events, err, agent = claude(dir, prompt, resume: sid, handoff: arm == "S" ? :shipped : false)
     fixed = File.read(File.join(dir, task["file"])).byteslice(task["offset"], task["from"].bytesize) == task["from"]
     kept = noted ? note_kept?(dir, task) : nil
     ok = broke && fixed && tests_pass?(dir) && kept != false
