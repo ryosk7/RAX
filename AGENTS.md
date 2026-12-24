@@ -18,7 +18,8 @@ and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, sh
 `rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
 violation. The design's checkable facts (frames, journal records, commands, environment variables) are in
 `.rws/design.rb`: `Design.frames`, `.records`, `.commands`, `.env`; after a change also run `rws ruby -e 'Design.check'`,
-and `Evidence.check` and `History.check` after a change to the records (D-0034). Decisions are fixed constraints: never contradict one; a change of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
+and `Evidence.check` and `History.check` after a change to the records (D-0034).
+Decisions are fixed constraints: never contradict one; a change of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
 The plan is docs/design/ruby-feature.md; its order of work (section 8) is done. Section 8 of docs/design/rax-next.md
 and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
 
