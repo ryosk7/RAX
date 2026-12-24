@@ -54,3 +54,21 @@ So the instructions are not where the money goes: what every call reads again is
 added (tool results and the model's output, ruby-behind.md 21), not the few thousand tokens of the briefs. Moving the
 knowledge into Ruby made it checkable (`experiments/checks`), not cheaper to carry; where Ruby saves, it is by doing
 the work in one call so that its intermediate results never enter the context (G5').
+
+## What else the context held: the paid runs against plain Claude Code
+
+Read from the transcripts and results files on 2026-12-24, free.
+
+- The paid runs (`claude -p --setting-sources project`, 283 transcripts of experiments/sessions and g5p) loaded none
+  of the person's own hooks; their first call read 21,313 to 21,401 tokens: Claude Code's own prompt, tools, its 16
+  built-in skills and agent types. Beyond that, only what each experiment set: the hooks of its arm, and, in
+  experiments/sessions and arm I of experiments/chains, a CLAUDE.md of `@AGENTS.md` that loaded the AGENTS.md of
+  a74e84e (3,269 bytes), written for the orchestrator that built the first steps (its reviewer rules, a spec, step
+  names). It was the same in every arm, so it moved no comparison, but every call read it.
+- `make verify` was the task's own test in experiments/behind and long (the prompt asks for it); in behind it ran 2.0
+  to 2.5 times a run in every arm, and its output was 9% to 26% of what the results cost to carry (in the 103 of 634
+  runs whose steps line up with their calls), set by how much of it the agent printed, not by the arm.
+- The person's own sessions in this repository read 42,023 to 45,500 tokens at their first call, some 21,000 to
+  24,000 more than a paid run: the connectors and MCP servers of the account, their instructions, and the person's
+  hooks. That is more than the briefs (1,820 tokens), so `price.rb`'s sessions are not plain Claude Code; its
+  conclusion does not change, as it is about the briefs alone.
