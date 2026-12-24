@@ -10,14 +10,14 @@ one day, as irb did. D-0029 makes that the rule for how RAX is cut: what could g
 things, and what only an agent needs stays outside it.
 
 This is not about copying irb's commands. irb is the example of a tool that started outside Ruby and now ships with
-it as a default gem, with no dependency, in Ruby's own style.
+it as a bundled gem, with no dependency, in Ruby's own style.
 
 ## 2. Three layers
 
 | Layer | What it is | Where it goes | Judged by |
 |---|---|---|---|
 | 1. CRuby | the `rax-box` patches: restricted `Ruby::Box`, `ObjectSpace.watch_writes`, `Ruby::Box::Image`, small fixes | ruby/ruby, as separate proposals | natural as Ruby, its own tests |
-| 2. A gem shipped with Ruby | a project's persistent session and what it needs | a default or bundled gem | natural as Ruby |
+| 2. A gem shipped with Ruby | a project's persistent session and what it needs | a bundled gem (D-0031) | natural as Ruby |
 | 3. Outside Ruby | what each agent needs, and the experiments | this repository, outside the gem | cost and tokens, measured |
 
 Rules:
@@ -98,10 +98,13 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
 
 1. **The name.** `rax` is this project's name. A feature in Ruby would likely be named for what it is (a project
    session, a sandbox); the name is the person's choice, and it can wait until the API is settled.
-2. **Default gem or bundled gem.** A default gem ships with Ruby and cannot be removed; a bundled gem ships with Ruby
-   but is an ordinary gem. The session depends on layer 1 being in Ruby, so it can only be proposed after layer 1.
-3. **Tests.** The tests use minitest today. Ruby's own `make test-all` runs test-unit style tests; default gems keep
-   their own suites in their own repositories. Which one the gem follows is decided with question 2.
+2. **Default gem or bundled gem.** Decided (D-0031): a bundled gem. Ruby is moving gems from default to bundled
+   (irb, reline, rdoc and logger by 4.0, prism on master), and a default gem is for what Ruby or RubyGems needs to
+   start. A bundled gem is first an ordinary gem; the session depends on layer 1 being in Ruby, so it can only be
+   proposed after layer 1.
+3. **Tests.** Decided with question 2 (D-0031): minitest, as today. Ruby's CI runs a bundled gem's own tests with
+   `rake test` in its directory (`make test-bundled-gems`), so the gem gets a Rakefile whose `test` task runs the
+   tests `make verify` runs.
 4. **Where layer 3 lives.** In this repository next to the gem, or as its own gem. It must not be inside the gem's
    directory either way.
 

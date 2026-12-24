@@ -586,3 +586,17 @@ Decisions.add "D-0030", date: "2026-12-23", area: "global", status: "active", bu
     case: master keeps `$stdin`, `$stdout`, `$>` and `$stderr` per ractor, not per box, on purpose (commit aca98ee9c7,
     Bug #21867); a restricted box keeps its own, or code in it would replace the host's.
 TEXT
+
+Decisions.add "D-0031", date: "2026-12-24", area: "global", status: "active", built: "none", text: <<~'TEXT'
+  Layer 2 (D-0029) is to ship with Ruby as a bundled gem, not a default gem, and its tests stay minitest, run by
+  `rake test` (the person, 2026-12-24, "yes, let's decide on that", answering open questions 2 and 3 of
+  docs/design/ruby-feature.md section 7).
+
+  - Ruby is moving gems from default to bundled (irb, reline, rdoc and logger are bundled in 4.0, prism on
+    master), and a default gem is for what Ruby or RubyGems needs to start; the session is neither.
+  - A bundled gem is pinned per Ruby release in `gems/bundled_gems`, and Ruby's CI runs its own tests with
+    `rake test` in its directory (`make test-bundled-gems`), so a change in Ruby that breaks layer 2 is seen there.
+  - So the gem keeps minitest; it gets a Rakefile whose `test` task runs the same tests as `make verify`.
+  - A bundled gem is first an ordinary gem, in its own repository and on rubygems.org. When to publish it is the
+    person's choice, and nothing is published before they say so.
+TEXT
