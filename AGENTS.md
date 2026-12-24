@@ -15,8 +15,9 @@ their texts; `Decisions["D-0026"].text` is one whole; `.replaces` and `.replaced
 and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, shown one line each. After a change, run
 `rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
 violation. They are fixed constraints: never contradict one; a change of
-scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file. The current work is section 8 of docs/design/ruby-feature.md;
-section 8 of docs/design/rax-next.md and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
+scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
+The plan is docs/design/ruby-feature.md; its order of work (section 8) is done. Section 8 of docs/design/rax-next.md
+and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
 
 Architecture in one paragraph: the host (`rws host`, trusted Ruby) is one process per project, which every entry
 (`rws ruby`, `rws undo`, `rws reset`) reaches over a Unix socket and starts when none runs (D-0026; no MCP server,

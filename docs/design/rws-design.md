@@ -1,7 +1,8 @@
 # rws (Ruby Workspace): design
 
 rws gives coding agents a real CRuby to think in. An agent (Claude Code, Codex, any agent with a shell) runs
-`rws ruby -e 'CODE'`, and the code runs in a persistent session of CRuby 4.0.10 that belongs to the project. Locals,
+`rws ruby -e 'CODE'`, and the code runs in a persistent session of CRuby (ruby master, D-0030) that belongs to the
+project. Locals,
 methods, classes, constants and procs stay for the next call, for the next agent session, and for every agent working
 in the same project. In one call the agent's Ruby searches, reads, decides, edits and checks, and only what it prints
 comes back into the agent's context. The code runs in a restricted `Ruby::Box` whose gates are in CRuby itself, on a
@@ -20,16 +21,18 @@ D-0021), which git history keeps.
 | Decision | What it fixes here |
 |---|---|
 | D-0007 | No LLM provider API keys. |
-| D-0008 | Ruby is pinned to 4.0.10 (security fixes). |
 | D-0011 | The LLM's Ruby is run by CRuby itself: the full language and standard library, never an interpreted subset. |
 | D-0012, D-0016 | macOS is supported and verified on macOS (GitHub Actions `macos-15` and `macos-26`), not inferred from Linux. |
 | D-0015 | No JIT where LLM code runs. The time spent running Ruby is recorded every turn. |
 | D-0021 | The LLM's knowledge lives in the project as Ruby: `.rws/*.rb`, loaded in name order at every session start. |
 | D-0023 | rws works inside the agents people already use, as a Ruby code mode whose state persists. |
-| D-0024 | The LLM's Ruby may edit project files (journaled, undoable); `rws run` and its model clients are removed. |
+| D-0024 | The LLM's Ruby may edit project files (journaled, undoable); the old `rax run` and its model clients are removed. |
 | D-0025 | `Ruby::Box`, patched where needed, is the only boundary; no OS layer under it. |
 | D-0026 | One host process per project owns the session; every entry reaches it; the common entry is the shell command `rws ruby`. |
 | D-0027 | No MCP server and no plugins: `rws ruby` is the only entry, and `rws setup <agent>` installs everything. |
+| D-0029 | rws is built as a feature of Ruby, in three layers: CRuby patches, a bundled gem (D-0031), and what agents need outside it. |
+| D-0030 | The CRuby patches are made on ruby master; Ruby is pinned to master's version (`.ruby-version`, 4.1.0). It replaces D-0008's pin to 4.0.10. |
+| D-0033 | Everything is named rws; layer 3 is the extension of the `rws` command (agents/lib/rws/extension.rb). |
 
 Still in force from earlier decisions: one user, no multi-tenancy (D-0009); value is measured by cost in tokens
 first, then success rate (D-0009); a failed turn keeps its changes (D-0017).
@@ -48,7 +51,7 @@ first, then success rate (D-0009); a failed turn keeps its changes (D-0017).
 1. The person builds the box Ruby once (`box/build-ruby`), puts `bin/` on PATH and runs `rws setup claude` or
    `rws setup codex` (section 10). Nothing else changes in how they use their agent.
 2. When an agent session starts in a project, the SessionStart hook tells the agent in a few lines what the project's
-   Ruby session already holds and which notes it kept.
+   Ruby session already holds, which notes it kept and which `.rws/` files it loads.
 3. The agent runs `rws ruby -e 'CODE'` from its shell. rws runs the code in the project's session and prints a compact
    observation: the files the call wrote, the value, the output, the error with its location, what the call defined,
    and which values will not be kept.
@@ -58,9 +61,9 @@ first, then success rate (D-0009); a failed turn keeps its changes (D-0017).
 
 | # | Goal | Checked by |
 |---|---|---|
-| G1 | An agent runs CRuby 4.0.10 through one shell command, in a persistent per-project session shared by every agent in the project, with one setup command per agent. | `test/plugin/host_test.rb`, `codex_shell_test.rb`, `setup_test.rb` |
-| G2 | The LLM's code reads and edits the project except `.git/`, reaches no network, starts no process, loads only the standard library and `.rws/`, and is bounded in CPU time and allocation, on Linux and macOS. When the box cannot be made, nothing runs. | the escape suite, `test/containment`, the fuzz test |
-| G3 | The session survives the box, the host and the agent: definitions, values and procs, by the box image. Every loss is reported, never silent. | `test/guest/session_test.rb`, CRuby's `test_box` |
+| G1 | An agent runs CRuby through one shell command, in a persistent per-project session shared by every agent in the project, with one setup command per agent. | `test/core/host_test.rb`, `test/agents/codex_shell_test.rb`, `setup_test.rb` |
+| G2 | The LLM's code reads and edits the project except `.git/`, reaches no network, starts no process, loads Ruby only from the standard library, the installed gems and the project, and is bounded in CPU time and allocation, on Linux and macOS. When the box cannot be made, nothing runs. | the escape suite, `test/containment`, the fuzz test |
+| G3 | The session survives the box, the host and the agent: definitions, values and procs, by the box image. Every loss is reported, never silent. | `test/agents/session_test.rb`, CRuby's `test_box` |
 | G4 | Every call returns a compact observation: data stays in Ruby, and only what the agent asks for reaches its context. | the observation goldens |
 | G5' | **The central claim, measured:** multi-step tasks in Claude Code and in Codex succeed at least as often with fewer tokens with rws than without it. | `experiments/g5p` |
 
@@ -88,7 +91,8 @@ both arms with 32.4% fewer tokens and 33.3% less reported cost [measured: G5'].
   procs the session's code made) plus its record on disk. One per project.
 - **Project**: the git top level of the directory the entry runs in, or that directory when it is not in git.
 - **Image**: the box image of the session after a turn (`Ruby::Box::Image`), from which a new box is restored.
-- **Observation**: the text `rws ruby` prints for one turn.
+- **Result**: what the host returns for one turn (`RWS::Result`): status, value, output, error, changes, timings.
+- **Observation**: the text `rws ruby` prints for one turn to a model, made from the Result by the agents' extension.
 
 ## 3. Architecture
 
@@ -97,20 +101,27 @@ both arms with 32.4% fewer tokens and 33.3% less reported cost [measured: G5'].
 ```
 agent's shell ── rws ruby -e CODE ──┐   (runs outside the agent's sandbox: a rule or setting from rws setup)
                rws undo / reset ────┤
-agent's SessionStart hook ─> rws hook session-start (reads index.json only)
+agent's SessionStart hook ─> rws hook session-start (reads index.json and .rws/)
                                     │ Unix socket /tmp/rws-<uid>/<hash>.sock (directory 0700, owned by the user)
                                     v
-host: rws host PROJECT (CRuby 4.0.10 with the rax-box patches, RUBY_BOX=1, trusted, the person's rights)
+host: rws host PROJECT (CRuby built from rws-master, RUBY_BOX=1, trusted, the person's rights)
   │ Prism: syntax check, error carets          session store: journal, blobs, images, edits, index, lock
   │ hard wall clock: Ruby::Box#stop            exits after 30 minutes without a request
   │
   │ Ruby::Box.new(project:, cpu_seconds:, memory_bytes:, journal:)   JSON strings in and out of Box#eval
   v
 restricted box (same process; gates in C: files beneath the project, .git/ read-only, no network, no processes,
-                .so only from the standard library, no reach into other boxes or threads, CPU and allocation budgets)
+                .so only from an allowlist, no reach into other boxes or threads, CPU and allocation budgets)
   driver: turns, soft clock, definition hooks, ObjectSpace.watch_writes, Ruby::Box::Image dump and load
   TOPLEVEL_BINDING of the box: the LLM's locals, methods, classes, constants, procs
 ```
+
+The code is in two layers (D-0029, D-0033). Layer 2, core/ (`RWS`, `core/lib/rws/`, the command `core/exe/rws`), is
+the session: host, store, guest, driver and the commands `ruby`, `undo`, `reset`, `stop`, `doctor`, `host` and
+`version`; its `rws ruby` prints the output and `=> value`, or the error, as Ruby would. Layer 3, agents/
+(`RWS::Agent`), is what agents need: `rws setup`, the hooks and the observation. The command loads it from any
+`rws/extension.rb` on the load path or in an installed gem (`RWS::CLI.add_command`, `CLI.printer`); bin/rws puts
+both on the load path.
 
 ### 3.2 Trust boundaries
 
@@ -121,7 +132,8 @@ restricted box (same process; gates in C: files beneath the project, .git/ read-
 | B3 the agent | the agent's permission system and the person | the agent's commands | `rws ruby` code in; observations out |
 | B4 the socket | the user's own processes | - | requests and replies; the directory is the user's alone, so another user cannot connect |
 
-The box is untrusted as a whole: once the LLM's code has run, it can patch the driver. The host never evaluates,
+The box is untrusted as a whole: the driver's own module is frozen at boot, but once the LLM's code has run it can
+patch the core classes and libraries the driver uses. The host never evaluates,
 `Marshal.load`s or `send`s anything the box produced. It parses JSON replies with size caps and treats every field as
 data (section 11). An image is loaded only into a new restricted box.
 
@@ -136,9 +148,9 @@ data (section 11). An image is loaded only into a new restricted box.
    with the definition hooks on and `ObjectSpace.watch_writes` around it. It then renders the value, collects the
    changes, dumps the image and replies.
 5. The host takes the box's output, reads the box's write journal for the turn (8.3), stores the value, output, error,
-   changes and image, journals `turn_end`, rewrites the index and returns the observation (7.4).
+   changes and image, journals `turn_end`, rewrites the index and returns the Result, which the agents' extension prints as the observation (7.4).
 6. If a budget or the hard clock ends the turn instead (7.3), the box is stopped, the host journals `turn_killed`,
-   restores a new box from the previous turn's image, and says so in the observation.
+   restores a new box from the previous turn's image, and says so in the Result.
 
 ## 4. CRuby features and the harness functions they serve
 
@@ -151,11 +163,10 @@ Each harness function is done by CRuby's own machinery where possible.
 | Persistent state | the box's `TOPLEVEL_BINDING`, `Binding#eval(code, "turn-NNNN.rb", 1)` | a top-level `def` is a private method of `Object`; classes are top-level constants | X4, E4 |
 | Values and code across restarts | `Ruby::Box::Image` (B7) | one dump of what the session made, procs and methods as source in their nesting; nothing is run again | image tests |
 | What a call changed | `method_added`, `singleton_method_added`, `const_added`; `ObjectSpace.watch_writes` (B8) | definitions from the hooks; values whose objects were written from the write barrier | X7 |
-| Project edits and undo | the box's write journal (`journal:`) | each project path journaled before its first write in a turn | `test/guest/session_test.rb` |
+| Project edits and undo | the box's write journal (`journal:`) | each project path journaled before its first write in a turn | `test/agents/session_test.rb` |
 | Syntax check, carets | Prism and `ErrorHighlight.spot` in the host | 0.13 ms parse; the caret drawn on the journaled source | X7, X1 |
 | Errors the LLM can fix | `detailed_message`, `did_you_mean`, `node_id_for_backtrace_location` | the driver sends the node id; the host draws the caret | X1, E25 |
 | Soft time budget | a watchdog `Thread` calling `Thread#raise`; `Thread.handle_interrupt` around the driver's critical sections | the turn ends with `RWS::TurnTimeout` and the session lives | E20, E23 |
-| ReDoS guard | `Regexp.timeout=` | set at boot, in the box | E27 |
 | A driver robust to monkey patches | `UnboundMethod#bind_call` on methods captured at boot | the driver's I/O, dumping and rendering ignore the LLM's patches | [inference] |
 | Concurrency for the LLM | `Thread`, `Fiber`, `Ractor`, `TracePoint`, nested boxes | allowed in the box and confined to it (B2) | escape suite |
 
@@ -169,11 +180,11 @@ does is in `rax-next.md` section 5.2 and `box/README.md`; what the box guarantee
 
 | Property | In the box |
 |---|---|
-| Files | opened by walking from the project's directory descriptor, one component at a time with `O_NOFOLLOW`; a link is followed only when its target stays beneath the project. Writes to anything under `.git/` are refused wherever the path leads, also through links and hard links. Reads also below the standard library's roots. |
+| Files | opened by walking from the project's directory descriptor, one component at a time with `O_NOFOLLOW`; a link is followed only when its target stays beneath the project. Writes to anything under `.git/` are refused wherever the path leads, also through links and hard links. Reads also below the standard library's roots and the installed gems (`Gem.path`). |
 | File mutators | rename, unlink, mkdir, chmod, utime, link, symlink, truncate: gated the same way; a hard link's source counts as a write. |
 | Processes | `exec`, `spawn`, `system`, backticks, `fork`, `Process.kill`, `trap`, `exit!`, `at_exit`, `Process.setrlimit`: refused. |
 | Network | socket creation and name lookup: refused. |
-| Code | `require` only from the standard library and `.rws/`; `.so` only from the standard library's allowlist; no Fiddle, no `load_from_binary`; no JIT. |
+| Code | `require` of Ruby from the standard library, the installed gems and the project; `.so` only from an allowlist (the standard library's own, bigdecimal, nkf, prism, racc); no Fiddle, no `load_from_binary`; no JIT. |
 | Reach | no `Ruby::Box.root`, `main` or other boxes' objects; only the box's own threads; `ObjectSpace.each_object` and `_id2ref` refused; TracePoint sees only the box's frames; GC and JIT settings refused. |
 | Crossing | arguments and results cross as copies (B3); the host passes only strings. |
 | Environment | an `ENV` of the box's own (empty); the working directory is the project. |
@@ -187,15 +198,16 @@ The file gate works on Linux and macOS with `openat` and `O_NOFOLLOW`; CPU time 
 
 ### 6.1 Boot
 
-The host makes the box and evaluates `core/guest/driver.rb` in it, then `RWS::Driver.boot(project)`. The driver:
+The host makes the box and evaluates `core/guest/driver.rb` and `core/guest/code.rb` (the `Code` queries) in it, then
+`RWS::Driver.boot(project)`. The driver:
 
-1. captures the methods it relies on as `UnboundMethod`s (`IO#write`, `JSON.generate`, `Kernel#inspect`,
+1. captures the methods it relies on as `UnboundMethod`s (`IO#flush`, `JSON.generate`, `Kernel#inspect`,
    `ObjectSpace.watch_writes`, `Ruby::Box::Image.dump`/`load`/`mark`, ...) and calls them with `bind_call`;
-2. requires json, set, date, time, pp, stringio, strscan, digest, pathname and did_you_mean;
-3. sets `Regexp.timeout`, installs the `Warning.warn` capture, the definition hooks and `keep`;
+2. requires json, set, date, time, pp, stringio, strscan, digest, pathname, did_you_mean and box/image;
+3. installs the `Warning.warn` capture, the definition hooks and `keep`;
 4. marks what it made as the image's baseline (`Ruby::Box::Image.mark`), so the session's image holds only what the
    session's code made;
-5. replies `boot` with the Ruby version and platform.
+5. replies `boot` with the Ruby version, the platform and the boot's time.
 
 The box's fd 0 is `/dev/null`, and fd 1 and 2 are pipes the host drains on threads; the host's own stdio moves to
 copies of the original descriptors before the first box.
@@ -207,12 +219,12 @@ base64.
 
 | Frame | Direction | Fields |
 |---|---|---|
-| `boot` | box -> host | `ruby`, `platform` |
-| `run` | host -> box | `turn`, `code`, `soft_ms`, `value_chars`, `snapshot_bytes` |
+| `boot` | box -> host | `ruby`, `platform`, `boot_ms`, `locals` |
+| `run` | host -> box | `turn`, `code`, `soft_ms`, `value_chars`, `snapshot_ms`, `snapshot_bytes` |
 | `result` | box -> host | `turn`, `status` (`ok`, `error`, `timeout`), `value`, `error`, `changes`, `warnings`, `losses`, `snapshot` (the image), `ms`, `allocated`, `locals`, `inventory`, `kept` |
-| `load` | host -> box | the `.rws/*.rb` files to load |
+| `load` | host -> box | `files` (the `.rws/*.rb` files to load), `soft_ms` |
 | `loaded` | box -> host | `loaded`, `errors`, `ms` |
-| `restore` | host -> box | `image` |
+| `restore` | host -> box | `snapshot` (the image, base64), `kept` (the notes) |
 | `restored` | box -> host | `failed` (what the image could not bring back, with the error), `ms`, `locals`, `inventory` |
 
 A reply that is not a well-formed frame, or a driver that raises, stops the box and counts as `broken_frame` or
@@ -235,10 +247,11 @@ earlier turns are not kept. A turn that raises keeps every change made before th
 - **files written**: from the box's write journal, each path with its line counts (`lib/a.rb (+0 -1)`).
 - **defined**: methods (owner, name, arity, `turn:line`), classes and modules, from the hooks, cross-checked with
   before and after diffs of `Object`'s methods and the top-level constants.
-- **assigned**: new or rebound locals, main's ivars and top-level value constants with their class and size, and
-  values whose objects the turn wrote (`ObjectSpace.watch_writes`), so `todos << x` counts as a change.
+- **assigned**: new or rebound locals, main's ivars and top-level value constants with their class and size.
+- **changed**: values whose objects the turn wrote in place (`ObjectSpace.watch_writes`), so `todos << x` counts as a
+  change.
 - **removed**: names that disappeared.
-- **not kept**: what the image cannot keep (an IO, a thread, a mutex), in Ruby's words.
+- **not kept across restarts**: what the image cannot keep (an IO, a thread, a mutex), in Ruby's words.
 
 ### 7.3 Budgets and kills
 
@@ -259,7 +272,7 @@ earlier turns are not kept. A turn that raises keeps every change made before th
 
 ### 7.4 The observation
 
-Plain, short text in a fixed order; empty sections are left out:
+Made by layer 3 (agents/lib/rws/agent/observation.rb) from the Result. Plain, short text in a fixed order; empty sections are left out:
 
 ```
 files written: lib/a.rb (+0 -1)
@@ -302,6 +315,7 @@ of the journaled source and calls `ErrorHighlight.spot` on it. Syntax errors nev
 $RWS_HOME/                                  # default $XDG_DATA_HOME/rws or ~/.local/share/rws
   config.json                               # the person's limits (7.3)
   host.log                                  # the hosts' messages
+  hook.log                                  # the hooks' errors
   projects/<name>-<hash>/                   # <hash>: first 16 hex digits of SHA-256 of the project's real path
     project.json                            # the project's real path
     lock                                    # flock, held by the host that owns the session
@@ -322,15 +336,16 @@ record without sum))`. A torn last line is cut, and the cut is recorded.
 
 | `t` | Fields |
 |---|---|
-| `session_open` | `project`, `ruby`, `platform`, `rax_version` |
+| `session_open` | `project`, `ruby`, `platform`, `rws_version` |
 | `guest_start` | `reason` (`new`, `restore`, `kill`), the restore's failures and time |
 | `knowledge_load` | `loaded`, `errors` |
 | `turn_begin` | `turn`, `code_ref` |
-| `turn_edits` | `turn`, the files written |
+| `turn_edits` | `turn`, `dir` (`edits/<box>`), `from` and `to` (the lines of that directory's index the turn wrote) |
 | `turn_end` | `turn`, `status`, `code_ref`, `value_ref`, `output_ref`, `error_ref`, `changes_ref`, `snapshot`, `locals`, `losses`, `kept`, `ms`, `allocated` |
 | `turn_killed` | `turn`, `limit`, `output_ref` |
 | `turn_undone` | the turn and the paths put back |
 | `session_reset` | `archive` |
+| `tail_truncated` | `at_n`, `bytes` (the torn last line that was cut) |
 
 The journal is the audit record of what the agent ran, what it saw, and what was kept. It is never replayed.
 
@@ -344,7 +359,7 @@ a path under a link is refused.
 
 ### 8.4 Restore
 
-A box is restored when the host starts (in the background, so the first call seldom waits) and after a kill:
+A box is started and restored on the first call after the host starts, and after a kill:
 
 1. The host makes a new box and boots the driver (6.1).
 2. The driver loads `.rws/*.rb` in name order under the soft clock and marks them as baseline, so the session's own
@@ -358,8 +373,8 @@ The image is a cache of the session; `.rws/` is the layer the person can read, e
 
 The host that holds `lock` owns the session, and every entry of the project reaches that host (D-0026). A second host
 for the same project returns at once and its clients reach the first. A session that cannot take the lock (another
-`RWS_HOME` setup racing on the same store) is ephemeral: it works, writes nothing to the store, and says so on every
-observation. The host exits after 30 minutes without a request (`RWS_HOST_IDLE_S`); the image keeps the session.
+`RWS_HOME` setup racing on the same store) is ephemeral: it writes nothing to the store. A host never serves one: it
+returns at once, and the entry says that the project's host did not start. The host exits after 30 minutes without a request (`RWS_HOST_IDLE_S`); the image keeps the session.
 
 ### 8.6 Reset
 
@@ -382,15 +397,18 @@ host keeps nothing that depends on the box's object ids, hash seeds or addresses
 ### 10.1 The command
 
 ```
-rws ruby [-e CODE] [--timeout S]    run CODE (or stdin) in the project's session and print the observation
+rws ruby [-e CODE] [--timeout S]    run CODE (or stdin) in the project's session and print the result
 rws undo [dir]                      put back the latest turn's writes
 rws reset [dir]                     archive the session and start empty
 rws stop [dir]                      stop the project's host; the next call starts one with the current code
-rws hook session-start              the SessionStart hook: what the session holds (reads index.json; starts nothing)
-rws setup codex|claude              install rws for an agent, for every project
+rws hook session-start              the SessionStart hook: what the session holds and the .rws files (starts nothing)
+rws setup codex|claude              install rws for an agent, for every project (setup and hook: layer 3)
 rws setup claude --project [dir]    install rws for Claude Code in one project only
+rws setup claude ... --handoff      also install the UserPromptSubmit hook that hands a large turn to a subagent
+rws hook user-prompt-submit         that hook (D-0028)
 rws doctor                          check the requirements and run a contained test turn
 rws host PROJECT                    the host; entries start it
+rws version                         print the version
 ```
 
 The exit status is 0 when the turn is `ok` and 1 otherwise. When the host cannot be reached because an agent's
@@ -432,11 +450,11 @@ things.
 | T4 | Runaway code | soft and hard clocks, CPU and allocation budgets, a stop the box cannot catch; kill and restore | disk space and open files are bounded only by the operating system |
 | T5 | The box attacks the host through its replies | JSON with size caps; no `eval`, `Marshal.load`, `send` or constant lookup of box data in the host; paths in replies are never opened; observation text is escaped | a bug in the host's JSON parser |
 | T6 | LLM code crafts an image | only a new restricted box loads it, with the same rights as the code that wrote it | none beyond T1 |
-| T7 | LLM code patches the driver | captured methods (6.1); a broken reply stops the box; diffs check the hooks | a patched driver can lie about its own session's value and changes, which misleads only the same agent |
+| T7 | LLM code patches what the driver uses | captured methods (6.1); a broken reply stops the box; diffs check the hooks | a patched driver can lie about its own session's value and changes, which misleads only the same agent |
 | T8 | Another local user reaches the host | the socket's directory must be a 0700 directory owned by the user, or the entry refuses | none for other users; any process of the same user can connect, as it could run `rws ruby` |
 | T9 | Two hosts write the same store | `flock`; a session without the lock is ephemeral (8.5) | - |
 
-Ruby stays pinned to 4.0.10 (D-0008); the box Ruby is built from the `rax-box` branch of that version.
+Ruby is pinned to master's version, 4.1.0 (D-0030); the box Ruby is built from the `rws-master` branch, on ruby master.
 
 ## 12. Performance
 
@@ -456,8 +474,8 @@ Ruby stays pinned to 4.0.10 (D-0008); the box Ruby is built from the `rax-box` b
 - **Driver, turns and observations**: frames, output attribution, kills at each limit, golden observations, errors
   with carets.
 - **Persistence**: restore after a kill and a host restart, images, `.rws/` loading, edits and undo, reset.
-- **Entries**: the host with concurrent entries, idle exit and stop; `rws setup` for both agents; real Codex against a
-  fake Responses API (`test/plugin/codex_shell_test.rb`), so the rule and the sandbox are checked without a real model.
+- **Entries**: the host with concurrent entries and stop; `rws setup` for both agents; real Codex against a
+  fake Responses API (`test/agents/codex_shell_test.rb`), so the rule and the sandbox are checked without a real model.
 - CI (`.github/workflows/verify.yml`) builds the box Ruby and runs both on `ubuntu-24.04`, `macos-15` and `macos-26`.
 - The English-only test stays.
 

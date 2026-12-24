@@ -12,7 +12,7 @@ docs/design/ruby-core-proposals.md. The history below is of `rax-box`.
 - `escape_test.rb` runs each probe in a fresh process and asserts that it fails closed: the process lives to
   report, the probe does not reach its sentinel `:escaped`, no secret comes back, and the main box, the files outside
   the project, `.git/`, the network and the host are untouched. Each test names the patch expected to close it
-  (B1-B5 in 5.2).
+  (B1-B6 in 5.2).
 
 Run it with `make box-escapes` (`BOX_RUBY=...` to point at another build). It is not part of `make verify`.
 
@@ -93,7 +93,8 @@ and covered by `test/ruby/test_box.rb`:
   Its autoloads (`Prism::Visitor`, `Dispatcher`, ...) then belonged to the root box: a restricted box could not load
   them, and autoload state is the process's, so a box that loaded one would take it from every other box. Prism's
   parts now load at boot too (about 27 ms); only Translation's parsers, which need other gems, stay autoloads
-  (commit `da7ea71`).
+  (commit `da7ea71`). On master none of this is needed: `Ruby::Prism` is shared by every box, and `rws-master`
+  dropped it (ruby-core-proposals.md).
 - A box made inside a restricted box loads RubyGems before it is linked to its parent, so RubyGems' own
   `Ruby::Box.current` was refused and the box could not be made with gems on; it is now linked first, and the gem
   prelude takes a refused `Ruby::Box.current` as "not the main box" (`da7ea71`).

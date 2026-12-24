@@ -115,9 +115,6 @@ module RWS
       when "stop"
         @stop_w.write(".")
         reply("", false)
-      when "warm"
-        @session.warm_up
-        reply("", false)
       else reply("unknown request #{request['op'].to_s[0, 40]}", true)
       end
     rescue JSON::ParserError

@@ -56,15 +56,6 @@ module RWS
 
     def ephemeral? = @ephemeral
 
-    # Starts and restores the guest now, so that the first call seldom waits (design 8.5). Errors are kept
-    # for the first call to report.
-    def warm_up
-      @mutex.synchronize { ensure_guest("new") }
-    rescue ContainmentUnavailable, Guest::Killed => e
-      @warm_error = e
-      nil
-    end
-
     # Evaluates code as the session's next turn (design 3.3) and returns a Result.
     def run(code, timeout_s: nil)
       @mutex.synchronize { run_locked(code.to_s, timeout_s) }
@@ -202,11 +193,6 @@ module RWS
     def ensure_guest(reason)
       return @guest if @guest&.alive?
 
-      if @warm_error
-        error = @warm_error
-        @warm_error = nil
-        raise error
-      end
       @guest = start_guest
       load_knowledge
       restore(reason)

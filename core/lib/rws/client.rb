@@ -33,11 +33,6 @@ module RWS
     def undo = message(call("op" => "undo"))
     def reset = message(call("op" => "reset"))
 
-    def warm_up
-      call("op" => "warm")
-      nil
-    end
-
     def close = nil
 
     # Asks the project's host, if one is running, to close the session and exit, and waits until it has. True when

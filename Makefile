@@ -5,8 +5,8 @@
 # process, and rws refuses to run it on a Ruby without one.
 #
 # BOX_RUBY is the ruby box/build-ruby installs; `make verify BOX_RUBY=...`
-# overrides it, and is the RWS_RUBY of the bin/rws the tests run. It also runs the escape suite's host side,
-# with boxes off.
+# overrides it, and is the RWS_RUBY of the bin/rws the tests run. `make box-escapes` runs the escape suite's host
+# side on it, with boxes off.
 
 BOX_RUBY ?= $(HOME)/dev/cruby/install/bin/ruby
 

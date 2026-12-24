@@ -77,7 +77,7 @@ module RWS
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
       IMAGE_MARK.call # what the driver made is not the session's, and is not in its image
       # The LLM's code cannot redefine the driver: a patch would be kept in the session's image, loaded on every
-      # restore, and would break every later guest of the session (design 11 T8).
+      # restore, and would break every later guest of the session (design 11 T7).
       [self, singleton_class, Limited, Limited::Full].each(&:freeze)
       JSON_GENERATE.call("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
                          "boot_ms" => elapsed_ms(started), "locals" => [])

@@ -1,6 +1,7 @@
 # rws as a feature of Ruby (D-0029)
 
-Status: plan, agreed with the person on 2026-12-23. Nothing below is built yet unless it says so.
+Status: agreed with the person on 2026-12-23. The order of work (section 8) is done and the open questions (section
+7) are decided, on 2026-12-24; what else is built says so.
 
 ## 1. The intent
 
@@ -16,7 +17,7 @@ it as a bundled gem, with no dependency, in Ruby's own style.
 
 | Layer | What it is | Where it goes | Judged by |
 |---|---|---|---|
-| 1. CRuby | the `rax-box` patches: restricted `Ruby::Box`, `ObjectSpace.watch_writes`, `Ruby::Box::Image`, small fixes | ruby/ruby, as separate proposals | natural as Ruby, its own tests |
+| 1. CRuby | the `rws-master` patches: restricted `Ruby::Box`, `ObjectSpace.watch_writes`, `Ruby::Box::Image`, small fixes | ruby/ruby, as separate proposals | natural as Ruby, its own tests |
 | 2. A gem shipped with Ruby | a project's persistent session and what it needs | a bundled gem (D-0031) | natural as Ruby |
 | 3. Outside Ruby | what each agent needs, and the experiments | this repository, outside the gem | cost and tokens, measured |
 
@@ -31,15 +32,17 @@ Rules:
 
 ## 3. Layer 1: CRuby
 
-The branch holds 28 commits on v4.0.10 (53 files, about 3,700 lines). docs/design/ruby-core-proposals.md already
+The branch `rws-master` holds 40 commits on master 525c78703b (70 files, about 4,500 lines added), PR 19605 and
+PR 18707 by others included. docs/design/ruby-core-proposals.md already
 splits them into proposals in the order to send them: the plain bug fixes first (Marshal in boxes, Kernel output,
 `TOPLEVEL_BINDING`, Ractor and boxes, module names), then `ObjectSpace.watch_writes`, the restricted box, and what a
 session image needs. Two things to add to that file:
 
-- `13b198a`: a restricted box may load `etc` (the user, group and `uname` functions raise SecurityError), and a box
+- `30f181153b` (`13b198a` on rax-box): a restricted box may load `etc` (the user, group and `uname` functions raise SecurityError), and a box
   running in a ractor it did not make has its own default random generator, so `srand` is no longer refused.
-- Each proposal must apply and pass `make test-all` on its own, on top of only the proposals before it. Today they
-  exist only as one branch; cutting them into separate branches is the work of this layer.
+- Each proposal must apply and pass `make test-all` on its own, on top of only the proposals before it. Four are
+  separate branches on the fork already (section 8, step 4a); the rest exist only inside `rws-master`, and cutting them
+  out is the work of this layer.
 
 Sending any proposal to ruby-core still needs the person's OK.
 
@@ -69,12 +72,11 @@ What has to change for it to be natural as Ruby:
 - **A Ruby API first.** Today the way in is the command `rws ruby`, and the session's answer is the text the command
   prints. The gem should be usable from Ruby (open a project's session, evaluate code in it, read the value back,
   undo), with the command as a thin layer over that API.
-- **Answers are values.** core/lib/rws/observation.rb prints a report for every call: `turn N ok in X ms`, `defined:`,
-  `assigned:`, `not kept across restarts:`. It is the turn report from the time rws ran its own agent loop. Loading
-  minitest once listed more than 50 classes under `defined:`. The API returns the value, output and error; any report
-  for a model is formatted in layer 3.
-- **Conventions of gems shipped with Ruby.** No dependency outside Ruby; tests that Ruby's own test runner can run;
-  documentation in RDoc. The name is open (section 7).
+- **Answers are values.** Done for turns (section 8, step 3): `Session#run` returns a `RWS::Result`, and the report
+  for a model (`turn N ok in X ms`, `defined:`, `assigned:`, `not kept across restarts:`) is made in layer 3, by
+  agents/lib/rws/agent/observation.rb. Undo and reset still answer with a message.
+- **Conventions of gems shipped with Ruby.** No dependency outside Ruby; tests that `rake test` runs, as Ruby's CI runs a bundled gem's (D-0031);
+  documentation in RDoc. The name is `rws` (D-0033).
 
 ## 5. Layer 3: outside Ruby
 
@@ -92,8 +94,8 @@ way is a layer 3 question, decided by measurement and by the person.
 
 ## 6. Removed: code no layer uses
 
-`core/lib/rws/http_transport.rb` and `core/lib/rws/sse.rb`, with their tests, are what is left of rws's own model
-clients: `rws run` and the clients went in `a4f21a9`, and nothing outside their tests requires them now.
+Removed in `20b0236`: `core/lib/rax/http_transport.rb` and `core/lib/rax/sse.rb`, with their tests, the last of RAX's
+own model clients; `rax run` and the clients had gone in `a4f21a9`.
 
 ## 7. Open questions
 
@@ -148,8 +150,8 @@ clients: `rws run` and the clients went in `a4f21a9`, and nothing outside their 
       rws's tests fail only where step 4d changes rws.
    d. Move bin/rws, doctor, box/build-ruby and `.ruby-version` to the master branch in one change.
       Done: `.ruby-version` is 4.1.0, master's version; box/build-ruby builds `rws-master`; rws uses `Ruby::Prism`
-      and json 3; `make verify` passes `RWS_RUBY` to the bin/rws its tests run, and runs the escape suite's host side
-      on the box Ruby. CI builds with a released base Ruby, as master has no release.
+      and json 3; `make verify` passes `RWS_RUBY` to the bin/rws its tests run, and `make box-escapes` runs the escape
+      suite's host side on the box Ruby. CI builds with a released base Ruby, as master has no release.
 5. Settle the open questions with the person.
 
 Each step keeps `make verify` passing and changes no behaviour an agent sees, except where the step says so.

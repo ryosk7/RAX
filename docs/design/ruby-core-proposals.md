@@ -1,6 +1,6 @@
 # Proposals to ruby-core from the rax-box branch
 
-Status: drafts, not sent. Each comes from a patch on the `rax-box` branch of CRuby v4.0.10 (`box/build-ruby`) and
+Status: drafts, not sent. Each comes from a patch on the `rax-box` branch of CRuby v4.0.10 (which box/build-ruby built before D-0030) and
 from the tests that patch added (`test/ruby/test_box.rb`, `test/ruby/test_objectspace.rb`). The order is the order
 to send them: plain bug fixes first, then the features they make room for. Everything here was checked against the
 released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
@@ -267,8 +267,9 @@ writes gain is acceptable, or the flag should instead live in the shape, which t
 
 ## The restricted box and the box image on master: `rws-master` (2026-12-23)
 
-Branch `rws-master` of github.com/ryosk7/ruby, on master 525c78703b, 39 commits: PR 19605 and PR 18707 as they are,
-the four port branches above, and the 28 commits of rax-box (v4.0.10..rax-box) moved onto them. It is the CRuby rws
+Branch `rws-master` of github.com/ryosk7/ruby, on master 525c78703b, 40 commits: PR 19605 and PR 18707 as they are,
+the four port branches above, the 28 commits of rax-box (v4.0.10..rax-box) moved onto them, and one commit that
+explains the restricted box without naming rws in its comments and tests. It is the CRuby rws
 runs on from step 4d; the proposals are still cut from it one by one, so it is not a branch to propose.
 
 Where master or PR 18707 already solves what a rax-box commit did, the commit keeps only what is left, often its
