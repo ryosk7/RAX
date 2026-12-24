@@ -128,6 +128,13 @@ Attempt.new("knowledge-as-ruby-lookup", "2026-12-20", "kept",
                 "Kept for tasks about Ruby's structure; not shown to save on tasks about text",
                 "experiments/g5p/results.md", "## The guest's Code queries (Prism), one run each", ["69,661"],
                 ["g5p-code"], []),
+    Attempt.new("brief-out-of-context", "2026-12-24", "stopped",
+                "Take blocks of AGENTS.md and CLAUDE.md out of the context every call reads, to be looked up in .rws",
+                "Over 106 local transcripts no block pays to move (one lookup costs more than keeping it), and the " \
+                "most any change could save is 3.95 USD of 532.53, under the spread between runs",
+                "The briefs are not where the money goes; what every call reads again is what the session adds",
+                "experiments/context/results.md",
+                "# Taking AGENTS.md and CLAUDE.md out of the context: what it could save", ["3.95"], [], []),
   ].freeze
 
   class << self
