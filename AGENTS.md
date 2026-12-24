@@ -10,7 +10,7 @@ CRuby patches, a gem that ships with Ruby, and outside it what each agent needs 
 Design: docs/design/rws-design.md. What was measured: `rws ruby -e 'Evidence.list'` (`Evidence["G5'"]`, `.search(/re/)`;
 .rws/evidence.rb indexes docs/design/evidence.md, docs/research/ and experiments/). What was tried and stopped, and
 why: `History.list` and `History.lessons` (.rws/history.rb); read them before proposing an idea again. Read the
-sections your task names before writing code.
+design sections a change touches before writing code.
 Decisions: `.rws/decisions.rb`, loaded into this project's Ruby session. `rws ruby -e 'Decisions.list'` prints one
 line each (id, date, status, what replaced it, headline); `Decisions.lines(/MCP/)` prints only the matching lines of
 their texts; `Decisions["D-0026"].text` is one whole; `.replaces` and `.replaced_by` say which decisions replace which,
@@ -18,8 +18,7 @@ and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, sh
 `rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
 violation. The design's checkable facts (frames, journal records, commands, environment variables) are in
 `.rws/design.rb`: `Design.frames`, `.records`, `.commands`, `.env`; after a change also run `rws ruby -e 'Design.check'`,
-and `Evidence.check` and `History.check` after a change to the records (D-0034). Decisions are fixed constraints: never contradict one; a change of
-scope or of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
+and `Evidence.check` and `History.check` after a change to the records (D-0034). Decisions are fixed constraints: never contradict one; a change of a decision needs the person's OK first, and a new one is a `Decisions.add` at the end of that file.
 The plan is docs/design/ruby-feature.md; its order of work (section 8) is done. Section 8 of docs/design/rax-next.md
 and docs/roadmaps/core.md (C1-C11) are earlier plans, done.
 
@@ -32,8 +31,8 @@ The trust boundary is the box, its gates in C (rax-next 5): the guest, the drive
 untrusted. Restore loads the session's last box image (`Ruby::Box::Image`) into a new box; no turn is run again.
 
 What good work looks like here:
-- Ruby as pinned in `.ruby-version` (master's version, D-0030); standard library and bundled gems only unless the
-  spec adds a dependency. No Rails, no ActiveSupport.
+- Ruby as pinned in `.ruby-version` (master's version, D-0030); standard library and bundled gems only; a new
+  dependency needs the person's OK. No Rails, no ActiveSupport.
 - Small and direct. Prefer `Data` value objects and explicit interfaces; no speculative abstractions.
 - Tests are minitest under `test/`, run by `make verify`. They never call a real LLM or the network and never touch
   the person's real store; use temp dirs and scripted models. Containment tests launch real guests.
@@ -43,12 +42,4 @@ What good work looks like here:
 - macOS behaviour is verified on macOS (the GitHub Actions workflow), never inferred from Linux.
 - State files are written atomically (temp file, fsync, rename, directory fsync).
 - Everything in the repository is English: code, identifiers, interface text, logs, docs and commit messages.
-- Never weaken or skip tests, the verify entrypoint or the containment suite.
-
-For reviewers:
-- A blocking finding needs a concrete failing scenario inside the spec's input domain, and how to reproduce it.
-- Containment findings are blocking when they give guest code a path to anything outside the project and the Ruby
-  install (read), outside the project or into `.git/` (write), to the network, to a process, or into the host or
-  another box; cite the design section.
-- Inputs the spec lists as out of scope, unlikely pathological values, style and taste are minor, never blocking.
-- Prefer one precise finding with evidence over many speculative ones.
+- Never weaken or skip tests or the containment suite.
