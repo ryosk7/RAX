@@ -1,6 +1,6 @@
 # The box Ruby and its escape suite
 
-CRuby built from ruby master with rws's patches (the `rws-master` branch, D-0030; each patch, and why, is in
+CRuby built from ruby master with rws's patches (the `rws-master` branch; each patch, and why, is in
 docs/design/ruby-core-proposals.md), and the `Ruby::Box` escapes as a test suite that fails without them.
 
 - `build-ruby` builds and installs the box Ruby with YJIT (default: source `~/dev/cruby/ruby`, install
@@ -31,7 +31,7 @@ and every test fails. The patches make the tests pass by changing Ruby, never th
 and its normal work (TracePoint on its own code and bindings, Fiber and its storage, Ractor, its local storage and
 its requires, threads and their locals, a box inside the box, boxes made after a ractor, files in the project, the
 standard library, code in `.rws/`, Marshal of its own classes, an environment of its own, plain data passed in). On the unpatched branch every escape failed; each probe was also checked to escape a plain
-`Ruby::Box.new` (`Evidence["box-probe"]` and the first run of this suite).
+`Ruby::Box.new` (probed on 4.0.10, and the first run of this suite).
 
 With the patches applied (Linux x86_64, and macOS 15 and 26 on arm64 in CI): every escape fails closed and all 16
 checks pass.

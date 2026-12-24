@@ -35,7 +35,7 @@ module RWS
     Output = Data.define(:stdout, :stderr, :dropped)
 
     # What the guest gets: the Ruby install, the project (read and write, except .git/), the limits, the
-    # directory where the box journals its writes, and the project's knowledge directory .rws (D-0021).
+    # directory where the box journals its writes, and the project's knowledge directory .rws.
     Spec = Data.define(:ruby, :project, :limits, :journal, :knowledge) do
       def initialize(ruby:, project:, limits:, journal:, knowledge: nil) = super
     end

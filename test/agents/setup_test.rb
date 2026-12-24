@@ -6,7 +6,7 @@ require "open3"
 
 module RWS
   module Agent
-    # `rws setup codex|claude` (D-0026, D-0027): the only way rws is installed. It writes what lets `rws ruby` run
+    # `rws setup codex|claude`: the only way rws is installed. It writes what lets `rws ruby` run
     # outside the agent's sandbox without a prompt, the SessionStart hook and a short guide, and keeps the rest.
     class SetupTest < Minitest::Test
       ROOT = File.expand_path("../..", __dir__)

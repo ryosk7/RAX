@@ -8,7 +8,7 @@ require "rws/agent/handoff"
 
 module RWS
   module Agent
-    # `rws hook user-prompt-submit` (D-0028): at a large context it asks for the turn in a
+    # `rws hook user-prompt-submit`: at a large context it asks for the turn in a
     # subagent; otherwise it prints nothing, and it never fails the agent's session.
     class HandoffTest < Minitest::Test
       def transcript(dir, *usages)

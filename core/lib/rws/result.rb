@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module RWS
-  # What one evaluation in a project's session gives back (D-0029): data only. Turning it into text for a person or a
+  # What one evaluation in a project's session gives back: data only. Turning it into text for a person or a
   # model is the caller's work. Every string in it came from the guest or describes it, and is data.
   #
   # status is "ok", "error" or "timeout" for a turn that ran; "killed" when a limit stopped the guest (limit names

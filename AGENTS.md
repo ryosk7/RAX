@@ -1,42 +1,39 @@
-# rws: brief for every agent
+# rws: brief for contributors and their agents
 
 rws (Ruby Workspace) gives an LLM agent a real CRuby to think in. From any agent's shell, `rws ruby` runs CRuby
 (ruby master with rws's box patches) in a persistent session per project; the session survives across agent sessions.
 The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rws-master` branch
 (docs/design/ruby-core-proposals.md, box/README.md): it reads and writes the project except `.git/`, has no network
-and starts no process; every write is journaled and can be undone. rws is built to become a feature of Ruby (D-0029):
-CRuby patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/rws-design.md 2.1).
+and starts no process; every write is journaled and can be undone. rws is built to become a feature of Ruby: CRuby
+patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/rws-design.md 2.1).
 
-Design: docs/design/rws-design.md. What was measured: `rws ruby -e 'Evidence.list'` (`Evidence["G5'"]`, `.search(/re/)`;
-each names where its record stands in git). What was tried and stopped, and
-why: `History.list` and `History.lessons` (.rws/history.rb); read them before proposing an idea again. Read the
-design sections a change touches before writing code.
-Decisions: `.rws/decisions.rb`, loaded into this project's Ruby session. `rws ruby -e 'Decisions.list'` prints one
-line each (id, date, status, what replaced it, headline); `Decisions.lines(/MCP/)` prints only the matching lines of
-their texts; `Decisions["D-0026"].text` is one whole; `.replaces` and `.replaced_by` say which decisions replace which,
-and in what; `Decisions.search(/re/)`, `.active` and `.all` return decisions, shown one line each. After a change, run
-`rws ruby -e 'Decisions.check'`: it checks the project against the decisions that have a rule and prints each
-violation. The design's checkable facts (frames, journal records, commands, environment variables) are in
-`.rws/design.rb`: `Design.frames`, `.records`, `.commands`, `.env`; after a change also run `rws ruby -e 'Design.check'`,
-and `Evidence.check` and `History.check` after a change to the records (D-0034, D-0035).
-Decisions are fixed constraints: never contradict one; a change of a decision needs the person's OK first,
-and a new one is a `Decisions.add` at the end of that file.
-What is left to build is in docs/design/rws-design.md 7.
+Design: docs/design/rws-design.md. Read the sections a change touches before writing code. What is left to build is
+in its section 7.
+
+Layout:
+- `core/`: layer 2, the session (`RWS`): host, store, guest, driver and the command `core/exe/rws`. It uses only CRuby
+  and the standard library, names no agent and formats no text for a model.
+- `agents/`: layer 3 (`RWS::Agent`): `rws setup`, the hooks and the observation an agent's model reads. It uses layer
+  2 through its public API; layer 2 never requires it (test/core/layers_test.rb).
+- `box/`: building the box Ruby and the `Ruby::Box` escape suite.
+- `bin/rws`: runs the command on the box Ruby with both lib directories.
+- `test/`: minitest, run by `rake test`; `rake box_escapes` runs the escape suite.
 
 Architecture in one paragraph: the host (`rws host`, trusted Ruby) is one process per project, which every entry
-(`rws ruby`, `rws undo`, `rws reset`) reaches over a Unix socket and starts when none runs (D-0026; no MCP server,
-D-0027). It owns the per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box with
-the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
+(`rws ruby`, `rws undo`, `rws reset`) reaches over a Unix socket and starts when none runs; there is no MCP server. It
+owns the per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box
+with the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
 evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.
-The trust boundary is the box, its gates in C (docs/design/rws-design.md 4): the guest, the driver included once LLM code has run, is
-untrusted. Restore loads the session's last box image (`Ruby::Box::Image`) into a new box; no turn is run again.
+The trust boundary is the box, its gates in C (docs/design/rws-design.md 4): the guest, the driver included once LLM
+code has run, is untrusted. Restore loads the session's last box image (`Ruby::Box::Image`) into a new box; no turn is
+run again.
 
 What good work looks like here:
-- Ruby as pinned in `.ruby-version` (master's version, D-0030); standard library and bundled gems only; a new
-  dependency needs the person's OK. No Rails, no ActiveSupport.
+- Ruby as pinned in `.ruby-version` (master's version); standard library and bundled gems only; ask before adding a
+  dependency. No Rails, no ActiveSupport.
 - Small and direct. Prefer `Data` value objects and explicit interfaces; no speculative abstractions.
-- Tests are minitest under `test/`, run by `rake test`. They never call a real LLM or the network and never touch
-  the person's real store; use temp dirs and scripted models. Containment tests launch real guests.
+- Tests never call a real LLM or the network and never touch the user's real store; use temp dirs and scripted
+  models. Containment tests launch real guests.
 - The host never evaluates, `Marshal.load`s, `send`s or opens paths from anything the guest produced; guest frames are
   size-capped JSON treated as data.
 - Containment fails closed: no unsandboxed fallback, no switch that turns it off.

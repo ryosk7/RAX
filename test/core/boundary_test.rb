@@ -16,8 +16,7 @@ module RWS
       files
     end
 
-    # D-0007: no provider API client. The model adapters speak HTTP through
-    # RWS::HTTPTransport; no provider SDK or multi-provider library is loaded.
+    # rws calls no model: loading the core loads no provider SDK or multi-provider library.
     def test_loading_the_core_loads_no_provider_sdk
       script = <<~'EOS'
         ARGV.each { |file| require file }
@@ -71,7 +70,7 @@ module RWS
       assert_empty offenders
     end
 
-    # D-0030: rws runs on ruby master with the box patches; the default gem and the parser the core relies on are
+    # rws runs on ruby master with the box patches; the default gem and the parser the core relies on are
     # those of the master it is built on. A change here is a deliberate re-pin.
     STDLIB_VERSIONS = { "json" => "3.3.2", "Ruby::Prism" => "2.3.0" }.freeze
 

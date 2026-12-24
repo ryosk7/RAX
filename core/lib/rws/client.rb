@@ -7,7 +7,7 @@ require "socket"
 require "rws/host"
 
 module RWS
-  # An entry's handle on the project's session (D-0026): it sends one request at a time to the project's host and
+  # An entry's handle on the project's session: it sends one request at a time to the project's host and
   # starts the host when none is listening. It answers like a Session.
   class Client
     START_WAIT_S = 30

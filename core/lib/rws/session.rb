@@ -175,7 +175,7 @@ module RWS
       dir
     end
 
-    # The project's knowledge directory, .rws (D-0021): created when missing; anything but a real directory (a link
+    # The project's knowledge directory, .rws: created when missing; anything but a real directory (a link
     # above all) stops the session, since the guest may write there.
     def knowledge_dir
       dir = File.join(@store.project, ".rws")

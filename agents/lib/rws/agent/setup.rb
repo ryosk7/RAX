@@ -6,10 +6,10 @@ require "open3"
 
 module RWS
   module Agent
-    # `rws setup codex|claude` (D-0026, D-0027): all an agent needs, and the only way rws is installed. One setting lets
+    # `rws setup codex|claude`: all an agent needs, and the only way rws is installed. One setting lets
     # `rws ruby` run outside the agent's own sandbox without a prompt (the box is the boundary), a few lines in
     # AGENTS.md or CLAUDE.md say what it is for, and the SessionStart hook tells each session what the project's
-    # session holds. Running it again rewrites them in place; the person's other settings stay as they are.
+    # session holds. Running it again rewrites them in place; the user's other settings stay as they are.
     module Setup
       BIN = File.expand_path("../../../../bin/rws", __dir__)
       BEGIN_MARK = "<!-- rws: begin -->"
@@ -30,7 +30,7 @@ module RWS
       MD
 
       HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
-      # Only with --handoff (D-0028): Claude Code alone, as it reads the transcript's usage.
+      # Only with --handoff: Claude Code alone, as it reads the transcript's usage.
       HANDOFF_NOTE = "wrote the UserPromptSubmit hook: from 100k tokens of context, turns go to a subagent (slower)"
       HANDOFF = { "type" => "command", "command" => "#{BIN} hook user-prompt-submit", "timeout" => 10 }.freeze
 
@@ -72,7 +72,7 @@ module RWS
         0
       end
 
-      # Claude Code in one project only: the same entries in the project's .claude/settings.local.json (the person's
+      # Claude Code in one project only: the same entries in the project's .claude/settings.local.json (the user's
       # own settings for the project, which Claude Code keeps out of git) and the guide in the project's CLAUDE.md.
       def claude_project(project, out: $stdout, handoff: false)
         settings_path = File.join(project, ".claude", "settings.local.json")

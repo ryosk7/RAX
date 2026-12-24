@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the box Ruby: ruby master from source with the box patches, the rws-master branch of
-# github.com/ryosk7/ruby (D-0030, docs/design/ruby-core-proposals.md).
+# github.com/ryosk7/ruby (docs/design/ruby-core-proposals.md).
 #
 #   box/build-ruby [SOURCE_DIR] [PREFIX]
 #

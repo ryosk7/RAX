@@ -8,7 +8,7 @@ require "support/fake_http_server"
 
 module RWS
   module Agent
-    # Real Codex, fake model (D-0026). A scripted Responses API server stands in for the model: its first reply asks
+    # Real Codex, fake model. A scripted Responses API server stands in for the model: its first reply asks
     # Codex's shell tool to run `rws ruby`, and the test reads what Codex sent back. It checks the path a real model
     # takes, not what a real model would choose: `rws setup codex`'s rule lets `rws ruby` out of Codex's sandbox, the
     # host keeps the session between calls, and the box still holds. Codex must be on PATH (CI installs it).

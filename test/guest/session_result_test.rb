@@ -8,7 +8,7 @@ require "rws/session"
 require "rws/cli"
 
 module RWS
-  # What the session returns for a turn: a Result, data only (D-0029, docs/design/rws-design.md 2.1). How an agent's
+  # What the session returns for a turn: a Result, data only (docs/design/rws-design.md 2.1). How an agent's
   # model reads it is tested in test/agents/session_test.rb.
   class SessionResultTest < Minitest::Test
     include GuestHelper

@@ -1,6 +1,6 @@
 # Proposals to ruby-core from the rax-box branch
 
-Status: drafts, not sent. Each comes from a patch on the `rax-box` branch of CRuby v4.0.10 (which box/build-ruby built before D-0030) and
+Status: drafts, not sent. Each comes from a patch on the `rax-box` branch of CRuby v4.0.10 (which box/build-ruby built before rws moved to master) and
 from the tests that patch added (`test/ruby/test_box.rb`, `test/ruby/test_objectspace.rb`). The order is the order
 to send them: plain bug fixes first, then the features they make room for. Everything here was checked against the
 released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
@@ -8,7 +8,7 @@ released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
 ## Checked against master (2026-12-23)
 
 ruby-core takes changes against master, so each proposal was checked again on `ruby 4.1.0dev (2026-12-23T01:56:17Z
-master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported. Each was then looked up in master's history, its open pull requests and the 55 tickets on bugs.ruby-lang.org whose subject names Box (D-0030).
+master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported. Each was then looked up in master's history, its open pull requests and the 55 tickets on bugs.ruby-lang.org whose subject names Box.
 
 | Proposal | On master |
 |---|---|
@@ -185,7 +185,7 @@ in the environment, and a UDP socket test).
 
 Found on the way, not in any ticket: on master, after the first `Ractor.new`, `require` and `autoload` in a box made
 afterwards run the file in the master box, so what it defines is seen in every box, gems on or off. Pull request
-19605 fixes this too, though its text does not say so. Telling its author is the person's call.
+19605 fixes this too, though its text does not say so. Its author has not been told yet.
 
 Also found: with RubyGems on, `require` in a Ractor made in a box raises `Ractor::IsolationError`
 (`RUBYGEMS_ACTIVATION_MONITOR`), on master as on the branch. Pull request 19605 says the same for boxes other
@@ -227,7 +227,7 @@ files, 40 lines; one test: hooks in main and in a box, files from `box.require`,
 `box.eval` and a require in main, each seen by its own box's hook.
 
 #21339 is assigned to the Box author and has had no update since 2025-06-03. rws needs the fix to run its ISeq
-binary cache (X10) in a box, so the person chose to carry it as a stopgap: it stays its own branch, and when a fix
+binary cache in a box, so rws carries it as a stopgap: it stays its own branch, and when a fix
 for #21339 lands on master the branch is dropped and the test is checked against that fix.
 
 Checks: the test fails on master and passes on the branch; the box, iseq, require, autoload, ractor and coverage

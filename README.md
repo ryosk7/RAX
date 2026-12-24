@@ -38,12 +38,11 @@ and adds a short section on what `rws ruby` is for to `~/.claude/CLAUDE.md`. `rw
 place and keeps your other settings. To try rws in one project first, run `rws setup claude --project` in it: the
 entries go into that project's `.claude/settings.local.json` (kept out of git) and the section into its `CLAUDE.md`.
 With `--handoff` (either form), setup also adds a UserPromptSubmit hook: once a session's context reaches 100k tokens,
-it asks Claude Code to do each turn in a subagent, which cost less on long tasks but makes turns slower (D-0028).
+it asks Claude Code to do each turn in a subagent, which cost less on long tasks but makes turns slower.
 A link to `bin/rws` on PATH works too (`ln -s /path/to/rws/bin/rws ~/.local/bin/rws`). Another agent needs the same three things: `rws ruby` and `rws undo` run without
 a prompt and outside its sandbox, `rws hook session-start` at session start, and the section in its instructions.
 
-There is no MCP server (D-0027): with the same tasks, agents spent fewer tokens through `rws ruby` than through an MCP
-tool (`Evidence["G5'"]` in .rws/evidence.rb).
+There is no MCP server: with the same tasks, agents spent fewer tokens through `rws ruby` than through an MCP tool.
 
 ## Commands
 

@@ -1,9 +1,1 @@
-# Records of what was measured and tried: indexed by .rws/evidence.rb and .rws/history.rb, kept in git history (D-0035)
-docs/design/evidence.md
-docs/design/fewer-calls.md
-docs/design/rax-memory.md
-docs/design/rax-next.md
-docs/design/ruby-behind.md
-docs/research/
-docs/roadmaps/
-experiments/
+.rws/

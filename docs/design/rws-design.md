@@ -1,7 +1,7 @@
 # rws (Ruby Workspace): design
 
 rws gives coding agents a real CRuby to think in. An agent (Claude Code, Codex, any agent with a shell) runs
-`rws ruby -e 'CODE'`, and the code runs in a persistent session of CRuby (ruby master, D-0030) that belongs to the
+`rws ruby -e 'CODE'`, and the code runs in a persistent session of CRuby (ruby master) that belongs to the
 project. Locals, methods, classes, constants and procs stay for the next call, for the next agent session, and for
 every agent working in the same project. In one call the agent's Ruby searches, reads, decides, edits and checks, and only what it prints
 comes back into the agent's context. The code runs in a restricted `Ruby::Box` whose gates are in CRuby itself, on a
@@ -9,28 +9,23 @@ CRuby built with rws's patches (`box/`): it reads and edits the project except `
 process, and every write is journaled so a call's edits can be undone.
 
 This document says why rws is built as it is: what it is for, its parts and the rules between them, where the
-boundary is and what it guards against, and what is left. How the code works is in the code and its tests; the
-facts the code can be checked against (frames, journal records, commands, environment variables) are in
-`.rws/design.rb` (D-0034). The decisions are in `.rws/decisions.rb` (`rws ruby -e 'Decisions.list'`), what was
-measured in `Evidence`, and what was tried and stopped in `History`.
-
-Evidence ids: [measured: En], [measured: Xn] and [measured: G5'] name items of `Evidence` (.rws/evidence.rb), each
-with where its record stands in git; [inference] is a judgement not yet turned into a test or a measurement. `rws ruby -e 'Evidence["E25"]'` gives each.
+boundary is and what it guards against, and what is left. How the code works is in the code and its tests.
 
 ## 1. Scope
 
-rws works inside the agents people already use (D-0023), and is built to become a feature of Ruby (D-0029). The
+rws works inside the agents people already use, and is built to become a feature of Ruby. The
 central claim, measured: multi-step tasks in Claude Code and in Codex succeed at least as often with fewer tokens
 with rws than without it. It holds on the measured tasks: Codex 18/18 in both arms with 12.0% fewer tokens, Claude
-Code (Opus 5.5) 18/18 in both arms with 32.4% fewer tokens and 33.3% less reported cost [measured: G5'].
+Code (Opus 5.5) 18/18 in both arms with 32.4% fewer tokens and 33.3% less reported cost (six multi-step tasks,
+three runs each, 2026-12-19).
 
 Not goals:
 
 - Network access and starting processes from the LLM's Ruby. The agent's own tools do those, under its permissions.
-- Writing `.git/` from the LLM's Ruby: git history is the person's record.
+- Writing `.git/` from the LLM's Ruby: git history is the user's record.
 - Capabilities that let the box call back into the host (an LLM call, a web fetch); each needs its own decision.
-- A second wall under the box (D-0025). Section 5 says what that costs.
-- A JIT where LLM code runs (D-0015). Windows. Several users.
+- A second wall under the box. Section 5 says what that costs.
+- A JIT where LLM code runs. Windows. Several users.
 
 ## 2. Architecture
 
@@ -42,7 +37,7 @@ agent's shell ── rws ruby -e CODE ──┐   (runs outside the agent's sand
 agent's SessionStart hook ─> rws hook session-start (reads index.json and .rws/)
                                     │ Unix socket /tmp/rws-<uid>/<hash>.sock (directory 0700, owned by the user)
                                     v
-host: rws host PROJECT (CRuby built from rws-master, RUBY_BOX=1, trusted, the person's rights)
+host: rws host PROJECT (CRuby built from rws-master, RUBY_BOX=1, trusted, the user's rights)
   │ Prism: syntax check, error carets          session store: journal, blobs, images, edits, index, lock
   │ hard wall clock: Ruby::Box#stop            exits after 30 minutes without a request
   │
@@ -54,7 +49,7 @@ restricted box (same process; gates in C: files beneath the project, .git/ read-
   TOPLEVEL_BINDING of the box: the LLM's locals, methods, classes, constants, procs
 ```
 
-The code is in two layers (D-0029, D-0033). Layer 2, core/ (`RWS`, `core/lib/rws/`, the command `core/exe/rws`), is
+The code is in two layers. Layer 2, core/ (`RWS`, `core/lib/rws/`, the command `core/exe/rws`), is
 the session: host, store, guest, driver and the commands `ruby`, `undo`, `reset`, `stop`, `doctor`, `host` and
 `version`; its `rws ruby` prints the output and `=> value`, or the error, as Ruby would. Layer 3, agents/
 (`RWS::Agent`), is what agents need: `rws setup`, the hooks and the observation. The command loads it from any
@@ -73,7 +68,7 @@ counts; whether something saves an agent money is a layer 3 question, measured t
 |---|---|---|---|
 | B1 the box | the host | the LLM's code, everything it computes, the driver once LLM code has run, images | code and limits in; JSON strings and output bytes out, each size-capped |
 | B2 the project | - | file contents (may carry prompt injection) | read and written by the box, journaled |
-| B3 the agent | the agent's permission system and the person | the agent's commands | `rws ruby` code in; observations out |
+| B3 the agent | the agent's permission system and the user | the agent's commands | `rws ruby` code in; observations out |
 | B4 the socket | the user's own processes | - | requests and replies; the directory is the user's alone, so another user cannot connect |
 
 The box is untrusted as a whole: the driver's own module is frozen at boot, but once the LLM's code has run it can
@@ -85,21 +80,21 @@ data (section 5). An image is loaded only into a new restricted box.
 
 Each harness function is done by CRuby's own machinery where possible.
 
-| Harness function | CRuby feature | How | Evidence |
-|---|---|---|---|
-| Containment | restricted `Ruby::Box` (B1, B2, B4) | authority by stack inspection; gates at the system call points in C | escape suite, fuzz test |
-| Budgets and kills | B5: CPU at the timer interrupt, allocation in `newobj_of` and malloc, `Ruby::Box#stop` | the stop unwinds to the box's entry without the box's `rescue` or `ensure` | escape suite |
-| Persistent state | the box's `TOPLEVEL_BINDING`, `Binding#eval(code, "turn-NNNN.rb", 1)` | a top-level `def` is a private method of `Object`; classes are top-level constants | X4, E4 |
-| Values and code across restarts | `Ruby::Box::Image` (B7) | one dump of what the session made, procs and methods as source in their nesting; nothing is run again | image tests |
-| What a call changed | `method_added`, `singleton_method_added`, `const_added`; `ObjectSpace.watch_writes` (B8) | definitions from the hooks; values whose objects were written from the write barrier | X7 |
-| Project edits and undo | the box's write journal (`journal:`) | each project path journaled before its first write in a turn | `test/agents/session_test.rb` |
-| Syntax check, carets | Prism and `ErrorHighlight.spot` in the host | 0.13 ms parse; the caret drawn on the journaled source | X7, X1 |
-| Errors the LLM can fix | `detailed_message`, `did_you_mean`, `node_id_for_backtrace_location` | the driver sends the node id; the host draws the caret | X1, E25 |
-| Soft time budget | a watchdog `Thread` calling `Thread#raise`; `Thread.handle_interrupt` around the driver's critical sections | the turn ends with `RWS::TurnTimeout` and the session lives | E20, E23 |
-| A driver robust to monkey patches | `UnboundMethod#bind_call` on methods captured at boot | the driver's I/O, dumping and rendering ignore the LLM's patches | [inference] |
-| Concurrency for the LLM | `Thread`, `Fiber`, `Ractor`, `TracePoint`, nested boxes | allowed in the box and confined to it (B2) | escape suite |
+| Harness function | CRuby feature | How |
+|---|---|---|
+| Containment | restricted `Ruby::Box` (B1, B2, B4) | authority by stack inspection; gates at the system call points in C |
+| Budgets and kills | B5: CPU at the timer interrupt, allocation in `newobj_of` and malloc, `Ruby::Box#stop` | the stop unwinds to the box's entry without the box's `rescue` or `ensure` |
+| Persistent state | the box's `TOPLEVEL_BINDING`, `Binding#eval(code, "turn-NNNN.rb", 1)` | a top-level `def` is a private method of `Object`; classes are top-level constants |
+| Values and code across restarts | `Ruby::Box::Image` (B7) | one dump of what the session made, procs and methods as source in their nesting; nothing is run again |
+| What a call changed | `method_added`, `singleton_method_added`, `const_added`; `ObjectSpace.watch_writes` (B8) | definitions from the hooks; values whose objects were written from the write barrier |
+| Project edits and undo | the box's write journal (`journal:`) | each project path journaled before its first write in a turn |
+| Syntax check, carets | Prism and `ErrorHighlight.spot` in the host | 0.13 ms parse; the caret drawn on the journaled source |
+| Errors the LLM can fix | `detailed_message`, `did_you_mean`, `node_id_for_backtrace_location` | the driver sends the node id; the host draws the caret |
+| Soft time budget | a watchdog `Thread` calling `Thread#raise`; `Thread.handle_interrupt` around the driver's critical sections | the turn ends with `RWS::TurnTimeout` and the session lives |
+| A driver robust to monkey patches | `UnboundMethod#bind_call` on methods captured at boot | the driver's I/O, dumping and rendering ignore the LLM's patches |
+| Concurrency for the LLM | `Thread`, `Fiber`, `Ractor`, `TracePoint`, nested boxes | allowed in the box and confined to it (B2) |
 
-Not used: a JIT (D-0015); `fork` per turn; pins of `Time` and `Random` (there is no replay); `ObjectSpace.dump_all`
+Not used: a JIT; `fork` per turn; pins of `Time` and `Random` (there is no replay); `ObjectSpace.dump_all`
 and CRIU (not restorable, not on macOS).
 
 ## 4. The box
@@ -127,7 +122,7 @@ The file gate works on Linux and macOS with `openat` and `O_NOFOLLOW`; CPU time 
 
 | # | Threat | Mitigation | Residual risk |
 |---|---|---|---|
-| T1 | The LLM's Ruby reads or changes something outside the project, writes `.git/`, reaches the network, or starts a process | the box's gates in C (4), the escape suite (99 tests) and the fuzz test on Linux and macOS in CI | **a memory-safety bug in CRuby (parser, GC, Box, an extension) is an escape into the person's account: there is no second wall** (D-0025) |
+| T1 | The LLM's Ruby reads or changes something outside the project, writes `.git/`, reaches the network, or starts a process | the box's gates in C (4), the escape suite (99 tests) and the fuzz test on Linux and macOS in CI | **a memory-safety bug in CRuby (parser, GC, Box, an extension) is an escape into the user's account: there is no second wall** |
 | T2 | Prompt injection in project files steers the agent's Ruby | the box cannot reach the network or start processes; its writes are journaled and undoable; `.git/` is read-only | it can change the project's working tree within a call |
 | T3 | Ruby reads secrets inside the project (`.env`) | the output goes only to the agent, which can read those files with its own tools anyway | the same as the agent's own read tool |
 | T4 | Runaway code | soft and hard clocks, CPU and allocation budgets, a stop the box cannot catch; kill and restore | disk space and open files are bounded only by the operating system |
@@ -137,20 +132,20 @@ The file gate works on Linux and macOS with `openat` and `O_NOFOLLOW`; CPU time 
 | T8 | Another local user reaches the host | the socket's directory must be a 0700 directory owned by the user, or the entry refuses | none for other users; any process of the same user can connect, as it could run `rws ruby` |
 | T9 | Two hosts write the same store | `flock`; a session without the lock is ephemeral and writes nothing | - |
 
-Ruby is pinned to master's version, 4.1.0 (D-0030); the box Ruby is built from the `rws-master` branch, on ruby master.
+Ruby is pinned to master's version, 4.1.0; the box Ruby is built from the `rws-master` branch, on ruby master.
 
 ## 6. Alternatives considered
 
-- **A subset interpreter in the host**: rejected by D-0011. Without CRuby it is not Ruby.
+- **A subset interpreter in the host**: rejected. Without CRuby it is not Ruby.
 - **A separate guest process under an OS sandbox** (bwrap, seccomp and a systemd scope on Linux, `sandbox-exec` on
-  macOS): built and measured (the previous design); replaced by the box (D-0025) because it kept the project
+  macOS): built and measured (the previous design); replaced by the box because it kept the project
   read-only, made state persist by re-running definitions, and needed a different sandbox per platform.
-- **An MCP server as the entry**: built and measured; removed by D-0027: the same tasks cost fewer tokens through
-  `rws ruby` in both agents measured, and the MCP server cost 25.6% more than plain in Codex [measured: G5'].
+- **An MCP server as the entry**: built and measured; removed: the same tasks cost fewer tokens through
+  `rws ruby` in both agents measured, and the MCP server cost 25.6% more than plain in Codex.
 - **Full replay for restore**: its cost grows with all past compute and its results drift when files change.
 - **A container or VM per session**: seconds to start, a daemon to install, a filesystem bridge for the project.
 - **ruby.wasm**: `system` silently succeeded without running anything and memory was unbounded under Node; the
-  wasmtime binding lagged security fixes [measured: E21].
+  wasmtime binding lagged security fixes.
 
 ## 7. Later
 
@@ -159,9 +154,9 @@ Ruby is pinned to master's version, 4.1.0 (D-0030); the box Ruby is built from t
 - A faster image for large sessions: 150-350 ms for 50,000 rows of data, against about 20 ms for
   Marshal (measured when the image was built, 2026-12-19).
 - Portability beyond Linux and macOS.
-- Removing the README's warning, which is the person's call.
-- The ruby-core proposals (`ruby-core-proposals.md`), sent when the person decides; `30f181153b` (a restricted box may
+- Removing the README's warning, once the box has had outside review.
+- The ruby-core proposals (`ruby-core-proposals.md`), not sent yet; `30f181153b` (a restricted box may
   load `etc`, and `srand` in a box of a ractor) is still to be added there. Each must pass `make test-all` on its own.
-- Layer 2 as a gem shipped with Ruby (D-0031): a Ruby API first (open a session, evaluate, read the value, undo),
+- Layer 2 as a gem shipped with Ruby: a Ruby API first (open a session, evaluate, read the value, undo),
   with the command over it; undo and reset answering with values, not a message (`Session::Reply`); its own Rakefile
-  whose `test` task runs layer 2's tests (D-0032); documentation in RDoc.
+  whose `test` task runs layer 2's tests; documentation in RDoc.

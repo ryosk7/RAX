@@ -5,7 +5,7 @@ require "rws/store"
 
 module RWS
   module Agent
-    # `rws hook user-prompt-submit` (D-0028): when the session's
+    # `rws hook user-prompt-submit`: when the session's
     # context has reached LIMIT tokens, tells the model to do the turn's work in one subagent and finish from its report,
     # so the big history grows by a report instead of by the work. Ruby reads the context from the transcript: the last
     # model call's input, cache write and cache read. Below the limit it prints nothing, and it never fails the agent's

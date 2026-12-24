@@ -4,7 +4,7 @@ require "rws/cli"
 
 module RWS
   module Agent
-    # What agents need from the rws command (D-0029), added to it by rws/extension.rb: `setup` writes an agent's
+    # What agents need from the rws command, added to it by rws/extension.rb: `setup` writes an agent's
     # settings and instructions, `hook` is what those settings run, and `rws ruby` prints its result as the report
     # made for a model (observation.rb).
     module Commands

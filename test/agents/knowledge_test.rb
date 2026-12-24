@@ -7,7 +7,7 @@ require "rws/agent/knowledge"
 
 module RWS
   module Agent
-    # What the model is told about .rws before it starts (D-0021).
+    # What the model is told about .rws before it starts.
     class KnowledgeTest < Minitest::Test
       def setup
         @project = File.realpath(Dir.mktmpdir("rws-knowledge-"))

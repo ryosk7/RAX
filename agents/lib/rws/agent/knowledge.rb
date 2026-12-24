@@ -4,7 +4,7 @@ require "rws/terminal"
 
 module RWS
   module Agent
-    # The project's knowledge files, .rws/*.rb (D-0021), as the model is told about them at session start: each name
+    # The project's knowledge files, .rws/*.rb, as the model is told about them at session start: each name
     # with the file's first comment line, so it uses what is there instead of redoing it.
     module Knowledge
       MAX_FILES = 20

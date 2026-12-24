@@ -7,7 +7,7 @@ require "support/guest_helper"
 require "rws/client"
 
 module RWS
-  # One host per project, reached by every entry (D-0026): `rws ruby` from a shell, undo and reset share the
+  # One host per project, reached by every entry: `rws ruby` from a shell, undo and reset share the
   # same live session.
   class HostTest < Minitest::Test
     include GuestHelper

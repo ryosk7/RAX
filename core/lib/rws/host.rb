@@ -8,7 +8,7 @@ require "rws/session"
 module RWS
   class HostUnavailable < StandardError; end
 
-  # The process that owns a project's Ruby session (D-0026). Every entry reaches the same live session through
+  # The process that owns a project's Ruby session. Every entry reaches the same live session through
   # it, over a Unix socket: `rws ruby` from any agent's shell, undo and reset. There is one per
   # project, because it holds the project's lock. It exits after idle_s without a request; the session's image
   # keeps what it held for the next one. The box is the boundary whichever entry the code came through.

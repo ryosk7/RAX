@@ -481,7 +481,7 @@ module RWS
       $stderr = err
     end
 
-    # The project's knowledge files, .rws/*.rb (D-0021), loaded in name order at the start of every guest, before
+    # The project's knowledge files, .rws/*.rb, loaded in name order at the start of every guest, before
     # the session is restored. A file that raises is reported, and the rest still load.
     def self.load_knowledge(frame)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
