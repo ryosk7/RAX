@@ -616,3 +616,19 @@ Decisions.add "D-0032", date: "2026-12-24", area: "global", status: "active", bu
   - Nothing of this checkout is named in layer 2; bin/rax (agents/lib/rax/agent_cli.rb) says where its box Ruby comes
     from when the Ruby has no restricted box.
 TEXT
+
+Decisions.add "D-0033", date: "2026-12-24", area: "global", status: "active", built: "none", text: <<~'TEXT'
+  Layer 2 is named `rws`, Ruby Workspace (the person, 2026-12-24, "let's go with rws", answering open question 1 of
+  docs/design/ruby-feature.md section 7). It is named as what it is for an LLM: the place where the LLM thinks and
+  works in Ruby, keeping what it found and made as Ruby objects outside its context, and getting back only what its
+  code prints. irb's `IRB::WorkSpace` is the binding code is evaluated in; this workspace is a project's, it lasts
+  across calls and sessions, and it is contained.
+
+  - Layer 2 is built for LLMs (the person, 2026-12-24, "yes, that form"). D-0029's "no agent named in it" means no
+    agent product (Claude Code, Codex and the like) is named in layer 2; saying that it is for LLMs is allowed. Layer
+    1 stays a Ruby feature for any use.
+  - Gem and command `rws`, module `RWS`. The gem name was free on rubygems.org on 2026-12-24.
+  - Layer 3 keeps the name RAX and the command `rax`; its gem, when there is one, takes another name, as `rax` on
+    rubygems.org is another project's.
+  - The rename from `Rax` is made when the gem is made (D-0032); until then the code keeps `Rax`.
+TEXT

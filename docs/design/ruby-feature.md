@@ -97,8 +97,9 @@ clients: `rax run` and the clients went in `a4f21a9`, and nothing outside their 
 
 ## 7. Open questions
 
-1. **The name.** `rax` is this project's name. A feature in Ruby would likely be named for what it is (a project
-   session, a sandbox); the name is the person's choice, and it can wait until the API is settled.
+1. **The name.** Decided (D-0033): layer 2 is `rws`, Ruby Workspace, the place where an LLM thinks and works in
+   Ruby. irb's `IRB::WorkSpace` is the binding code is evaluated in; this one is a project's, and it lasts and is
+   contained. Layer 3 keeps the name RAX and the command `rax`. The rename is made when the gem is made (D-0032).
 2. **Default gem or bundled gem.** Decided (D-0031): a bundled gem. Ruby is moving gems from default to bundled
    (irb, reline, rdoc and logger by 4.0, prism on master), and a default gem is for what Ruby or RubyGems needs to
    start. A bundled gem is first an ordinary gem; the session depends on layer 1 being in Ruby, so it can only be
