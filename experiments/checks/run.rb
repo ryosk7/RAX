@@ -18,7 +18,8 @@ require "stringio"
 require_relative "key"
 
 ROOT = File.expand_path("../..", __dir__)
-OUT = File.join(__dir__, "results")
+# The first run wrote results/; a later run, RUN=run2, writes results/run2 and adds the kinds of the checks added since.
+OUT = File.join(__dir__, "results", ENV.fetch("RUN", ""))
 %w[decisions design evidence history].each { load File.join(ROOT, ".rws", "#{_1}.rb") }
 
 def git(*args) = Open3.capture2("git", "-C", ROOT, *args).first
@@ -161,6 +162,25 @@ def mutations(dir)
   docs.each do |d|
     list << Mutation.new(:citation, "#{d} cites E99", d, ->(t) { t + "\nA fact [measured: E99].\n" }, :evidence, "cites E99")
   end
+  return list unless ENV["RUN"] # the kinds below are of the checks added after the first run
+
+  # A current doc states an old Ruby or branch as current, or the Ruby moves on and the docs stay.
+  docs.each do |d|
+    list << Mutation.new(:state, "#{d} says Ruby 4.0.10", d, ->(t) { t + "\nrws runs CRuby 4.0.10.\n" }, :design,
+                         "names Ruby 4.0.10 as current")
+    list << Mutation.new(:state, "#{d} says rax-box", d, ->(t) { t + "\nThe box Ruby is built from `rax-box`.\n" },
+                         :design, "names the branch rax-box as current")
+  end
+  list << Mutation.new(:state, ".ruby-version moves on", ".ruby-version", ->(t) { "4.2.0\n" }, :design,
+                       "names Ruby 4.1.0 as current")
+  # A doc's table lists a replaced decision, or a removed path as if it were there.
+  list << Mutation.new(:decision, "D-0008 listed as binding", doc,
+                       ->(t) { t.sub(/^(\| D-0011 \|)/, "| D-0008 | Ruby is pinned to 4.0.10 (security fixes). |\n\\1") },
+                       :design, "lists D-0008 as binding")
+  Design::REMOVED.each do |p|
+    list << Mutation.new(:removed, "#{p} said to be there", docs.first, ->(t) { t + "\nSee `#{p}` for the details.\n" },
+                         :design, "names #{p}, which was removed")
+  end
   list
 end
 
@@ -188,8 +208,16 @@ def part3(tmp)
     design = File.join(dir, "docs/design/rws-design.md")
     old = File.join(dir, "docs/design/rax-design.md")
     FileUtils.cp(old, design) if !File.exist?(design) && File.exist?(old) # the design before the rename
+    date = git("log", "-1", "--format=%ad", "--date=short", rev).strip
     got = Design::Check.paths(dir) + Design::Check.sections(dir) + Evidence.send(:cited_missing, dir)
-    { rev: rev[0, 7], date: git("log", "-1", "--format=%ad", "--date=short", rev).strip, reported: got }
+    if ENV["RUN"]
+      # The decisions as they stood that day: a decision made later does not yet replace anything.
+      all = Decisions.instance_variable_get(:@all)
+      Decisions.instance_variable_set(:@all, all.select { _1.date <= date })
+      got += Design::Check.state(dir) + Design::Check.decisions(dir)
+      Decisions.instance_variable_set(:@all, all)
+    end
+    { rev: rev[0, 7], date:, reported: got }
   end
 end
 

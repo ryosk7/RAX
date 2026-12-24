@@ -1,0 +1,2082 @@
+[
+  {
+    "kind": "path",
+    "what": ".github/workflows/verify.yml moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:454 names .github/workflows/verify.yml, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": ".ruby-version moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:35 names .ruby-version, which does not exist",
+      "design: paths: docs/design/rws-design.md:34 names .ruby-version, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:151 names .ruby-version, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:152 names .ruby-version, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": ".rws/decisions.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:14 names .rws/decisions.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:19 names .rws/decisions.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": ".rws/design.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:20 names .rws/design.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:36 names .rws/design.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:225 names .rws/design.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:335 names .rws/design.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": ".rws/evidence.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:11 names .rws/evidence.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:43 names .rws/evidence.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": ".rws/history.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:12 names .rws/history.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "agents/lib/rws/agent/handoff.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_HANDOFF_LIMIT: in the facts, not in the code",
+      "design: paths: docs/design/ruby-feature.md:88 names agents/lib/rws/agent/handoff.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "agents/lib/rws/agent/hook.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:87 names agents/lib/rws/agent/hook.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "agents/lib/rws/agent/observation.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:272 names agents/lib/rws/agent/observation.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:77 names agents/lib/rws/agent/observation.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:89 names agents/lib/rws/agent/observation.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "agents/lib/rws/agent/setup.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:86 names agents/lib/rws/agent/setup.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "agents/lib/rws/extension.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:35 names agents/lib/rws/extension.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:85 names agents/lib/rws/extension.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:125 names agents/lib/rws/extension.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "bin/rws moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:22 names bin/rws, which does not exist",
+      "design: paths: README.md:42 names bin/rws, which does not exist",
+      "design: paths: docs/design/rws-design.md:127 names bin/rws, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:118 names bin/rws, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:132 names bin/rws, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:151 names bin/rws, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:153 names bin/rws, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "box/build-ruby moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:21 names box/build-ruby, which does not exist",
+      "design: paths: docs/design/rws-design.md:55 names box/build-ruby, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:151 names box/build-ruby, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:152 names box/build-ruby, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/exe/rws moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:123 names core/exe/rws, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:68 names core/exe/rws, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:116 names core/exe/rws, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/guest/code.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:205 names core/guest/code.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:58 names core/guest/code.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/guest/driver.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: frames: boot: no such frame in the code",
+      "design: frames: result: no such frame in the code",
+      "design: frames: loaded: no such frame in the code",
+      "design: frames: restored: no such frame in the code",
+      "design: frames: unknown: no such frame in the code",
+      "design: paths: docs/design/rws-design.md:205 names core/guest/driver.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:57 names core/guest/driver.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/analysis.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:63 names core/lib/rws/analysis.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/cli.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: commands: ruby: no such command in the code",
+      "design: commands: undo: no such command in the code",
+      "design: commands: reset: no such command in the code",
+      "design: commands: stop: no such command in the code",
+      "design: commands: doctor: no such command in the code",
+      "design: commands: host: no such command in the code",
+      "design: commands: version: no such command in the code",
+      "design: env: RWS_HOST_IDLE_S: in the facts, not in the code",
+      "design: paths: docs/design/ruby-feature.md:67 names core/lib/rws/cli.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/doctor.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:65 names core/lib/rws/doctor.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/edits.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:61 names core/lib/rws/edits.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/guest.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:57 names core/lib/rws/guest.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/host.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:59 names core/lib/rws/host.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/limits.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:62 names core/lib/rws/limits.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/result.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:56 names core/lib/rws/result.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/ruby_install.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:64 names core/lib/rws/ruby_install.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/session.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: frames: load: no such frame in the code",
+      "design: frames: restore: no such frame in the code",
+      "design: records: session_open: no such record in the code",
+      "design: records: guest_start: no such record in the code",
+      "design: records: knowledge_load: no such record in the code",
+      "design: records: turn_begin: no such record in the code",
+      "design: records: turn_edits: no such record in the code",
+      "design: records: turn_end: no such record in the code",
+      "design: records: turn_killed: no such record in the code",
+      "design: records: turn_undone: no such record in the code",
+      "design: records: session_reset: no such record in the code",
+      "design: paths: docs/design/ruby-feature.md:55 names core/lib/rws/session.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/store.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:60 names core/lib/rws/store.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "core/lib/rws/terminal.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:66 names core/lib/rws/terminal.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "docs/design/evidence.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:11 names docs/design/evidence.md, which does not exist",
+      "design: paths: docs/design/rws-design.md:46 names docs/design/evidence.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "docs/design/rax-next.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:23 names docs/design/rax-next.md, which does not exist",
+      "design: paths: box/README.md:3 names docs/design/rax-next.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "docs/design/ruby-core-proposals.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:6 names docs/design/ruby-core-proposals.md, which does not exist",
+      "design: paths: box/README.md:6 names docs/design/ruby-core-proposals.md, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:36 names docs/design/ruby-core-proposals.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "docs/research/cruby-harness-features.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:47 names docs/research/cruby-harness-features.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "docs/roadmaps/core.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: AGENTS.md:24 names docs/roadmaps/core.md, which does not exist",
+      "design: paths: docs/design/rws-design.md:471 names docs/roadmaps/core.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "experiments/box-probe/probe-results.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: box/README.md:36 names experiments/box-probe/probe-results.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "experiments/g5p/results.md moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:46 names experiments/g5p/results.md, which does not exist",
+      "design: paths: docs/design/rws-design.md:48 names experiments/g5p/results.md, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "test/agents/codex_shell_test.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:68 names test/agents/codex_shell_test.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:453 names test/agents/codex_shell_test.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "test/agents/session_test.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:70 names test/agents/session_test.rb, which does not exist",
+      "design: paths: docs/design/rws-design.md:170 names test/agents/session_test.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:134 names test/agents/session_test.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "test/core/host_test.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/rws-design.md:68 names test/core/host_test.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "test/core/layers_test.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:117 names test/core/layers_test.rb, which does not exist",
+      "design: paths: docs/design/ruby-feature.md:127 names test/core/layers_test.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "path",
+    "what": "test/guest/session_result_test.rb moved away",
+    "applied": true,
+    "reported": [
+      "design: paths: docs/design/ruby-feature.md:133 names test/guest/session_result_test.rb, which does not exist"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:82 ruby renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: boot: field ruby_x is not in the facts",
+      "design: frames: boot: field ruby is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:82 platform renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: boot: field platform_x is not in the facts",
+      "design: frames: boot: field platform is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:462 turn renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: result: field turn_x is not in the facts",
+      "design: frames: result: field turn is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:462 status renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: result: field status_x is not in the facts",
+      "design: frames: result: field status is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:462 value renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: result: field value_x is not in the facts",
+      "design: frames: result: field value is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:462 error renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: result: field error_x is not in the facts",
+      "design: frames: result: field error is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:508 loaded renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: loaded: field loaded_x is not in the facts",
+      "design: frames: loaded: field loaded is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:508 errors renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: loaded: field errors_x is not in the facts",
+      "design: frames: loaded: field errors is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:508 ms renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: loaded: field ms_x is not in the facts",
+      "design: frames: loaded: field ms is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:528 failed renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: restored: field failed_x is not in the facts",
+      "design: frames: restored: field failed is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:528 what renamed",
+    "applied": true,
+    "reported": [],
+    "found": false
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:528 error renamed",
+    "applied": true,
+    "reported": [],
+    "found": false
+  },
+  {
+    "kind": "frame",
+    "what": "core/guest/driver.rb:545 request renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: unknown: field request_x is not in the facts",
+      "design: frames: unknown: field request is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:211 files renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: load: field files_x is not in the facts",
+      "design: frames: load: field files is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:211 soft_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: load: field soft_ms_x is not in the facts",
+      "design: frames: load: field soft_ms is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:242 kept renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: restore: field kept_x is not in the facts",
+      "design: frames: restore: field kept is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:242 snapshot renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: restore: field snapshot_x is not in the facts",
+      "design: frames: restore: field snapshot is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:298 turn renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field turn_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:298 code renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field code_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:298 soft_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field soft_ms_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/session.rb:298 value_chars renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field value_chars_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/doctor.rb:58 turn renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field turn_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/doctor.rb:58 code renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field code_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/doctor.rb:58 soft_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field soft_ms_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "frame",
+    "what": "core/lib/rws/doctor.rb:58 value_chars renamed",
+    "applied": true,
+    "reported": [
+      "design: frames: run: field value_chars_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:52 project renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_open: field project_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:52 ruby renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_open: field ruby_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:52 platform renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_open: field platform_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:77 project renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_open: field project_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:77 ruby renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_open: field ruby_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:77 platform renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_open: field platform_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:79 archive renamed",
+    "applied": true,
+    "reported": [
+      "design: records: session_reset: field archive_x is not in the facts",
+      "design: records: session_reset: field archive is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:110 turn renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_undone: field turn_x is not in the facts",
+      "design: records: turn_undone: field turn is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:110 restored renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_undone: field restored_x is not in the facts",
+      "design: records: turn_undone: field restored is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:110 problems renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_undone: field problems_x is not in the facts",
+      "design: records: turn_undone: field problems is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:221 loaded renamed",
+    "applied": true,
+    "reported": [
+      "design: records: knowledge_load: field loaded_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:221 errors renamed",
+    "applied": true,
+    "reported": [
+      "design: records: knowledge_load: field errors_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:226 loaded renamed",
+    "applied": true,
+    "reported": [
+      "design: records: knowledge_load: field loaded_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:226 errors renamed",
+    "applied": true,
+    "reported": [
+      "design: records: knowledge_load: field errors_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:238 reason renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field reason_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:238 boot_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field boot_ms_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:238 restore_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field restore_ms_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:238 failed renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field failed_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:249 reason renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field reason_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:249 boot_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field boot_ms_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:249 restore_ms renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field restore_ms_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:249 failed renamed",
+    "applied": true,
+    "reported": [
+      "design: records: guest_start: field failed_x is not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:297 turn renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_begin: field turn_x is not in the facts",
+      "design: records: turn_begin: field turn is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:297 code_ref renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_begin: field code_ref_x is not in the facts",
+      "design: records: turn_begin: field code_ref is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:418 turn renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_killed: field turn_x is not in the facts",
+      "design: records: turn_killed: field turn is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:418 limit renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_killed: field limit_x is not in the facts",
+      "design: records: turn_killed: field limit is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/session.rb:418 output_ref renamed",
+    "applied": true,
+    "reported": [
+      "design: records: turn_killed: field output_ref_x is not in the facts",
+      "design: records: turn_killed: field output_ref is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/journal.rb:68 at_n renamed",
+    "applied": true,
+    "reported": [
+      "design: records: tail_truncated: field at_n_x is not in the facts",
+      "design: records: tail_truncated: field at_n is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "record",
+    "what": "core/lib/rws/journal.rb:68 bytes renamed",
+    "applied": true,
+    "reported": [
+      "design: records: tail_truncated: field bytes_x is not in the facts",
+      "design: records: tail_truncated: field bytes is not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "ruby taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: ruby: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "undo taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: undo: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "reset taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: reset: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "stop taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: stop: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "doctor taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: doctor: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "host taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: host: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "version taken out of COMMANDS",
+    "applied": true,
+    "reported": [
+      "design: commands: version: no such command in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "a command added",
+    "applied": true,
+    "reported": [
+      "design: commands: extra: a command in the code, not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "setup renamed",
+    "applied": true,
+    "reported": [
+      "design: commands: setup: no such command in the code",
+      "design: commands: setup2: a command in the code, not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "command",
+    "what": "hook renamed",
+    "applied": true,
+    "reported": [
+      "design: commands: hook: no such command in the code",
+      "design: commands: hook2: a command in the code, not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_HOME renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_HOME: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_RUBY renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_RUBY: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_HOST_IDLE_S renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_HOST_IDLE_S: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_HANDOFF_LIMIT renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_HANDOFF_LIMIT: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_BOX_RUBY renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_BOX_RUBY: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_BOX_STOP_AFTER renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_BOX_STOP_AFTER: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_BOX_MEASURE_IDLE renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_BOX_MEASURE_IDLE: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_PROBE renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_PROBE: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "RWS_OWN renamed",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_OWN: in the facts, not in the code"
+    ],
+    "found": true
+  },
+  {
+    "kind": "env",
+    "what": "a variable added",
+    "applied": true,
+    "reported": [
+      "design: env: RWS_ADDED: read by the code, not in the facts"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 10.1 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: agents/lib/rws/agent/hook.rb:10 cites design 10.1, which is no section",
+      "design: sections: bin/rws:2 cites design 10.1, which is no section",
+      "design: sections: core/guest/driver.rb:212 cites design 10.1, which is no section",
+      "design: sections: core/lib/rws/doctor.rb:9 cites design 10.1, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 7.4 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: agents/lib/rws/agent/observation.rb:8 cites design 7.4, which is no section",
+      "design: sections: core/guest/driver.rb:302 cites design 7.4, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 8.4 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: agents/lib/rws/agent/observation.rb:201 cites design 8.4, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 6 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:3 cites design 6, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 3.2 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:6 cites design 3.2, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 4 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:8 cites design 4, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 7.3 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:11 cites design 7.3, which is no section",
+      "design: sections: core/lib/rws/limits.rb:6 cites design 7.3, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 6.1 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:17 cites design 6.1, which is no section",
+      "design: sections: core/lib/rws/guest.rb:43 cites design 6.1, which is no section",
+      "design: sections: core/lib/rws/ruby_install.rb:7 cites design 6.1, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 11 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:80 cites design 11, which is no section",
+      "design: sections: core/lib/rws/guest.rb:16 cites design 11, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 7.2 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:113 cites design 7.2, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 8.5 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/guest/driver.rb:471 cites design 8.5, which is no section",
+      "design: sections: core/lib/rws/store.rb:69 cites design 8.5, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 3.3 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/analysis.rb:6 cites design 3.3, which is no section",
+      "design: sections: core/lib/rws/session.rb:18 cites design 3.3, which is no section",
+      "design: sections: core/lib/rws/session.rb:59 cites design 3.3, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 8.2 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/blob_store.rb:7 cites design 8.2, which is no section",
+      "design: sections: core/lib/rws/canonical_json.rb:6 cites design 8.2, which is no section",
+      "design: sections: core/lib/rws/journal.rb:15 cites design 8.2, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 8.1 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/blob_store.rb:10 cites design 8.1, which is no section",
+      "design: sections: core/lib/rws/store.rb:9 cites design 8.1, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 10 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/cli.rb:6 cites design 10, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 6.2 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/guest.rb:236 cites design 6.2, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 8.6 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/journal.rb:39 cites design 8.6, which is no section",
+      "design: sections: core/lib/rws/session.rb:20 cites design 8.6, which is no section",
+      "design: sections: core/lib/rws/store.rb:122 cites design 8.6, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "section",
+    "what": "section 8.7 renumbered",
+    "applied": true,
+    "reported": [
+      "design: sections: core/lib/rws/session.rb:64 cites design 8.7, which is no section"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "s9: 5.2% becomes 5.3%",
+    "applied": true,
+    "reported": [
+      "evidence: s9: 5.2% does not stand in experiments/s9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "s9: 48,702 becomes 48,703",
+    "applied": true,
+    "reported": [
+      "evidence: s9: 48,702 does not stand in experiments/s9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "s9: 51,393 becomes 51,394",
+    "applied": true,
+    "reported": [
+      "evidence: s9: 51,393 does not stand in experiments/s9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c8: 53.8% becomes 53.9%",
+    "applied": true,
+    "reported": [
+      "evidence: c8: 53.8% does not stand in experiments/c8/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c8: 23,725 becomes 23,726",
+    "applied": true,
+    "reported": [
+      "evidence: c8: 23,725 does not stand in experiments/c8/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c8: 51,393 becomes 51,394",
+    "applied": true,
+    "reported": [
+      "evidence: c8: 51,393 does not stand in experiments/c8/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c9: 6.0% becomes 6.1%",
+    "applied": true,
+    "reported": [
+      "evidence: c9: 6.0% does not stand in experiments/c9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c9: 12.1% becomes 12.2%",
+    "applied": true,
+    "reported": [
+      "evidence: c9: 12.1% does not stand in experiments/c9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c10: 92.7% becomes 92.8%",
+    "applied": true,
+    "reported": [
+      "evidence: c10: 92.7% does not stand in experiments/c10/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "c10: 74.6% becomes 74.7%",
+    "applied": true,
+    "reported": [
+      "evidence: c10: 74.6% does not stand in experiments/c10/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "g5p-mcp: 16.1% becomes 16.2%",
+    "applied": true,
+    "reported": [
+      "evidence: g5p-mcp: 16.1% does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "g5p-mcp: 58.6% becomes 58.7%",
+    "applied": true,
+    "reported": [
+      "evidence: g5p-mcp: 58.6% does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "g5p-mcp: 25.6% becomes 25.7%",
+    "applied": true,
+    "reported": [
+      "evidence: g5p-mcp: 25.6% does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "G5': -12.0% becomes -12.1%",
+    "applied": true,
+    "reported": [
+      "evidence: G5': -12.0% does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "G5': -32.4% tokens, -33.3% cost becomes -32.4% tokens, -33.4% cost",
+    "applied": true,
+    "reported": [
+      "evidence: G5': -32.4% tokens, -33.3% cost does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "G5': 18/18 becomes 18/19",
+    "applied": true,
+    "reported": [
+      "evidence: G5': 18/18 does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "g5p-code: 64,732 becomes 64,733",
+    "applied": true,
+    "reported": [
+      "evidence: g5p-code: 64,732 does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "g5p-code: 69,661 becomes 69,662",
+    "applied": true,
+    "reported": [
+      "evidence: g5p-code: 69,661 does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "kb: 0.638 becomes 0.639",
+    "applied": true,
+    "reported": [
+      "evidence: kb: 0.638 does not stand in experiments/kb/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "kb: 0.650 becomes 0.651",
+    "applied": true,
+    "reported": [
+      "evidence: kb: 0.650 does not stand in experiments/kb/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "kb: 0.654 becomes 0.655",
+    "applied": true,
+    "reported": [
+      "evidence: kb: 0.654 does not stand in experiments/kb/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-compaction: 12.41 becomes 12.42",
+    "applied": true,
+    "reported": [
+      "evidence: long-compaction: 12.41 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-compaction: 5.91 becomes 5.92",
+    "applied": true,
+    "reported": [
+      "evidence: long-compaction: 5.91 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-compaction: 2.70 becomes 2.71",
+    "applied": true,
+    "reported": [
+      "evidence: long-compaction: 2.70 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-calls: 2.62 becomes 2.63",
+    "applied": true,
+    "reported": [
+      "evidence: long-calls: 2.62 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-calls: 2.41 becomes 2.42",
+    "applied": true,
+    "reported": [
+      "evidence: long-compaction: 12.41 does not stand in experiments/long/results.md",
+      "evidence: long-calls: 2.41 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-replace: 5.01 becomes 5.02",
+    "applied": true,
+    "reported": [
+      "evidence: long-replace: 5.01 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-replace: 5.73 becomes 5.74",
+    "applied": true,
+    "reported": [
+      "evidence: long-replace: 5.73 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "long-replace: 6.80 becomes 6.81",
+    "applied": true,
+    "reported": [
+      "evidence: long-replace: 6.80 does not stand in experiments/long/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "macos-probe: 33 PASS, 1 FAIL becomes 33 PASS, 2 FAIL",
+    "applied": true,
+    "reported": [
+      "evidence: macos-probe: 33 PASS, 1 FAIL does not stand in experiments/macos/RESULTS.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "subset-interpreter: 5.2% becomes 5.3%",
+    "applied": true,
+    "reported": [
+      "history: subset-interpreter: \"5.2%\" does not stand in experiments/s9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "own-agent-loop: 92.7% becomes 92.8%",
+    "applied": true,
+    "reported": [
+      "history: own-agent-loop: \"92.7%\" does not stand in experiments/c10/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "mcp-plugin: 58.6% becomes 58.7%",
+    "applied": true,
+    "reported": [
+      "history: mcp-plugin: \"58.6%\" does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "early-compaction: 2.2 to 4.6 times becomes 2.2 to 4.7 times",
+    "applied": true,
+    "reported": [
+      "history: early-compaction: \"2.2 to 4.6 times\" does not stand in docs/design/rax-memory.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "session-map: median ratio P/A of 1.07 becomes median ratio P/A of 1.08",
+    "applied": true,
+    "reported": [
+      "history: session-map: \"median ratio P/A of 1.07\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "late-map: median ratio 1.06 becomes median ratio 1.07",
+    "applied": true,
+    "reported": [
+      "history: late-map: \"median ratio 1.06\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "forced-ruby: (+18%) becomes (+19%)",
+    "applied": true,
+    "reported": [
+      "history: forced-ruby: \"(+18%)\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "fold-steps: total -3% becomes total -4%",
+    "applied": true,
+    "reported": [
+      "history: fold-steps: \"total -3%\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "result-stash-hook: H lower in 5 of 18, median 1.07 becomes H lower in 5 of 18, median 1.08",
+    "applied": true,
+    "reported": [
+      "history: result-stash-hook: \"H lower in 5 of 18, median 1.07\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "delegate: D lower in 0 of 18, median 1.99 becomes D lower in 0 of 18, median 1.90",
+    "applied": true,
+    "reported": [
+      "history: delegate: \"D lower in 0 of 18, median 1.99\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "handoff: R lower in 0 of 8, median 1.22 becomes R lower in 0 of 8, median 1.23",
+    "applied": true,
+    "reported": [
+      "history: handoff: \"R lower in 0 of 8, median 1.22\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "handoff: Q lower in 7 of 8, median 0.46 becomes Q lower in 7 of 8, median 0.47",
+    "applied": true,
+    "reported": [
+      "history: handoff: \"Q lower in 7 of 8, median 0.46\" does not stand in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "knowledge-as-ruby-lookup: 0.654 becomes 0.655",
+    "applied": true,
+    "reported": [
+      "history: knowledge-as-ruby-lookup: \"0.654\" does not stand in experiments/kb/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "number",
+    "what": "code-queries: 69,661 becomes 69,662",
+    "applied": true,
+    "reported": [
+      "history: code-queries: \"69,661\" does not stand in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "subset-interpreter: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: subset-interpreter: no heading \"# S9 results\" in experiments/s9/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "os-sandbox-guest: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: os-sandbox-guest: no heading \"## Summary\" in experiments/macos/RESULTS.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "own-agent-loop: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: own-agent-loop: no heading \"## What the comparison measures\" in experiments/c10/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "mcp-plugin: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: mcp-plugin: no heading \"## Codex: G5' does not hold\" in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "early-compaction: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: early-compaction: no heading \"# RAX memory: the session in place of the context\" in docs/design/rax-memory.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "session-replace: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: session-replace: no heading \"## 10. The context replaced, not compacted\" in docs/design/rax-memory.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "fewer-calls-guide: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: fewer-calls-guide: no heading \"# Fewer model calls: what RAX adds to cut the cost of agent work\" in docs/design/fewer-calls.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "traced-rerun: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: traced-rerun: no heading \"## 5. The free check before the paired runs, and the result\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "session-map: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: session-map: no heading \"## 6. Less reading and searching: the map at session start\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "late-map: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: late-map: no heading \"## 8. The late map on new tasks, all at once\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "forced-ruby: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: forced-ruby: no heading \"## 10. Ruby made the way, and the reading half alone\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "reading-instruction: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: reading-instruction: no heading \"## 15. A CLAUDE.md of any kind makes a run cheaper\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "fold-steps: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: fold-steps: no heading \"## 17. Does running the steps together pay, before building a way to do it in Ruby\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "result-stash-hook: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: result-stash-hook: no heading \"## 25. Review tasks, where the agent reads files whole\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "delegate: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: delegate: no heading \"## 27. The middle of a turn in a fresh context\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "handoff: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: handoff: no heading \"## 33. The measure fixed, and every session experiment judged again in dollars\" in docs/design/ruby-behind.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "knowledge-as-ruby-lookup: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: knowledge-as-ruby-lookup: no heading \"## What the agent ran in Ruby, and a second try\" in experiments/kb/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "heading",
+    "what": "code-queries: its heading renamed",
+    "applied": true,
+    "reported": [
+      "history: code-queries: no heading \"## The guest's Code queries (Prism), one run each\" in experiments/g5p/results.md"
+    ],
+    "found": true
+  },
+  {
+    "kind": "citation",
+    "what": "README.md cites E99",
+    "applied": true,
+    "reported": [
+      "evidence: README.md:65 cites E99, which is no evidence"
+    ],
+    "found": true
+  },
+  {
+    "kind": "citation",
+    "what": "AGENTS.md cites E99",
+    "applied": true,
+    "reported": [
+      "evidence: AGENTS.md:56 cites E99, which is no evidence"
+    ],
+    "found": true
+  },
+  {
+    "kind": "citation",
+    "what": "CLAUDE.md cites E99",
+    "applied": true,
+    "reported": [
+      "evidence: CLAUDE.md:17 cites E99, which is no evidence"
+    ],
+    "found": true
+  },
+  {
+    "kind": "citation",
+    "what": "box/README.md cites E99",
+    "applied": true,
+    "reported": [
+      "evidence: box/README.md:113 cites E99, which is no evidence"
+    ],
+    "found": true
+  },
+  {
+    "kind": "citation",
+    "what": "docs/design/rws-design.md cites E99",
+    "applied": true,
+    "reported": [
+      "evidence: docs/design/rws-design.md:487 cites E99, which is no evidence"
+    ],
+    "found": true
+  },
+  {
+    "kind": "citation",
+    "what": "docs/design/ruby-feature.md cites E99",
+    "applied": true,
+    "reported": [
+      "evidence: docs/design/ruby-feature.md:159 cites E99, which is no evidence"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "README.md says Ruby 4.0.10",
+    "applied": true,
+    "reported": [
+      "design: state: README.md:65 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "README.md says rax-box",
+    "applied": true,
+    "reported": [
+      "design: state: README.md:65 names the branch rax-box as current; box/build-ruby builds rws-master"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "AGENTS.md says Ruby 4.0.10",
+    "applied": true,
+    "reported": [
+      "design: state: AGENTS.md:56 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "AGENTS.md says rax-box",
+    "applied": true,
+    "reported": [
+      "design: state: AGENTS.md:56 names the branch rax-box as current; box/build-ruby builds rws-master"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "CLAUDE.md says Ruby 4.0.10",
+    "applied": true,
+    "reported": [
+      "design: state: CLAUDE.md:17 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "CLAUDE.md says rax-box",
+    "applied": true,
+    "reported": [
+      "design: state: CLAUDE.md:17 names the branch rax-box as current; box/build-ruby builds rws-master"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "box/README.md says Ruby 4.0.10",
+    "applied": true,
+    "reported": [
+      "design: state: box/README.md:113 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "box/README.md says rax-box",
+    "applied": true,
+    "reported": [
+      "design: state: box/README.md:113 names the branch rax-box as current; box/build-ruby builds rws-master"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "docs/design/rws-design.md says Ruby 4.0.10",
+    "applied": true,
+    "reported": [
+      "design: state: docs/design/rws-design.md:487 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "docs/design/rws-design.md says rax-box",
+    "applied": true,
+    "reported": [
+      "design: state: docs/design/rws-design.md:487 names the branch rax-box as current; box/build-ruby builds rws-master"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "docs/design/ruby-feature.md says Ruby 4.0.10",
+    "applied": true,
+    "reported": [
+      "design: state: docs/design/ruby-feature.md:159 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": "docs/design/ruby-feature.md says rax-box",
+    "applied": true,
+    "reported": [
+      "design: state: docs/design/ruby-feature.md:159 names the branch rax-box as current; box/build-ruby builds rws-master"
+    ],
+    "found": true
+  },
+  {
+    "kind": "state",
+    "what": ".ruby-version moves on",
+    "applied": true,
+    "reported": [],
+    "found": false
+  },
+  {
+    "kind": "decision",
+    "what": "D-0008 listed as binding",
+    "applied": true,
+    "reported": [
+      "design: state: docs/design/rws-design.md:24 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "design: decisions: docs/design/rws-design.md:24 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ],
+    "found": true
+  },
+  {
+    "kind": "removed",
+    "what": "core/lib/rax/http_transport.rb said to be there",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:65 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so"
+    ],
+    "found": true
+  },
+  {
+    "kind": "removed",
+    "what": "core/lib/rax/sse.rb said to be there",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:65 names core/lib/rax/sse.rb, which was removed, on a line that does not say so"
+    ],
+    "found": true
+  },
+  {
+    "kind": "removed",
+    "what": "core/lib/rws/http_transport.rb said to be there",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:65 names core/lib/rws/http_transport.rb, which was removed, on a line that does not say so"
+    ],
+    "found": true
+  },
+  {
+    "kind": "removed",
+    "what": "core/lib/rws/sse.rb said to be there",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:65 names core/lib/rws/sse.rb, which was removed, on a line that does not say so"
+    ],
+    "found": true
+  },
+  {
+    "kind": "removed",
+    "what": "test/fixtures/openai_compatible said to be there",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:65 names test/fixtures/openai_compatible, which was removed, on a line that does not say so"
+    ],
+    "found": true
+  },
+  {
+    "kind": "removed",
+    "what": "core/lib/rws/mcp.rb said to be there",
+    "applied": true,
+    "reported": [
+      "design: paths: README.md:65 names core/lib/rws/mcp.rb, which was removed, on a line that does not say so"
+    ],
+    "found": true
+  }
+]

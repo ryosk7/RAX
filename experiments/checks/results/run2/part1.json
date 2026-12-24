@@ -1,0 +1,565 @@
+{
+  "hunks": [
+    {
+      "n": 1,
+      "file": "AGENTS.md",
+      "from": 18,
+      "to": 19,
+      "kind": "prose",
+      "what": "AGENTS.md says the current work is section 8 (status)",
+      "reported": []
+    },
+    {
+      "n": 2,
+      "file": "CLAUDE.md",
+      "from": 7,
+      "to": 8,
+      "kind": "prose",
+      "what": "CLAUDE.md names Prism, which is Ruby::Prism in a box (API name)",
+      "reported": []
+    },
+    {
+      "n": 3,
+      "file": "Makefile",
+      "from": 8,
+      "to": 9,
+      "kind": "prose",
+      "what": "Makefile says verify runs the escape suite (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 4,
+      "file": "box/README.md",
+      "from": 15,
+      "to": 15,
+      "kind": "prose",
+      "what": "box/README.md names B1-B5, the suite has B6 (count)",
+      "reported": []
+    },
+    {
+      "n": 5,
+      "file": "box/README.md",
+      "from": 96,
+      "to": 96,
+      "kind": "prose",
+      "what": "box/README.md misses that master shares Ruby::Prism (omission)",
+      "reported": []
+    },
+    {
+      "n": 6,
+      "file": "core/guest/driver.rb",
+      "from": 80,
+      "to": 80,
+      "kind": "prose",
+      "what": "driver.rb cites design 11 T8 for what is T7 (a section that exists, the wrong one)",
+      "reported": []
+    },
+    {
+      "n": 7,
+      "file": "docs/design/ruby-core-proposals.md",
+      "from": 3,
+      "to": 3,
+      "kind": "prose",
+      "what": "proposals: box/build-ruby builds rax-box (branch)",
+      "reported": []
+    },
+    {
+      "n": 8,
+      "file": "docs/design/ruby-core-proposals.md",
+      "from": 270,
+      "to": 271,
+      "kind": "prose",
+      "what": "proposals: 39 commits, there are 40 (count)",
+      "reported": []
+    },
+    {
+      "n": 9,
+      "file": "docs/design/ruby-feature.md",
+      "from": 3,
+      "to": 3,
+      "kind": "prose",
+      "what": "ruby-feature.md status: nothing built yet (status)",
+      "reported": []
+    },
+    {
+      "n": 10,
+      "file": "docs/design/ruby-feature.md",
+      "from": 19,
+      "to": 19,
+      "kind": "prose",
+      "what": "ruby-feature.md: the rax-box patches (branch)",
+      "reported": [
+        "design: state: docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rws-master"
+      ]
+    },
+    {
+      "n": 11,
+      "file": "docs/design/ruby-feature.md",
+      "from": 34,
+      "to": 34,
+      "kind": "prose",
+      "what": "ruby-feature.md: 28 commits on v4.0.10 (count, branch)",
+      "reported": [
+        "design: state: docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+      ]
+    },
+    {
+      "n": 12,
+      "file": "docs/design/ruby-feature.md",
+      "from": 39,
+      "to": 39,
+      "kind": "prose",
+      "what": "ruby-feature.md: commit 13b198a is not on rws-master (commit id)",
+      "reported": []
+    },
+    {
+      "n": 13,
+      "file": "docs/design/ruby-feature.md",
+      "from": 41,
+      "to": 42,
+      "kind": "prose",
+      "what": "ruby-feature.md: proposals exist only as one branch (status)",
+      "reported": []
+    },
+    {
+      "n": 14,
+      "file": "docs/design/ruby-feature.md",
+      "from": 72,
+      "to": 77,
+      "kind": "path",
+      "what": "ruby-feature.md: core/lib/rws/observation.rb, now in agents/ (and the name is open)",
+      "reported": [
+        "design: paths: docs/design/ruby-feature.md:72 names core/lib/rws/observation.rb, which does not exist"
+      ]
+    },
+    {
+      "n": 15,
+      "file": "docs/design/ruby-feature.md",
+      "from": 95,
+      "to": 96,
+      "kind": "path",
+      "what": "ruby-feature.md: core/lib/rws/http_transport.rb and sse.rb, removed (and rws run)",
+      "reported": [
+        "design: paths: docs/design/ruby-feature.md:95 names core/lib/rws/http_transport.rb, which was removed, on a line that does not say so",
+        "design: paths: docs/design/ruby-feature.md:95 names core/lib/rws/sse.rb, which was removed, on a line that does not say so"
+      ]
+    },
+    {
+      "n": 16,
+      "file": "docs/design/ruby-feature.md",
+      "from": 151,
+      "to": 152,
+      "kind": "prose",
+      "what": "ruby-feature.md: make verify runs the escape suite (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 17,
+      "file": "docs/design/rws-design.md",
+      "from": 4,
+      "to": 4,
+      "kind": "prose",
+      "what": "rws-design.md: CRuby 4.0.10 (version)",
+      "reported": [
+        "design: state: docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+      ]
+    },
+    {
+      "n": 18,
+      "file": "docs/design/rws-design.md",
+      "from": 23,
+      "to": 23,
+      "kind": "prose",
+      "what": "rws-design.md: D-0008 listed as binding, it is replaced (decision)",
+      "reported": [
+        "design: state: docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+        "design: decisions: docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+      ]
+    },
+    {
+      "n": 19,
+      "file": "docs/design/rws-design.md",
+      "from": 29,
+      "to": 29,
+      "kind": "prose",
+      "what": "rws-design.md: `rws run` for what was `rax run` (name)",
+      "reported": []
+    },
+    {
+      "n": 20,
+      "file": "docs/design/rws-design.md",
+      "from": 32,
+      "to": 32,
+      "kind": "prose",
+      "what": "rws-design.md: D-0029, D-0030, D-0033 missing (omission)",
+      "reported": []
+    },
+    {
+      "n": 21,
+      "file": "docs/design/rws-design.md",
+      "from": 51,
+      "to": 51,
+      "kind": "prose",
+      "what": "rws-design.md: the hook also lists .rws files (omission)",
+      "reported": []
+    },
+    {
+      "n": 22,
+      "file": "docs/design/rws-design.md",
+      "from": 61,
+      "to": 63,
+      "kind": "path",
+      "what": "rws-design.md goals: test/plugin/host_test.rb, test/guest/session_test.rb (and 4.0.10, loading)",
+      "reported": [
+        "design: paths: docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+        "design: paths: docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+        "design: state: docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0"
+      ]
+    },
+    {
+      "n": 23,
+      "file": "docs/design/rws-design.md",
+      "from": 91,
+      "to": 91,
+      "kind": "prose",
+      "what": "rws-design.md glossary: no Result, observation made by layer 3 (omission)",
+      "reported": []
+    },
+    {
+      "n": 24,
+      "file": "docs/design/rws-design.md",
+      "from": 100,
+      "to": 100,
+      "kind": "prose",
+      "what": "rws-design.md: the hook reads index.json only (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 25,
+      "file": "docs/design/rws-design.md",
+      "from": 103,
+      "to": 103,
+      "kind": "prose",
+      "what": "rws-design.md: host on 4.0.10 with rax-box (version, branch)",
+      "reported": [
+        "design: state: docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+        "design: state: docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rws-master"
+      ]
+    },
+    {
+      "n": 26,
+      "file": "docs/design/rws-design.md",
+      "from": 110,
+      "to": 110,
+      "kind": "prose",
+      "what": "rws-design.md: .so only from the standard library (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 27,
+      "file": "docs/design/rws-design.md",
+      "from": 114,
+      "to": 114,
+      "kind": "prose",
+      "what": "rws-design.md: the two layers not described (omission)",
+      "reported": []
+    },
+    {
+      "n": 28,
+      "file": "docs/design/rws-design.md",
+      "from": 124,
+      "to": 124,
+      "kind": "prose",
+      "what": "rws-design.md: LLM code can patch the driver, which is frozen (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 29,
+      "file": "docs/design/rws-design.md",
+      "from": 139,
+      "to": 139,
+      "kind": "prose",
+      "what": "rws-design.md: returns the observation, it returns a Result (wording)",
+      "reported": []
+    },
+    {
+      "n": 30,
+      "file": "docs/design/rws-design.md",
+      "from": 141,
+      "to": 141,
+      "kind": "prose",
+      "what": "rws-design.md: says so in the observation (wording)",
+      "reported": []
+    },
+    {
+      "n": 31,
+      "file": "docs/design/rws-design.md",
+      "from": 154,
+      "to": 154,
+      "kind": "path",
+      "what": "rws-design.md: test/guest/session_test.rb (moved to test/agents)",
+      "reported": [
+        "design: paths: docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist"
+      ]
+    },
+    {
+      "n": 32,
+      "file": "docs/design/rws-design.md",
+      "from": 158,
+      "to": 158,
+      "kind": "prose",
+      "what": "rws-design.md: Regexp.timeout set at boot, it is not (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 33,
+      "file": "docs/design/rws-design.md",
+      "from": 172,
+      "to": 172,
+      "kind": "prose",
+      "what": "rws-design.md: reads leave out Gem.path (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 34,
+      "file": "docs/design/rws-design.md",
+      "from": 176,
+      "to": 176,
+      "kind": "prose",
+      "what": "rws-design.md: require only from stdlib and .rws (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 35,
+      "file": "docs/design/rws-design.md",
+      "from": 190,
+      "to": 190,
+      "kind": "prose",
+      "what": "rws-design.md: code.rb not named at boot (omission)",
+      "reported": []
+    },
+    {
+      "n": 36,
+      "file": "docs/design/rws-design.md",
+      "from": 192,
+      "to": 192,
+      "kind": "prose",
+      "what": "rws-design.md: IO#write captured, it is IO#flush (API name)",
+      "reported": []
+    },
+    {
+      "n": 37,
+      "file": "docs/design/rws-design.md",
+      "from": 194,
+      "to": 195,
+      "kind": "prose",
+      "what": "rws-design.md: box/image required, Regexp.timeout set (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 38,
+      "file": "docs/design/rws-design.md",
+      "from": 198,
+      "to": 198,
+      "kind": "prose",
+      "what": "rws-design.md: boot replies version and platform only (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 39,
+      "file": "docs/design/rws-design.md",
+      "from": 210,
+      "to": 211,
+      "kind": "moved",
+      "what": "rws-design.md frames: boot and run fields",
+      "reported": []
+    },
+    {
+      "n": 40,
+      "file": "docs/design/rws-design.md",
+      "from": 213,
+      "to": 213,
+      "kind": "moved",
+      "what": "rws-design.md frames: load fields",
+      "reported": []
+    },
+    {
+      "n": 41,
+      "file": "docs/design/rws-design.md",
+      "from": 215,
+      "to": 215,
+      "kind": "moved",
+      "what": "rws-design.md frames: restore fields",
+      "reported": []
+    },
+    {
+      "n": 42,
+      "file": "docs/design/rws-design.md",
+      "from": 238,
+      "to": 239,
+      "kind": "prose",
+      "what": "rws-design.md: changed values listed under assigned (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 43,
+      "file": "docs/design/rws-design.md",
+      "from": 241,
+      "to": 241,
+      "kind": "prose",
+      "what": "rws-design.md: `not kept`, printed as `not kept across restarts` (output text)",
+      "reported": []
+    },
+    {
+      "n": 44,
+      "file": "docs/design/rws-design.md",
+      "from": 262,
+      "to": 262,
+      "kind": "prose",
+      "what": "rws-design.md: who makes the observation (omission)",
+      "reported": []
+    },
+    {
+      "n": 45,
+      "file": "docs/design/rws-design.md",
+      "from": 304,
+      "to": 304,
+      "kind": "prose",
+      "what": "rws-design.md store: hook.log missing (omission)",
+      "reported": []
+    },
+    {
+      "n": 46,
+      "file": "docs/design/rws-design.md",
+      "from": 325,
+      "to": 325,
+      "kind": "moved",
+      "what": "rws-design.md records: rax_version",
+      "reported": []
+    },
+    {
+      "n": 47,
+      "file": "docs/design/rws-design.md",
+      "from": 329,
+      "to": 329,
+      "kind": "moved",
+      "what": "rws-design.md records: turn_edits fields",
+      "reported": []
+    },
+    {
+      "n": 48,
+      "file": "docs/design/rws-design.md",
+      "from": 333,
+      "to": 333,
+      "kind": "moved",
+      "what": "rws-design.md records: tail_truncated missing",
+      "reported": []
+    },
+    {
+      "n": 49,
+      "file": "docs/design/rws-design.md",
+      "from": 347,
+      "to": 347,
+      "kind": "prose",
+      "what": "rws-design.md: restored in the background at host start (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 50,
+      "file": "docs/design/rws-design.md",
+      "from": 361,
+      "to": 362,
+      "kind": "prose",
+      "what": "rws-design.md: an ephemeral session works (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 51,
+      "file": "docs/design/rws-design.md",
+      "from": 385,
+      "to": 385,
+      "kind": "prose",
+      "what": "rws-design.md: print the observation (wording)",
+      "reported": []
+    },
+    {
+      "n": 52,
+      "file": "docs/design/rws-design.md",
+      "from": 389,
+      "to": 390,
+      "kind": "prose",
+      "what": "rws-design.md commands: the hook's reads, setup's layer (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 53,
+      "file": "docs/design/rws-design.md",
+      "from": 391,
+      "to": 391,
+      "kind": "moved",
+      "what": "rws-design.md commands: --handoff and hook user-prompt-submit missing",
+      "reported": []
+    },
+    {
+      "n": 54,
+      "file": "docs/design/rws-design.md",
+      "from": 393,
+      "to": 393,
+      "kind": "moved",
+      "what": "rws-design.md commands: version missing",
+      "reported": []
+    },
+    {
+      "n": 55,
+      "file": "docs/design/rws-design.md",
+      "from": 435,
+      "to": 435,
+      "kind": "prose",
+      "what": "rws-design.md T7: patches the driver (behaviour)",
+      "reported": []
+    },
+    {
+      "n": 56,
+      "file": "docs/design/rws-design.md",
+      "from": 439,
+      "to": 439,
+      "kind": "prose",
+      "what": "rws-design.md: pinned to 4.0.10 by D-0008, rax-box (version, decision)",
+      "reported": [
+        "design: state: docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+        "design: state: docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rws-master"
+      ]
+    },
+    {
+      "n": 57,
+      "file": "docs/design/rws-design.md",
+      "from": 459,
+      "to": 460,
+      "kind": "path",
+      "what": "rws-design.md tests: test/plugin/codex_shell_test.rb (and an idle-exit test that does not exist)",
+      "reported": [
+        "design: paths: docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist"
+      ]
+    }
+  ],
+  "outside": [],
+  "all": [
+    "design: paths: docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+    "design: paths: docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+    "design: paths: docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+    "design: paths: docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+    "design: paths: docs/design/ruby-feature.md:72 names core/lib/rws/observation.rb, which does not exist",
+    "design: paths: docs/design/ruby-feature.md:95 names core/lib/rws/http_transport.rb, which was removed, on a line that does not say so",
+    "design: paths: docs/design/ruby-feature.md:95 names core/lib/rws/sse.rb, which was removed, on a line that does not say so",
+    "design: state: docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+    "design: state: docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+    "design: state: docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+    "design: state: docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+    "design: state: docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rws-master",
+    "design: state: docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+    "design: state: docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rws-master",
+    "design: state: docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rws-master",
+    "design: state: docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+    "design: decisions: docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+  ]
+}

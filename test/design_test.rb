@@ -10,6 +10,7 @@ class DesignTest < Minitest::Test
   ROOT = File.expand_path("..", __dir__)
 
   def setup
+    load File.join(ROOT, ".rws", "decisions.rb") unless defined?(::Decisions)
     load File.join(ROOT, ".rws", "design.rb") unless defined?(::Design)
   end
 
@@ -60,6 +61,30 @@ class DesignTest < Minitest::Test
         "paths: README.md:1 names core/lib/rws/mcp.rb as removed, and it exists",
         "sections: core/lib/rws/session.rb:6 cites design 99.1, which is no section",
       ].each { assert_includes out, _1 }
+    end
+  end
+
+  def test_the_check_finds_an_old_ruby_branch_decision_and_removed_path
+    Dir.mktmpdir do |root|
+      write(root, ".ruby-version", "4.1.0\n")
+      write(root, "box/build-ruby", "git -C \"$src\" switch rws-master\n")
+      write(root, "AGENTS.md", <<~MD)
+        rws runs CRuby 4.0.10 from the `rax-box` branch.
+        The patches were made on v4.0.10 (the `rax-box` branch).
+        See `core/lib/rws/sse.rb` for the stream.
+        Removed in 20b0236: `core/lib/rws/sse.rb`.
+        A step's name, core/S3, and `Makefile`.
+      MD
+      write(root, "docs/design/rws-design.md", "| D-0008 | Ruby is pinned to 4.0.10 (security fixes). |\n")
+      out, = capture_io { Design.check(root) }
+      [
+        "state: AGENTS.md:1 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+        "state: AGENTS.md:1 names the branch rax-box as current; box/build-ruby builds rws-master",
+        "paths: AGENTS.md:3 names core/lib/rws/sse.rb, which was removed, on a line that does not say so",
+        "paths: AGENTS.md:5 names Makefile, which does not exist",
+        "decisions: docs/design/rws-design.md:1 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10",
+      ].each { assert_includes out, _1 }
+      refute_match(/AGENTS\.md:2 |AGENTS\.md:4 |core\/S3/, out)
     end
   end
 

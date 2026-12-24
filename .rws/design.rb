@@ -6,7 +6,8 @@
 #
 #   Design.frames, .records, .commands, .env    print one line each; Design.frame("run").fields is a Hash of meanings
 #   Design.check                                 facts against code, the paths the current docs name, the design
-#                                                sections the code cites
+#                                                sections the code cites, the Ruby version and CRuby branch the
+#                                                docs name as current, and the decisions their tables list
 #
 # docs/design/rws-design.md is the design's prose; where a table there would repeat a fact kept here, it points here.
 module Design
@@ -133,12 +134,22 @@ Env.new("RWS_OWN", "the escape suite: a value a box sets, to see whether its ENV
   # The docs that state the current design; Design.check checks the paths they name.
   CURRENT_DOCS = %w[README.md AGENTS.md CLAUDE.md box/README.md docs/design/rws-design.md
                     docs/design/ruby-feature.md].freeze
-# Names in the current docs that look like paths of this repository and are not, with what they are.
-NOT_PATHS = { "test/ruby/test_box.rb" => "CRuby's test of Ruby::Box, in the rws-master branch",
-              "box/image" => "the feature Ruby::Box::Image is required by" }.freeze
-# Paths a current doc names as removed: they must not come back.
-REMOVED = %w[core/lib/rax/http_transport.rb core/lib/rax/sse.rb core/lib/rws/http_transport.rb core/lib/rws/sse.rb
-             test/fixtures/openai_compatible core/lib/rws/mcp.rb].freeze
+  # Names in the current docs that look like paths of this repository and are not, with what they are.
+  NOT_PATHS = { "test/ruby/test_box.rb" => "CRuby's test of Ruby::Box, in the rws-master branch",
+                "box/image" => "the feature Ruby::Box::Image is required by" }.freeze
+  # Paths a current doc may name as removed, where the line or the one before says so (REMOVED_WORDS); they must not
+  # come back.
+  REMOVED = %w[core/lib/rax/http_transport.rb core/lib/rax/sse.rb core/lib/rws/http_transport.rb core/lib/rws/sse.rb
+               test/fixtures/openai_compatible core/lib/rws/mcp.rb].freeze
+  REMOVED_WORDS = /\b(?:remove|removed|removal|went|gone|deleted|no longer)\b/i
+  # Files at the top of the repository a doc may name; the paths check reads these names in backticks.
+  TOP_FILES = %w[Makefile Rakefile Gemfile .ruby-version].freeze
+
+  # What the repository runs on now: the Ruby of .ruby-version and the CRuby branch box/build-ruby builds. A current
+  # doc that names another Ruby version (after Ruby, CRuby, v or pinned to) or an earlier branch does so only on a
+  # line that places it in the past.
+  BRANCHES = /\brax-(?:box|master)\b/
+  PAST_WORDS = /\b(?:was|were|made|replaces|replaced|before|history|earlier|stock|measured|on rax-box)\b|\(Ruby \d/
   # Where the code says what it does: frames, records, commands and the design sections it cites are read here.
   CODE_GLOB = "{bin/*,core/**/*.rb,agents/**/*.rb,box/*.rb,box/build-ruby}"
 
@@ -153,7 +164,8 @@ REMOVED = %w[core/lib/rax/http_transport.rb core/lib/rax/sse.rb core/lib/rws/htt
     # Prints what it compared and each difference between the facts above and the project at root.
     def check(root = Dir.pwd)
       found = { "frames" => Check.frames(root), "records" => Check.records(root), "commands" => Check.commands(root),
-                "env" => Check.env(root), "paths" => Check.paths(root), "sections" => Check.sections(root) }
+                "env" => Check.env(root), "paths" => Check.paths(root), "sections" => Check.sections(root),
+                "state" => Check.state(root), "decisions" => Check.decisions(root) }
       all = found.flat_map { |what, list| list.map { "#{what}: #{_1}" } }
       puts "checked #{found.keys.join(', ')}: #{all.empty? ? 'no differences' : "#{all.size} differences"}"
       puts all
@@ -304,26 +316,68 @@ REMOVED = %w[core/lib/rax/http_transport.rb core/lib/rax/sse.rb core/lib/rws/htt
 
     TOP = %w[bin core agents test box docs experiments .rws .github].freeze
 
-    # Every path of the repository a current doc names, in backticks or bare, that does not exist. A path with a
-    # placeholder (<x>, *, ...) is checked up to it.
-    def paths(root)
+    # Each line of the current docs: the doc, the line number, the line and the line before it.
+    def doc_lines(root)
       CURRENT_DOCS.flat_map do |doc|
         file = File.join(root, doc)
-        next [] unless File.file?(file)
+        lines = File.file?(file) ? File.readlines(file) : []
+        lines.each_with_index.map { |line, i| [doc, i + 1, line, i.positive? ? lines[i - 1] : ""] }
+      end
+    end
 
-        File.read(file).each_line.with_index(1).flat_map do |line, n|
-          line.scan(%r{(?<![\w./~$-])((?:#{TOP.map { Regexp.escape(_1) }.join('|')})/[\w./<>*-]*)}).flatten.filter_map do |path|
-            path = path.sub(/[<*].*\z/, "").sub(/\.+\z/, "")
-            next if path.end_with?("/") && path.count("/") == 1 && TOP.include?(path.chomp("/"))
-next if NOT_PATHS.key?(path)
-if REMOVED.include?(path)
-  next File.exist?(File.join(root, path)) ? "#{doc}:#{n} names #{path} as removed, and it exists" : nil
-end
-next if File.exist?(File.join(root, path)) || Dir.glob("#{path}*", base: root).any?
+    PATH = %r{(?<![\w./~$-])((?:#{TOP.map { Regexp.escape(_1) }.join('|')})/[\w./<>*-]*)}
+    TOP_FILE = /`(#{TOP_FILES.map { Regexp.escape(_1) }.join('|')})`/
 
-            "#{doc}:#{n} names #{path}, which does not exist"
+    # Every path of the repository a current doc names, in backticks or bare, that does not exist. A path with a
+    # placeholder (<x>, *, ...) is checked up to it; a step's name such as core/S3 is no path.
+    def paths(root)
+      doc_lines(root).flat_map do |doc, n, line, before|
+        found = line.scan(PATH).flatten + line.scan(TOP_FILE).flatten
+        found.filter_map do |path|
+          path = path.sub(/[<*].*\z/, "").sub(/\.+\z/, "")
+          next if path.end_with?("/") && path.count("/") == 1 && TOP.include?(path.chomp("/"))
+          next if NOT_PATHS.key?(path) || path.match?(%r{\A\w+/[A-Z]+\d+\z})
+
+          exists = File.exist?(File.join(root, path)) || Dir.glob("#{path}*", base: root).any?
+          if REMOVED.include?(path)
+            next "#{doc}:#{n} names #{path} as removed, and it exists" if exists
+            said = (before + line).match?(REMOVED_WORDS)
+            next said ? nil : "#{doc}:#{n} names #{path}, which was removed, on a line that does not say so"
           end
+          "#{doc}:#{n} names #{path}, which does not exist" unless exists
         end
+      end
+    end
+
+    # A current doc that names a Ruby version other than .ruby-version's, or an earlier CRuby branch, on a line that
+    # does not place it in the past.
+    def state(root)
+      version = File.read(File.join(root, ".ruby-version")).strip if File.file?(File.join(root, ".ruby-version"))
+      build = File.join(root, "box/build-ruby")
+      branch = File.file?(build) ? File.read(build)[/switch (?:-c )?([\w-]+)/, 1] : nil
+      doc_lines(root).flat_map do |doc, n, line|
+        next [] if line.match?(PAST_WORDS)
+
+        olds = line.scan(/(?:\bv|\bRuby |\bCRuby |pinned to )(\d+\.\d+\.\d+)\b/).flatten.uniq.reject { _1 == version }
+                   .select { _1.start_with?("4.") }
+        olds.map { "#{doc}:#{n} names Ruby #{_1} as current; .ruby-version is #{version}" } +
+          line.scan(BRANCHES).uniq.reject { _1 == branch }
+              .map { "#{doc}:#{n} names the branch #{_1} as current; box/build-ruby builds #{branch}" }
+      end
+    end
+
+    # A row of a current doc's table of decisions (| D-0008 | ... |) that states what a later decision replaced: the
+    # whole decision, or the part a later decision names in its `replaces`.
+    def decisions(root)
+      return [] unless defined?(::Decisions)
+
+      doc_lines(root).flat_map do |doc, n, line|
+        id = line[/\A\| (D-\d{4}) \|/, 1] or next []
+        d = ::Decisions.all.find { _1.id == id } or next ["#{doc}:#{n} lists #{id}, which is no decision"]
+        text = line.downcase
+        gone = d.replaced_by.select { |_, part| part == "all of it" || text.include?(part.downcase) }
+        gone = { "status" => d.status } if gone.empty? && d.status == "superseded"
+        gone.map { |by, part| "#{doc}:#{n} lists #{id} as binding; #{by} replaced #{part == 'all of it' ? 'it' : part}" }
       end
     end
 

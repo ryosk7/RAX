@@ -1,0 +1,1588 @@
+[
+  {
+    "rev": "cbed3d2",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "7620a35",
+    "date": "2026-12-16",
+    "reported": [
+      "AGENTS.md:21 names .ruby-version, which does not exist"
+    ]
+  },
+  {
+    "rev": "f8d2586",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "bc010ab",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "12d07a5",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "a008241",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "2d055a8",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "721a3ae",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "a15c751",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "4b23005",
+    "date": "2026-12-16",
+    "reported": []
+  },
+  {
+    "rev": "e531c17",
+    "date": "2026-12-17",
+    "reported": []
+  },
+  {
+    "rev": "65511c8",
+    "date": "2026-12-17",
+    "reported": []
+  },
+  {
+    "rev": "1166a85",
+    "date": "2026-12-17",
+    "reported": []
+  },
+  {
+    "rev": "2721d1d",
+    "date": "2026-12-17",
+    "reported": []
+  },
+  {
+    "rev": "92e34fd",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:200 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:219 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:235 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1238 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1239 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1240 names Ruby 4.3.4 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "dd1c22a",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:200 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:219 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:235 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1238 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1239 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1240 names Ruby 4.3.4 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "89a69c8",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:200 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:219 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:235 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1238 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1239 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1240 names Ruby 4.3.4 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "be7cc80",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:200 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:219 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:235 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1238 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1239 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1240 names Ruby 4.3.4 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "855696c",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:206 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:225 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:241 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1354 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1355 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1356 names Ruby 4.3.4 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "fce30ae",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:206 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:228 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:244 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:283 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1403 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1404 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1405 names Ruby 4.3.4 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1408 names Ruby 4.3.1 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "0fe2a09",
+    "date": "2026-12-17",
+    "reported": [
+      "docs/design/rws-design.md:206 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:228 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:244 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:285 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1420 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1421 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1422 names Ruby 4.3.4 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1425 names Ruby 4.3.1 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "0079597",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:208 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:232 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:248 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:289 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1424 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1425 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1426 names Ruby 4.3.4 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1429 names Ruby 4.3.1 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "c1a906b",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:208 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:232 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:248 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:289 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1424 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1425 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1426 names Ruby 4.3.4 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1429 names Ruby 4.3.1 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "fb20edf",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:208 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:232 names Ruby 4.3.2 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:248 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:289 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1424 names Ruby 4.3.3 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1425 names Ruby 4.3.1 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1426 names Ruby 4.3.4 as current; .ruby-version is 4.0.7",
+      "docs/design/rws-design.md:1429 names Ruby 4.3.1 as current; .ruby-version is 4.0.7"
+    ]
+  },
+  {
+    "rev": "7a16f6a",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:208 names Ruby 4.3.1 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:232 names Ruby 4.3.2 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:248 names Ruby 4.3.3 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:289 names Ruby 4.3.1 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1001 names Ruby 4.0.7 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1424 names Ruby 4.3.3 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1425 names Ruby 4.3.1 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1426 names Ruby 4.3.4 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1429 names Ruby 4.3.1 as current; .ruby-version is 4.0.10"
+    ]
+  },
+  {
+    "rev": "90b5c66",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:208 names Ruby 4.3.1 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:232 names Ruby 4.3.2 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:248 names Ruby 4.3.3 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:289 names Ruby 4.3.1 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1001 names Ruby 4.0.7 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1424 names Ruby 4.3.3 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1425 names Ruby 4.3.1 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1426 names Ruby 4.3.4 as current; .ruby-version is 4.0.10",
+      "docs/design/rws-design.md:1429 names Ruby 4.3.1 as current; .ruby-version is 4.0.10"
+    ]
+  },
+  {
+    "rev": "5c66eff",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "b4ca837",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "f048e58",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "9fcf8cb",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "298f804",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "191a2cb",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "58a1773",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "bca8cdd",
+    "date": "2026-12-18",
+    "reported": []
+  },
+  {
+    "rev": "d17adc3",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "a74e84e",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "1dbc701",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "2d0a7aa",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "a14753a",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "95a8246",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "12cbcc9",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "3e5f6e5",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "8e44370",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "dc40044",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "f18b600",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "10263b2",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "74cd064",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "b162f15",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "b1420c7",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "9cdac7b",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "da22d13",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "cce0849",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "0902e83",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "fe1fa9b",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "bd1a7b4",
+    "date": "2026-12-18",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "fa5f382",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:453 names test/fixtures/openai_compatible as removed, and it exists"
+    ]
+  },
+  {
+    "rev": "b9db1f8",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist",
+      "core/lib/rax/audit.rb:9 cites design 7.6, which is no section",
+      "core/lib/rax/audit.rb:75 cites design 5.6, which is no section",
+      "core/lib/rax/effects.rb:8 cites design 4.1, which is no section",
+      "core/lib/rax/effects.rb:22 cites design 4.1, which is no section",
+      "core/lib/rax/effects.rb:28 cites design 4.2, which is no section",
+      "core/lib/rax/effects.rb:36 cites design 4.5, which is no section",
+      "core/lib/rax/effects.rb:39 cites design 7.6, which is no section",
+      "core/lib/rax/effects.rb:44 cites design 4.4, which is no section",
+      "core/lib/rax/effects.rb:53 cites design 4.2, which is no section",
+      "core/lib/rax/effects.rb:70 cites design 4.5, which is no section",
+      "core/lib/rax/effects.rb:92 cites design 4.4, which is no section",
+      "core/lib/rax/effects.rb:236 cites design 5.8, which is no section",
+      "core/lib/rax/effects.rb:246 cites design 5.8, which is no section",
+      "core/lib/rax/effects/handler.rb:7 cites design 4.3, which is no section",
+      "core/lib/rax/effects/handler.rb:18 cites design 4.4, which is no section",
+      "core/lib/rax/effects/handler.rb:64 cites design 4.5, which is no section",
+      "core/lib/rax/effects/recording.rb:8 cites design 4.3, which is no section",
+      "core/lib/rax/loop.rb:14 cites design 6.5, which is no section",
+      "core/lib/rax/script.rb:14 cites design 5.6, which is no section",
+      "core/lib/rax/script.rb:52 cites design 5.7, which is no section",
+      "core/lib/rax/script/errors.rb:51 cites design 5.6, which is no section",
+      "core/lib/rax/script/interpreter.rb:59 cites design 5.6, which is no section",
+      "core/lib/rax/script/snapshot.rb:9 cites design 5.7, which is no section"
+    ]
+  },
+  {
+    "rev": "4c8dff0",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:518 names core/lib/rax/cli.rb, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist"
+    ]
+  },
+  {
+    "rev": "66b8a03",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:518 names core/lib/rax/cli.rb, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist"
+    ]
+  },
+  {
+    "rev": "d07f6d1",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:518 names core/lib/rax/cli.rb, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist"
+    ]
+  },
+  {
+    "rev": "507bb6e",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:518 names core/lib/rax/cli.rb, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist"
+    ]
+  },
+  {
+    "rev": "d8b71d3",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:518 names core/lib/rax/cli.rb, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist"
+    ]
+  },
+  {
+    "rev": "4c92249",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:518 names bin/rax, which does not exist",
+      "docs/design/rws-design.md:518 names core/lib/rax/cli.rb, which does not exist",
+      "docs/design/rws-design.md:568 names bin/rax, which does not exist"
+    ]
+  },
+  {
+    "rev": "7ead8a1",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "70cade8",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "b8e8449",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "40950c1",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "5d397ed",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "69f24c7",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "6314ac0",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "839a583",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "1d5fca0",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "575a8c3",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:27 lists D-0020 as binding; status replaced superseded"
+    ]
+  },
+  {
+    "rev": "7f159fa",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "9404bca",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "e375dd1",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "bb6e6bf",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "a7172ba",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "df40212",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "f12fd20",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "8fc90f0",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "9a429c8",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "a4f21a9",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "3b94f9c",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "41061ea",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "da0f102",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "3ed58c6",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "9fcc598",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "4bbd19b",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "f1c45c5",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "234282d",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "4f097e5",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "eebd3b3",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "6900ebb",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "4b80578",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "342e93e",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "d1b2fad",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "a3226cd",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "04be59b",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "581c74f",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "44450a2",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "2e59e09",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "0e99f45",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "0b3419b",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "0c9d341",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "279ba30",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "a954de7",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "54d8cce",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "3d38840",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "e31c918",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "32b6b66",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "1a6f765",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "495043b",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "9b6ccb6",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "792d152",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "19f825b",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "c7a6aeb",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "c7fa359",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "41dda47",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "d118e0f",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "a0671a2",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "c786c32",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "3c46d4a",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "94ed3ac",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "7e9be1f",
+    "date": "2026-12-19",
+    "reported": [
+      "docs/design/rws-design.md:413 names CLAUDE.md, which does not exist",
+      "bin/rax:2 cites design 10.5, which is no section"
+    ]
+  },
+  {
+    "rev": "9e305eb",
+    "date": "2026-12-19",
+    "reported": [
+      "README.md:39 names CLAUDE.md, which does not exist",
+      "docs/design/rws-design.md:415 names CLAUDE.md, which does not exist",
+      "docs/design/rws-design.md:418 names CLAUDE.md, which does not exist"
+    ]
+  },
+  {
+    "rev": "147c9f9",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "f277c10",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "d549df9",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "d817dd5",
+    "date": "2026-12-19",
+    "reported": []
+  },
+  {
+    "rev": "a03f6b5",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "b25e8d2",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "3a82cdd",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "b831e9b",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "24e2f3d",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "a33bfce",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "28a3fc5",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "e002c8c",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "3fc5e3a",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "c997c6b",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "8e5177e",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "8b2dc55",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "9b7c0f2",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "6b3736a",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "651716c",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "7c9220e",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "d61aff1",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "f231f6f",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "45b6c66",
+    "date": "2026-12-20",
+    "reported": []
+  },
+  {
+    "rev": "2ae0d80",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "ede7f04",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "894be29",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "4af9005",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "07bec10",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "3946bec",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "6b5ff53",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "9820a7b",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "5dedcc5",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "86e94db",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "0a3ff56",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "742c72a",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "4c26489",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "eb6b07e",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "c56279b",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "d59f643",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "e680776",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "46710fc",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "8eee438",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "d268882",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "04def5e",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "05460cb",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "31eb676",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "f793ebd",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "afb2ed9",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "bdb457b",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "0c754e5",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "807fce0",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "1b459a0",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "25b862b",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "953a0ef",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "593d0a3",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "137ff27",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "2acdc93",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "fcb860e",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "798b102",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "6c80216",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "09526ce",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "4db8e56",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "b407a92",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "1e7843b",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "3f76411",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "6744013",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "e67005a",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "c33a352",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "c094120",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "e187999",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "d137d63",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "f3b703b",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "9336ead",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "938abb8",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "f22cef5",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "af37852",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "cc68da0",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "35ab322",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "2998f4f",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "a0fa0b2",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "58e653f",
+    "date": "2026-12-21",
+    "reported": []
+  },
+  {
+    "rev": "0771ce5",
+    "date": "2026-12-22",
+    "reported": []
+  },
+  {
+    "rev": "540fbee",
+    "date": "2026-12-22",
+    "reported": []
+  },
+  {
+    "rev": "323bf88",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "20b0236",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/ruby-feature.md:92 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:92 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "f272f39",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:93 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:93 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "4d24ecf",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "c5f8faf",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "47204a0",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "66af3e6",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "fc37443",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "5c07e63",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "8f059c0",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "69886c9",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "366c95f",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "928a31a",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "9f0e49f",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "530d601",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:137 names the branch rax-master as current; box/build-ruby builds rax-box",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "5871e56",
+    "date": "2026-12-23",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "ee842cf",
+    "date": "2026-12-24",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:71 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:94 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "076d8fe",
+    "date": "2026-12-24",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:72 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:95 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:95 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "5b37a6e",
+    "date": "2026-12-24",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:72 names core/lib/rax/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:95 names core/lib/rax/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:95 names core/lib/rax/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rax-master",
+      "docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "722d9dd",
+    "date": "2026-12-24",
+    "reported": [
+      "docs/design/rws-design.md:61 names test/plugin/host_test.rb, which does not exist",
+      "docs/design/rws-design.md:63 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:154 names test/guest/session_test.rb, which does not exist",
+      "docs/design/rws-design.md:460 names test/plugin/codex_shell_test.rb, which does not exist",
+      "docs/design/ruby-feature.md:72 names core/lib/rws/observation.rb, which does not exist",
+      "docs/design/ruby-feature.md:95 names core/lib/rws/http_transport.rb, which was removed, on a line that does not say so",
+      "docs/design/ruby-feature.md:95 names core/lib/rws/sse.rb, which was removed, on a line that does not say so",
+      "docs/design/rws-design.md:4 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:61 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:103 names the branch rax-box as current; box/build-ruby builds rws-master",
+      "docs/design/rws-design.md:439 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:439 names the branch rax-box as current; box/build-ruby builds rws-master",
+      "docs/design/ruby-feature.md:19 names the branch rax-box as current; box/build-ruby builds rws-master",
+      "docs/design/ruby-feature.md:34 names Ruby 4.0.10 as current; .ruby-version is 4.1.0",
+      "docs/design/rws-design.md:23 lists D-0008 as binding; D-0030 replaced Ruby is pinned to 4.0.10"
+    ]
+  },
+  {
+    "rev": "b2b4558",
+    "date": "2026-12-24",
+    "reported": []
+  },
+  {
+    "rev": "aa9e8e2",
+    "date": "2026-12-24",
+    "reported": []
+  },
+  {
+    "rev": "60db217",
+    "date": "2026-12-24",
+    "reported": []
+  },
+  {
+    "rev": "667cd28",
+    "date": "2026-12-24",
+    "reported": []
+  },
+  {
+    "rev": "6a70cb0",
+    "date": "2026-12-24",
+    "reported": []
+  }
+]

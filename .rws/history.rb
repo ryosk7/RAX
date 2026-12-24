@@ -2,7 +2,7 @@
 
 # History: what was tried (each dated by the commit that recorded it) for rws (named RAX then) and stopped, kept as Ruby (D-0034), so that an idea is not tried
 # again without knowing how it went. Each attempt says what it was, how it was tested, what came out, and the lesson;
-# the record it rests on stays in Markdown (`source`, at the heading `at`), with the run in Evidence where there is one.
+# the record it rests on stays in Markdown (`source`, at the heading `at`, the whole line), with the run in Evidence where there is one.
 #
 #   History.list                  one line each; History["map"]; History.search(/hook/)
 #   History.lessons               the lessons alone, the shortest way to what not to try again
@@ -52,7 +52,7 @@ module History
                 "the damage, not more",
                 "Each compaction is a call at full size and the agent reads again what it lost; do not make the " \
                 "context drop more often",
-                MEMORY, "# RAX memory", ["2.2 to 4.6 times"], ["long-compaction"], []),
+                MEMORY, "# RAX memory: the session in place of the context", ["2.2 to 4.6 times"], ["long-compaction"], []),
     Attempt.new("session-replace", "2026-12-21", "removed",
                 "End the session every 8 turns and go on in a fresh one from the record's index, never compacting",
                 "All three runs failed, after the ten sessions allowed, each new session reading the material again",
@@ -62,7 +62,7 @@ module History
                 "Cut model calls on long work with `rax setup claude` and its guide",
                 "No difference shown; the agent called `rax ruby` 0 to 2 times a run",
                 "The agent already folds its looks into a few shell commands; the calls rws could save are not made",
-                "docs/design/fewer-calls.md", "# Fewer model calls", [], ["long-calls"], []),
+                "docs/design/fewer-calls.md", "# Fewer model calls: what RAX adds to cut the cost of agent work", [], ["long-calls"], []),
     Attempt.new("traced-rerun", "2026-12-21", "removed",
                 "After a failing test, rerun it with TracePoint and put the last calls and the raise beside the output",
                 "The free check before any paid run failed: the suspects pointed the wrong way in ten tasks of twelve",
@@ -162,7 +162,7 @@ Attempt.new("knowledge-as-ruby-lookup", "2026-12-20", "kept",
 
       text = File.read(path)
       list = []
-      list << "#{a.id}: no heading #{a.at.inspect} in #{a.source}" unless text.each_line.any? { _1.start_with?(a.at) }
+      list << "#{a.id}: no heading #{a.at.inspect} in #{a.source}" unless text.each_line.any? { _1.chomp == a.at }
       list += a.numbers.reject { text.include?(_1) }.map { "#{a.id}: #{_1.inspect} does not stand in #{a.source}" }
       if defined?(::Evidence)
         known = ::Evidence::RUNS.map(&:id)

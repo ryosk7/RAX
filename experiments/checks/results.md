@@ -84,8 +84,56 @@ docs for about 24 hours and were found by reading; the checks report each at the
   that found the five paths cost 196,361 tokens a day later. But they cover little of what drifts: 5 of the 57 real
   hunks were of their kinds, and 44 were prose.
 
-## Faults found, not yet fixed
+## Faults found in run 1 (fixed before run 2, below)
 
 1. `History.check` matches a heading by its start; it should match the whole line.
 2. `Design::REMOVED` lets a doc name a removed path in any sentence; a doc that says the path exists passes.
 3. The paths check skips files at the top of the repository and reads step names such as `core/S3` as paths.
+
+## Runs 2 and 3: the faults fixed, two checks added
+
+The same `run.rb` and `key.rb`, with `RUN=run2` and `RUN=run3` (`results/run2`, `results/run3`); the criteria stay.
+Changed in the checks before run 2:
+
+- `History.check` matches a heading's whole line.
+- A path in `Design::REMOVED` may be named only where the line or the one before says it was removed.
+- The paths check reads `Makefile`, `Rakefile`, `Gemfile` and `.ruby-version` in backticks, and skips step names
+  such as `core/S3`.
+- Added: `state`, a current doc that names a Ruby version other than `.ruby-version`'s, or a CRuby branch other than
+  the one `box/build-ruby` builds, on a line that does not place it in the past; and `decisions`, a row of a doc's
+  table of decisions that lists what a later decision replaced. Part 2 adds changes of these kinds, and part 3 runs
+  them with the decisions as they stood each commit's day.
+
+These rules were written knowing part 1's key, and fitted to give no report on the current docs (`rax-next` is a
+doc's name, not a branch; a Rakefile the plan will add; a removal said on the line before). Between runs 2 and 3,
+two rules were narrowed after reading part 3's reports of run 2: a version counts only after `Ruby`, `CRuby`, `v`
+or `pinned to` (section numbers such as 4.3.1 and a version in a JSON example were read as Rubies), and the docs'
+own names (`README.md`, `AGENTS.md`, `CLAUDE.md`) are no longer read as top files (the agent's `CLAUDE.md` was).
+So run 3's part 3 is not independent of the checks it measures.
+
+| | run 1 | run 2 | run 3 |
+|---|---|---|---|
+| part 1, path hunks | 4 of 5 | 5 of 5 | 5 of 5 |
+| part 1, prose hunks | 0 of 44 | 6 of 44 | 6 of 44 |
+| part 1, all 57 hunks | 4 (7%) | 11 (19%) | 11 (19%) |
+| part 2, found (changes that were no frame fields left out) | 179 of 198 | 218 of 218 | 217 of 218 |
+| part 2, reports that were not problems | 0 | 0 | 0 |
+| part 3, distinct reports | 28 | 52 | 41 |
+| part 3, not problems | 4 (14%) | 16 (31%) | 5 (12%) |
+
+- Part 1: the six prose hunks found are versions and branches (10, 11, 17, 18, 25, 56; 18 also by the decisions
+  check). The estimate before the run was 13: hunks 7 and 8 are in ruby-core-proposals.md, which is not a current
+  doc, and 12 (a commit id not on the branch) needs the CRuby repository, which no check reads.
+- Part 2, run 3: the miss is `.ruby-version` moving on while the docs keep 4.1.0: after the narrowing, "pinned to
+  master's version, 4.1.0" and "`.ruby-version` is 4.1.0" no longer count as naming a version.
+- Part 3, run 3: the five that are not problems are four designs written ahead of their code (`bin/rax` and
+  `core/lib/rax/cli.rb` in b9db1f8 and the next commits, `.ruby-version` in the first commit, `rax-master` named as
+  done before box/build-ruby built it) and `test/fixtures/openai_compatible`, which today's REMOVED list reads in
+  commits where it still existed. The 36 that are problems: the 19 section citations of run 1, D-0008 and D-0020
+  listed as binding, removed model clients named as there, Ruby 4.0.10 and `rax-box` named as current after the move
+  to master, and the paths of run 1.
+
+Against the criteria, run 3: recall on the checks' kinds is met in part 1 (5 of 5 paths) and part 2 (99.5%); reports
+that are not problems are 0 on made drift and 12% over the history, above the 10% fixed, all from docs written
+ahead of their code and from a list of today read in the past. Of the real drift of b2b4558, the checks now find 11
+of 57; the 44 prose hunks less these 6 stay out of reach, and the 8 moved ones are prevented, not found.
