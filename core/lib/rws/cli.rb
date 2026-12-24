@@ -29,9 +29,13 @@ module RWS
     end
 
     USAGE = <<~TEXT
-      usage: rws <command>
-        ruby [-e CODE] [--timeout S]
-                              run Ruby in this project's persistent session (CODE, or stdin): its output, then its value
+      usage: rws [--timeout S] <<'EOF'
+             CODE
+             EOF
+        runs Ruby, read from stdin, in this project's persistent session, and prints its output, then its value;
+        `rws -e CODE` does the same with the code as an argument, for an agent that cannot pass stdin
+
+      or: rws <command>
         host PROJECT          the process that owns a project's session; entries start it when it is not running
         stop [dir]            stop the host of the project at dir, so the next call starts one with the current code
         undo [dir]            put back the files the latest turn with writes changed in the project at dir
@@ -50,8 +54,8 @@ module RWS
       end
 
       case command
-      when "ruby"
-        ruby(rest)
+      when nil, "-e", "--timeout"
+        ruby(argv)
       when "host"
         return usage unless rest.size == 1
 
@@ -90,28 +94,23 @@ module RWS
       2
     end
 
-    # `rws ruby`: evaluates the code (from -e or stdin) as the session's next turn and prints what Ruby would: the
-    # output, then `=> value`, or the exception on stderr. The status is 1 when the turn failed.
+    # `rws` without a command: evaluates the code on stdin as the session's next turn and prints what Ruby would: the
+    # output, then `=> value`, or the exception on stderr. The status is 1 when the turn failed. A heredoc brings any
+    # code through the shell unchanged; `-e CODE`, whose quotes the code can break, is for an agent whose sandbox
+    # keeps every command with a heredoc in.
     def ruby(args)
-      parsed = ruby_args(args) or return usage
-      code, timeout = parsed
+      timeout = args.shift(2).last if args.first == "--timeout"
+      case args
+      in [] then code = $stdin.tty? ? "" : $stdin.read
+      in ["-e", code] then nil
+      else return usage
+      end
+      return usage unless timeout.nil? || (timeout = Integer(timeout, exception: false))
+      return usage if code.strip.empty?
+
       (CLI.printer || method(:print_result)).call(client(Dir.pwd).run(code, timeout_s: timeout))
     rescue HostUnavailable => e
       unavailable(e)
-    end
-
-    # The code and timeout of `ruby`'s arguments, or nil when they are wrong.
-    def ruby_args(args)
-      code = nil
-      timeout = nil
-      until args.empty?
-        case (arg = args.shift)
-        when "-e" then code = args.shift or return nil
-        when "--timeout" then timeout = Integer(args.shift.to_s, exception: false) or return nil
-        else return nil
-        end
-      end
-      [code || $stdin.read, timeout]
     end
 
     def print_result(result)

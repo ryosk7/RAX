@@ -47,13 +47,13 @@ module RWS
         lines = [knowledge].compact
         return lines.join("\n") + "\n" unless session
 
-        lines << "This project has a persistent Ruby session (`rws ruby`): #{index['turns']} turns so far, " \
+        lines << "This project has a persistent Ruby session (`rws <<'EOF'`): #{index['turns']} turns so far, " \
                  "last at #{clean(index['updated_at'])}."
         lines << list("values", index["values"]) { |v| "#{v['name']} (#{[v['class'], v['size']].compact.join(', ')})" }
         lines << list("methods", index["methods"]) { |m| "#{m['name']}/#{m['arity']}#{m['at'] ? " #{m['at']}" : ''}" }
         lines << list("classes and modules", index["modules"]) { |m| "#{m['kind']} #{m['name']}" }
         lines << list("not kept across restarts", index["losses"]) { |l| l["name"].to_s }
-        lines << "These are still defined in the session; use them from `rws ruby` instead of recomputing them."
+        lines << "These are still defined in the session; use them there instead of recomputing them."
         lines.compact.first(MAX_LINES).join("\n") + "\n"
       end
 

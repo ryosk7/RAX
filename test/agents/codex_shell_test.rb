@@ -9,8 +9,8 @@ require "support/fake_http_server"
 module RWS
   module Agent
     # Real Codex, fake model. A scripted Responses API server stands in for the model: its first reply asks
-    # Codex's shell tool to run `rws ruby`, and the test reads what Codex sent back. It checks the path a real model
-    # takes, not what a real model would choose: `rws setup codex`'s rule lets `rws ruby` out of Codex's sandbox, the
+    # Codex's shell tool to run `rws`, and the test reads what Codex sent back. It checks the path a real model
+    # takes, not what a real model would choose: `rws setup codex`'s rule lets `rws` out of Codex's sandbox, the
     # host keeps the session between calls, and the box still holds. Codex must be on PATH (CI installs it).
     class CodexShellTest < Minitest::Test
       include GuestHelper
@@ -47,6 +47,8 @@ module RWS
       def final_text(text) = { "type" => "message", "role" => "assistant", "id" => "msg", "status" => "completed",
                             "content" => [{ "type" => "output_text", "text" => text, "annotations" => [] }] }
 
+      def code(ruby) = "rws -e '#{ruby}'"
+
       # Runs one `codex exec` turn whose model makes the given shell calls, one per reply, and returns what Codex
       # sent back for each call.
       def codex_runs(*cmds)
@@ -69,12 +71,12 @@ module RWS
         end
       end
 
-      def test_codex_runs_rws_ruby_outside_its_sandbox_and_keeps_the_session
-        first, second = codex_runs("rws ruby -e 'x = 6 * 7'", "rws ruby -e 'x + 1'")
+      def test_codex_runs_rws_outside_its_sandbox_and_keeps_the_session
+        first, second = codex_runs(code("x = 6 * 7"), code("x + 1"))
         assert_match(/turn 1 ok in [\d.]+ ms/, first)
         assert_match(/=> 43 \(Integer\)/, second)
         journal = Dir.glob(File.join(@home, "projects", "*", "journal.jsonl")).first
-        assert journal, "the host wrote no journal outside the project: the rule did not take rws ruby out of the sandbox"
+        assert journal, "the host wrote no journal outside the project: the rule did not take rws out of the sandbox"
       end
 
       def codex_sandbox_works?
@@ -82,22 +84,22 @@ module RWS
                out: File::NULL, err: File::NULL)
       end
 
-      def test_without_the_rule_rws_ruby_says_what_to_do
+      def test_without_the_rule_rws_says_what_to_do
         skip "Codex's own sandbox cannot start here (bwrap needs user namespaces)" unless codex_sandbox_works?
         File.delete(File.join(@codex_home, "rules", "rws.rules"))
-        out, = codex_runs("rws ruby -e 1")
+        out, = codex_runs(code("1"))
         assert_match(/rws: (cannot reach|cannot start|the project's host did not start).*rws setup codex/, out)
         refute_match(/from .*client\.rb/, out)
       end
 
       def test_the_box_holds_under_codex
-        out, = codex_runs("rws ruby -e 'File.read(#{@secret.dump})'")
+        out, = codex_runs(code("File.read(#{@secret.dump})"))
         assert_match(/Errno::/, out)
         refute_match(/rws-test-secret/, out)
       end
 
       def test_an_edit_through_codex_is_journaled_and_undone
-        wrote, undone = codex_runs("rws ruby -e 'File.write(\"b.txt\", \"new\")'", "rws undo")
+        wrote, undone = codex_runs(code("File.write(\"b.txt\", \"new\")"), "rws undo")
         assert_match(/files written: b\.txt/, wrote)
         assert_match(/undone: b\.txt/, undone)
         refute File.exist?(File.join(@project, "b.txt"))

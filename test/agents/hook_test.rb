@@ -54,7 +54,7 @@ module RWS
         %w[sales.rb todo.rb].each { File.write(File.join(@project, ".rws", _1), "") }
         File.write(File.join(@project, ".rws", "sales.rb"), "# Monthly sales totals\n")
         File.write(File.join(@project, ".rws", "notes.md"), "")
-        assert_equal [0, "This project's .rws already holds Ruby knowledge, loaded into the session `rws ruby` reaches:\n" \
+        assert_equal [0, "This project's .rws already holds Ruby knowledge, loaded into the session `rws` reaches:\n" \
                          "- .rws/sales.rb: Monthly sales totals\n- .rws/todo.rb\n" \
                          "Use it where it fits instead of redoing the work.\n"], hook
         write_index("turns" => 2, "updated_at" => "x", "values" => [], "methods" => [], "modules" => [], "losses" => [])
@@ -70,12 +70,12 @@ module RWS
         status, text = hook
         assert_equal 0, status
         assert_equal <<~TEXT, text
-          This project has a persistent Ruby session (`rws ruby`): 12 turns so far, last at 2026-12-19T01:02:03Z.
+          This project has a persistent Ruby session (`rws <<'EOF'`): 12 turns so far, last at 2026-12-19T01:02:03Z.
           values: todos (Hash, 214 entries)
           methods: Object#scan/1 turn-0003.rb:2
           classes and modules: class TodoScan
           not kept across restarts: index
-          These are still defined in the session; use them from `rws ruby` instead of recomputing them.
+          These are still defined in the session; use them there instead of recomputing them.
         TEXT
       end
 
@@ -116,7 +116,7 @@ module RWS
         out, err, status = Open3.capture3({ "RWS_HOME" => @home, "RWS_RUBY" => RbConfig.ruby }, bin, "hook", "session-start",
                                           stdin_data: JSON.generate("cwd" => @project))
         assert status.success?, err
-        assert_match(/\AThis project has a persistent Ruby session \(`rws ruby`\): 2 turns/,
+        assert_match(/\AThis project has a persistent Ruby session \(`rws <<'EOF'`\): 2 turns/,
                      JSON.parse(out).dig("hookSpecificOutput", "additionalContext"))
       end
 

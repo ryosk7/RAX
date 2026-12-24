@@ -5,11 +5,11 @@ require "rws/cli"
 module RWS
   module Agent
     # What agents need from the rws command, added to it by rws/extension.rb: `setup` writes an agent's
-    # settings and instructions, `hook` is what those settings run, and `rws ruby` prints its result as the report
+    # settings and instructions, `hook` is what those settings run, and `rws` prints its result as the report
     # made for a model (observation.rb).
     module Commands
       SETUP_USAGE = <<~TEXT
-        setup codex|claude    let the agent run `rws ruby` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
+        setup codex|claude    let the agent run `rws` (a rule or settings) and tell it what for (AGENTS.md, CLAUDE.md)
         setup claude --project [dir]
                               the same for Claude Code in one project only (.claude/settings.local.json, CLAUDE.md)
       TEXT
@@ -41,7 +41,7 @@ module RWS
         end
       end
 
-      # `rws ruby` for an agent's model: the turn's Result printed as the observation, which says what the turn did
+      # `rws` for an agent's model: the turn's Result printed as the observation, which says what the turn did
       # and what it defined.
       def print_observation(result)
         require "rws/agent/observation"

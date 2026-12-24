@@ -28,7 +28,7 @@ module RWS
         File.write(File.join(dir, "notes.md"), "# not Ruby\n")
         File.symlink(File.join(dir, "bare.rb"), File.join(dir, "link.rb"))
         note = Knowledge.note(@project)
-        assert_equal "This project's .rws already holds Ruby knowledge, loaded into the session `rws ruby` reaches:\n" \
+        assert_equal "This project's .rws already holds Ruby knowledge, loaded into the session `rws` reaches:\n" \
                      "- .rws/bare.rb\n- .rws/evil.rb: \\e[31mred\\e[0m title\n" \
                      "- .rws/sales.rb: Monthly sales totals. Usage: Sales.by_item(path)\n" \
                      "Use it where it fits instead of redoing the work.", note

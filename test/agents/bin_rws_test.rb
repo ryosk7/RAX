@@ -8,7 +8,7 @@ require "rws/agent/commands"
 
 module RWS
   module Agent
-    # bin/rws, the command agents run, through a real host: `rws ruby` prints the report made for a model
+    # bin/rws, the command agents run, through a real host: `rws` prints the report made for a model
     # (agents/lib/rws/observation.rb). test/core/host_test.rb checks the host itself through the session's own command.
     class BinRaxTest < Minitest::Test
       include GuestHelper
@@ -30,28 +30,28 @@ module RWS
         [out, err, status.exitstatus]
       end
 
-      def test_rws_ruby_reports_each_turn_for_a_model
-        out, err, status = rws("ruby", "-e", "def shout(s) = s.upcase + '!'\nx = File.read('a.txt').chomp")
+      def test_rws_reports_each_turn_for_a_model
+        out, err, status = rws(stdin: "def shout(s) = s.upcase + '!'\nx = File.read('a.txt').chomp")
         assert_equal 0, status, err
         assert_match(/\Aturn 1 ok in [\d.]+ ms\n/, out)
-        out, = rws("ruby", stdin: "shout(x)")
+        out, = rws(stdin: "shout(x)")
         assert_match(/^=> "HELLO!" \(String, 6 B\)$/, out)
       end
 
       def test_an_error_and_a_denied_read_are_in_the_report
-        out, _, status = rws("ruby", "-e", "raise 'boom'")
+        out, _, status = rws(stdin: "raise 'boom'")
         assert_equal 1, status
         assert_match(/RuntimeError: boom/, out)
-        out, = rws("ruby", "-e", "File.read(#{@secret.dump})")
+        out, = rws(stdin: "File.read(#{@secret.dump})")
         assert_match(/Errno::/, out)
         refute_match(/rws-test-secret/, out)
       end
 
       def test_the_session_stays_after_stop
-        rws("ruby", "-e", "kept = 41")
+        rws(stdin: "kept = 41")
         _, err, status = rws("stop")
         assert_equal 0, status, err
-        out, err, status = rws("ruby", "-e", "kept + 1")
+        out, err, status = rws(stdin: "kept + 1")
         assert_equal 0, status, err
         assert_match(/^=> 42 \(Integer\)$/, out)
       end
@@ -65,7 +65,7 @@ module RWS
       end
 
       def test_entries_that_start_at_once_report_one_sessions_turns
-        replies = Array.new(4) { |i| Thread.new { rws("ruby", "-e", "#{i}") } }.map(&:value)
+        replies = Array.new(4) { |i| Thread.new { rws(stdin: "#{i}") } }.map(&:value)
         assert(replies.all? { _3.zero? }, replies.inspect)
         turns = replies.map { |out, _, _| out[/\Aturn (\d+)/, 1].to_i }.sort
         assert_equal [1, 2, 3, 4], turns

@@ -1,6 +1,6 @@
 # rws: brief for contributors and their agents
 
-rws (Ruby Workspace) gives an LLM agent a real CRuby to think in. From any agent's shell, `rws ruby` runs CRuby
+rws (Ruby Workspace) gives an LLM agent a real CRuby to think in. From any agent's shell, `rws` runs CRuby
 (ruby master with rws's box patches) in a persistent session per project; the session survives across agent sessions.
 The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rws-master` branch
 (docs/design/ruby-core-proposals.md, box/README.md): it reads and writes the project except `.git/`, has no network
@@ -20,7 +20,7 @@ Layout:
 - `test/`: minitest, run by `rake test`; `rake box_escapes` runs the escape suite.
 
 Architecture in one paragraph: the host (`rws host`, trusted Ruby) is one process per project, which every entry
-(`rws ruby`, `rws undo`, `rws reset`) reaches over a Unix socket and starts when none runs; there is no MCP server. It
+(`rws`, `rws undo`, `rws reset`) reaches over a Unix socket and starts when none runs; there is no MCP server. It
 owns the per-project store (journal, blobs, snapshots, index, lock, edits) and one guest. The guest is a restricted box
 with the project as its grant, budgets of CPU and allocation, and a journal of its writes; a small driver in the box
 evaluates each turn in the box's `TOPLEVEL_BINDING` as `turn-NNNN.rb`, and the host talks to it only in JSON strings.

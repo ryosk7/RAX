@@ -1,7 +1,7 @@
 # rws (Ruby Workspace): design
 
 rws gives coding agents a real CRuby to think in. An agent (Claude Code, Codex, any agent with a shell) runs
-`rws ruby -e 'CODE'`, and the code runs in a persistent session of CRuby (ruby master) that belongs to the
+`rws` with Ruby on its standard input, and the code runs in a persistent session of CRuby (ruby master) that belongs to the
 project. Locals, methods, classes, constants and procs stay for the next call, for the next agent session, and for
 every agent working in the same project. In one call the agent's Ruby searches, reads, decides, edits and checks, and only what it prints
 comes back into the agent's context. The code runs in a restricted `Ruby::Box` whose gates are in CRuby itself, on a
@@ -32,7 +32,7 @@ Not goals:
 ### 2.1 Components and layers
 
 ```
-agent's shell ── rws ruby -e CODE ──┐   (runs outside the agent's sandbox: a rule or setting from rws setup)
+agent's shell ── rws <<'EOF' ───────┐   (runs outside the agent's sandbox: a rule or setting from rws setup)
                rws undo / reset ────┤
 agent's SessionStart hook ─> rws hook session-start (reads index.json and .rws/)
                                     │ Unix socket /tmp/rws-<uid>/<hash>.sock (directory 0700, owned by the user)
@@ -50,8 +50,8 @@ restricted box (same process; gates in C: files beneath the project, .git/ read-
 ```
 
 The code is in two layers. Layer 2, core/ (`RWS`, `core/lib/rws/`, the command `core/exe/rws`), is
-the session: host, store, guest, driver and the commands `ruby`, `undo`, `reset`, `stop`, `doctor`, `host` and
-`version`; its `rws ruby` prints the output and `=> value`, or the error, as Ruby would. Layer 3, agents/
+the session: host, store, guest, driver and the commands `undo`, `reset`, `stop`, `doctor`, `host` and
+`version`; `rws` without a command runs the code on its standard input and prints the output and `=> value`, or the error, as Ruby would. Layer 3, agents/
 (`RWS::Agent`), is what agents need: `rws setup`, the hooks and the observation. The command loads it from any
 `rws/extension.rb` on the load path or in an installed gem (`RWS::CLI.add_command`, `CLI.printer`); bin/rws puts
 both on the load path. Layer 1 is the CRuby patches (`rws-master`, ruby-core-proposals.md).
@@ -68,7 +68,7 @@ counts; whether something saves an agent money is a layer 3 question, measured t
 |---|---|---|---|
 | B1 the box | the host | the LLM's code, everything it computes, the driver once LLM code has run, images | code and limits in; JSON strings and output bytes out, each size-capped |
 | B2 the project | - | file contents (may carry prompt injection) | read and written by the box, journaled |
-| B3 the agent | the agent's permission system and the user | the agent's commands | `rws ruby` code in; observations out |
+| B3 the agent | the agent's permission system and the user | the agent's commands | Ruby on `rws`'s standard input; observations out |
 | B4 the socket | the user's own processes | - | requests and replies; the directory is the user's alone, so another user cannot connect |
 
 The box is untrusted as a whole: the driver's own module is frozen at boot, but once the LLM's code has run it can
@@ -129,7 +129,7 @@ The file gate works on Linux and macOS with `openat` and `O_NOFOLLOW`; CPU time 
 | T5 | The box attacks the host through its replies | JSON with size caps; no `eval`, `Marshal.load`, `send` or constant lookup of box data in the host; paths in replies are never opened; observation text is escaped | a bug in the host's JSON parser |
 | T6 | LLM code crafts an image | only a new restricted box loads it, with the same rights as the code that wrote it | none beyond T1 |
 | T7 | LLM code patches what the driver uses | the driver's methods captured at boot; a broken reply stops the box; diffs check the hooks | a patched driver can lie about its own session's value and changes, which misleads only the same agent |
-| T8 | Another local user reaches the host | the socket's directory must be a 0700 directory owned by the user, or the entry refuses | none for other users; any process of the same user can connect, as it could run `rws ruby` |
+| T8 | Another local user reaches the host | the socket's directory must be a 0700 directory owned by the user, or the entry refuses | none for other users; any process of the same user can connect, as it could run `rws` |
 | T9 | Two hosts write the same store | `flock`; a session without the lock is ephemeral and writes nothing | - |
 
 Ruby is pinned to master's version, 4.1.0; the box Ruby is built from the `rws-master` branch, on ruby master.
@@ -141,7 +141,10 @@ Ruby is pinned to master's version, 4.1.0; the box Ruby is built from the `rws-m
   macOS): built and measured (the previous design); replaced by the box because it kept the project
   read-only, made state persist by re-running definitions, and needed a different sandbox per platform.
 - **An MCP server as the entry**: built and measured; removed: the same tasks cost fewer tokens through
-  `rws ruby` in both agents measured, and the MCP server cost 25.6% more than plain in Codex.
+  the shell in both agents measured, and the MCP server cost 25.6% more than plain in Codex.
+- **Code as an argument (`rws -e '...'`)** in Claude Code: measured; now for Codex only. The code is often about other languages'
+  code, and one `'` in it broke the argument: edits of 2,000 characters were sent again. A heredoc brings it through
+  unchanged, and is how Claude Code already runs Python. Codex never takes a command with a heredoc out of its sandbox.
 - **Full replay for restore**: its cost grows with all past compute and its results drift when files change.
 - **A container or VM per session**: seconds to start, a daemon to install, a filesystem bridge for the project.
 - **ruby.wasm**: `system` silently succeeded without running anything and memory was unbounded under Node; the

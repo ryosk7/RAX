@@ -6,7 +6,7 @@ require "open3"
 
 module RWS
   module Agent
-    # `rws setup codex|claude`: the only way rws is installed. It writes what lets `rws ruby` run
+    # `rws setup codex|claude`: the only way rws is installed. It writes what lets `rws` run
     # outside the agent's sandbox without a prompt, the SessionStart hook and a short guide, and keeps the rest.
     class SetupTest < Minitest::Test
       ROOT = File.expand_path("../..", __dir__)
@@ -34,11 +34,13 @@ module RWS
           File.write(File.join(home, "hooks.json"), JSON.generate("hooks" => { "Stop" => [] }))
           2.times { assert_equal 0, Setup.codex(home: home, out: StringIO.new) }
           rule = File.read(File.join(home, "rules", "rws.rules"))
-          assert_includes rule, %(prefix_rule(pattern = [["rws", #{Setup::BIN.dump}], ["ruby", "undo"]], decision = "allow"))
+          assert_includes rule, %(prefix_rule(pattern = [["rws", #{Setup::BIN.dump}], ["-e", "undo"]], decision = "allow"))
           agents = File.read(File.join(home, "AGENTS.md"))
           assert agents.start_with?("# mine\n\n")
           assert_equal 1, agents.scan(Setup::BEGIN_MARK).size
-          assert_includes agents, "rws ruby -e"
+          assert_includes agents, "rws -e '"
+          assert_includes agents, "as `'\\''`.\n"
+          refute_includes agents, "EOF"
           hooks = JSON.parse(File.read(File.join(home, "hooks.json")))
           assert_equal({ "Stop" => [], "SessionStart" => HOOK }, hooks["hooks"])
         end
@@ -53,10 +55,11 @@ module RWS
           2.times { assert_equal 0, Setup.claude(home: home, out: StringIO.new) }
           settings = JSON.parse(File.read(File.join(home, "settings.json")))
           assert_equal "x", settings["model"]
-          assert_equal ["Read", "Bash(rws ruby *)", "Bash(rws undo *)"], settings.dig("permissions", "allow")
-          assert_equal ["rws ruby *", "rws undo *"], settings.dig("sandbox", "excludedCommands")
+          assert_equal ["Read", "Bash(rws)", "Bash(rws -e *)", "Bash(rws --timeout *)", "Bash(rws undo *)"], settings.dig("permissions", "allow")
+          assert_equal ["rws", "rws -e *", "rws --timeout *", "rws undo *"], settings.dig("sandbox", "excludedCommands")
           assert_equal HOOK, settings.dig("hooks", "SessionStart")
           assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
+          assert_includes File.read(File.join(home, "CLAUDE.md")), "rws <<'EOF'"
         end
       end
 
@@ -78,7 +81,7 @@ module RWS
           File.write(File.join(project, "CLAUDE.md"), "# project\n")
           2.times { assert_equal 0, Setup.claude_project(project, out: StringIO.new) }
           settings = JSON.parse(File.read(File.join(project, ".claude", "settings.local.json")))
-          assert_equal ["Bash(rws ruby *)", "Bash(rws undo *)"], settings.dig("permissions", "allow")
+          assert_equal ["Bash(rws)", "Bash(rws -e *)", "Bash(rws --timeout *)", "Bash(rws undo *)"], settings.dig("permissions", "allow")
           assert_equal HOOK, settings.dig("hooks", "SessionStart")
           guide = File.read(File.join(project, "CLAUDE.md"))
           assert guide.start_with?("# project\n\n")

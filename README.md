@@ -2,12 +2,13 @@
 
 An experimental execution model for LLM agents on CRuby.
 
-rws gives coding agents (Claude Code, Codex, any agent with a shell) one command, `rws ruby -e '...'`, that runs real
-CRuby (ruby master with rws's patches) in a persistent session per project. Locals, methods, classes and constants survive across calls and
-across agent sessions, and every agent working in a project shares its session, so the agent can keep its working
-notes and intermediate data as Ruby values and bring back only what it needs. The Ruby runs in a restricted
-`Ruby::Box` of a per-project host process, on a CRuby built with rws's patches (box/): it reads and edits the project
-except `.git/`, has no network and starts no process, and every write is journaled so a call's edits can be undone.
+rws gives coding agents (Claude Code, Codex, any agent with a shell) one command, `rws`, that runs the Ruby on its
+standard input in real CRuby (ruby master with rws's patches) in a persistent session per project. Locals, methods,
+classes and constants survive across calls and across agent sessions, and every agent working in a project shares its
+session, so the agent can keep its working notes and intermediate data as Ruby values and bring back only what it
+needs. The Ruby runs in a restricted `Ruby::Box` of a per-project host process, on a CRuby built with rws's patches
+(box/): it reads and edits the project except `.git/`, has no network and starts no process, and every write is
+journaled so a call's edits can be undone.
 
 Status: the box guest passes its containment and escape suites on Linux (x86_64) and on macOS 15 and 26 (arm64), in
 CI with the box Ruby built from the `rws-master` branch of github.com/ryosk7/ruby. There is no
@@ -15,6 +16,16 @@ second wall under the box: a memory-safety bug in CRuby becomes an escape into y
 projects you care about yet.
 
 Design: [docs/design/rws-design.md](docs/design/rws-design.md).
+
+```
+rws <<'EOF'
+edit("src/a.c", "old text", "new text")
+Dir["src/**/*.c"].sum { |f| File.read(f).scan(/\bname\b/).size }
+EOF
+```
+
+`edit(path, old, new)` replaces the one place in a file with exactly that text, or raises. The rest is plain Ruby. Codex
+keeps heredocs in its sandbox, so there the same is `rws -e '...'`.
 
 ## Install
 
@@ -30,17 +41,19 @@ rws setup codex    # Codex
 rws doctor
 ```
 
-`rws setup claude` allows `rws ruby` and `rws undo` in `~/.claude/settings.json` and excludes them from the Bash
-sandbox (the box contains them), adds the SessionStart hook that tells each session what the project's session holds,
-and adds a short section on what `rws ruby` is for to `~/.claude/CLAUDE.md`. `rws setup codex` writes
-`~/.codex/rules/rws.rules`, which lets `rws ruby` run outside Codex's sandbox, the same hook in `~/.codex/hooks.json`
-(Codex asks you once to trust it) and the same section in `~/.codex/AGENTS.md`. Running it again rewrites them in
-place and keeps your other settings. To try rws in one project first, run `rws setup claude --project` in it: the
-entries go into that project's `.claude/settings.local.json` (kept out of git) and the section into its `CLAUDE.md`.
-A link to `bin/rws` on PATH works too (`ln -s /path/to/rws/bin/rws ~/.local/bin/rws`). Another agent needs the same three things: `rws ruby` and `rws undo` run without
-a prompt and outside its sandbox, `rws hook session-start` at session start, and the section in its instructions.
+`rws setup claude` allows `rws` with code on its standard input and `rws undo` in `~/.claude/settings.json` and
+excludes them from the Bash sandbox (the box contains them; Claude Code 2.1.352 still sandboxes every command with a
+heredoc, so with that sandbox turned on use `rws -e 'CODE'`), adds the SessionStart hook that tells each session what
+the project's session holds, and adds a short section on what `rws` is for to `~/.claude/CLAUDE.md`. `rws setup codex`
+writes `~/.codex/rules/rws.rules`, which lets `rws -e` and `rws undo` run outside Codex's sandbox, the same hook in
+`~/.codex/hooks.json` (Codex asks you once to trust it) and the same section in `~/.codex/AGENTS.md`. Running it again
+rewrites them in place and keeps your other settings. To try rws in one project first, run `rws setup claude
+--project` in it: the entries go into that project's `.claude/settings.local.json` (kept out of git) and the section
+into its `CLAUDE.md`. A link to `bin/rws` on PATH works too (`ln -s /path/to/rws/bin/rws ~/.local/bin/rws`). Another
+agent needs the same three things: `rws` and `rws undo` run without a prompt and outside its sandbox, `rws hook
+session-start` at session start, and the section in its instructions.
 
-There is no MCP server: with the same tasks, agents spent fewer tokens through `rws ruby` than through an MCP tool.
+There is no MCP server: with the same tasks, agents spent fewer tokens through the shell than through an MCP tool.
 
 ## Commands
 

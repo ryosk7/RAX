@@ -5,7 +5,7 @@ require "rws/session"
 
 module RWS
   module Agent
-    # The text `rws ruby` prints for one turn, made from the session's Result (the session
+    # The text `rws` prints for one turn, made from the session's Result (the session
     # returns data, and what an agent's model reads is made here): plain and short, in a fixed order, with empty
     # sections left out. Every string that came from the guest is shown as data (Terminal.sanitize).
     module Observation

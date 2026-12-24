@@ -41,7 +41,7 @@ module RWS
           "- .rws/#{Terminal.sanitize(name)}#{about ? ": #{about}" : ''}"
         end
         lines << "- and #{names.size - MAX_FILES} more" if names.size > MAX_FILES
-        "This project's .rws already holds Ruby knowledge, loaded into the session `rws ruby` reaches:\n" \
+        "This project's .rws already holds Ruby knowledge, loaded into the session `rws` reaches:\n" \
           "#{lines.join("\n")}\nUse it where it fits instead of redoing the work."
       end
     end

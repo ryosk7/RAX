@@ -2,7 +2,7 @@
 # Finds the box Ruby, ruby master with the box patches, and runs the rws command with
 # Ruby::Box on, with agents/lib on the load path so that its extension is loaded. Order: $RWS_RUBY,
 # the box Ruby box/build-ruby installs, then ruby on PATH. A Ruby without the restricted box runs rws, and
-# `rws ruby` says it cannot run and how to fix it.
+# `rws` says it cannot run and how to fix it.
 PIN=4.1.0
 SELF=$0 # follow links, so that a link to this file on PATH finds the checkout
 while [ -L "$SELF" ]; do

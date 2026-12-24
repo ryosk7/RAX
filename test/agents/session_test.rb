@@ -9,7 +9,7 @@ require "rws/agent/observation"
 module RWS
   module Agent
     # Persistence and restore through the session, with real guests and a temporary $RWS_HOME, read as
-    # what `rws ruby` prints for an agent's model: each Result rendered by Observation.
+    # what `rws` prints for an agent's model: each Result rendered by Observation.
     class SessionTest < Minitest::Test
       # A session whose run answers with the rendered text and whether the turn failed, as bin/rws prints it.
       class Printed < SimpleDelegator
@@ -66,6 +66,41 @@ module RWS
         RUBY
         refute r.error, r.text
         assert_equal '[[1, 2], "Ruby::Prism::Dispatcher", 3]', value(r)
+      end
+
+      # edit keeps every other byte, takes both texts as they are, and changes nothing when the place is not clear.
+      def test_edit_replaces_the_one_place
+        s = open_session
+        path = File.join(@project, "e.txt")
+        File.binwrite(path, "it's \xFF $x\r\none\none\n".b)
+        r = s.run(%q{edit("e.txt", "it's", %q(won't \\0 \\\\ é))})
+        refute r.error, r.text
+        assert_match(/files written: e\.txt/, r.text)
+        after = "won't \\0 \\ é \xFF $x\r\none\none\n".b
+        assert_equal after, File.binread(path)
+        { '"one\n"' => /more than once/, '"two"' => /does not contain/, '""' => /is empty/ }.each do |old, message|
+          r = s.run("edit('e.txt', #{old}, 'x')")
+          assert r.error
+          assert_match message, r.text
+        end
+        assert_equal after, File.binread(path)
+        s = reopen(s)
+        refute s.run("def fix = edit('e.txt', 'won', 'can'); fix").error
+        assert File.binread(path).start_with?("can't")
+      end
+
+      # What Ruby adds to an error's message (error_highlight, did_you_mean) must not lose the message, nor show the
+      # line a second time or count as the turn's definitions.
+      def test_an_errors_message_is_whole
+        s = open_session
+        { "Integer('zz')" => 'ArgumentError: invalid value for Integer(): "zz"', "1 + nil" => "TypeError: nil can't be coerced into Integer",
+          "[1].frist" => "NoMethodError: undefined method 'frist' for an instance of Array", "foo" => "NameError: undefined local variable or method 'foo'" }.each do |code, message|
+          text = s.run(code).text
+          assert_includes text, message
+          assert_equal 1, text.lines.count { _1.strip == code }, text
+          refute_includes text, "defined: "
+        end
+        assert_match(/Did you mean\?  first/, s.run("[1].frist").text)
       end
 
       # A reply frame larger than a pipe's buffer (the snapshot of a big value) must arrive whole: fd 4 can be

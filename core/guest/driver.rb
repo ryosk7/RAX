@@ -7,6 +7,24 @@
 #
 # The driver defines no top-level locals: they would be the LLM's (design 3).
 
+class Object
+  # `edit(path, old, new)`: replaces the one place in the file that is exactly old. The bytes are taken as they are, so
+  # any encoding and line ending stays, and a backslash in new means itself.
+  private def edit(path, old, new)
+    text = File.binread(path)
+    at = text.index(old.b)
+    problem = if old.empty? then "the text to replace is empty"
+              elsif at.nil? then "#{path} does not contain the text to replace"
+              elsif text.index(old.b, at + 1) then "#{path} contains the text to replace more than once: add lines around it"
+              end
+    raise ArgumentError, problem, caller_locations(1) if problem
+
+    text[at, old.bytesize] = new.b
+    File.binwrite(path, text)
+    nil
+  end
+end
+
 module RWS
   # Raised in the main thread when a turn passes its soft wall clock. An Exception, not a
   # StandardError, so that a plain `rescue` in the LLM's code does not swallow it.
@@ -70,6 +88,12 @@ module RWS
       S.recording = nil
       install_warning_capture
       install_definition_hooks
+      # Loaded here: the first error would load them as the turn's own. error_highlight's own formatter asks for the
+      # terminal's width through io/console, which the box does not load, and the error's message was lost; the host
+      # draws the line and the carets, so its part is empty.
+      require "error_highlight"
+      ErrorHighlight.formatter = Module.new { def self.message_for(_spot) = "" }
+      ArgumentError.new.detailed_message
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
       IMAGE_MARK.call # what the driver made is not the session's, and is not in its image
       # The LLM's code cannot redefine the driver: a patch would be kept in the session's image, loaded on every
