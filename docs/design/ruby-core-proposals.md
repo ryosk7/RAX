@@ -8,7 +8,7 @@ released `ruby 4.0.10 (2026-11-19 revision a704b7cd95)` with `RUBY_BOX=1`.
 ## Checked against master (2026-12-23)
 
 ruby-core takes changes against master, so each proposal was checked again on `ruby 4.1.0dev (2026-12-23T01:56:17Z
-master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported (ruby-feature.md 3). Each was then looked up in master's history, its open pull requests and the 55 tickets on bugs.ruby-lang.org whose subject names Box (D-0030).
+master 525c78703b)` with `RUBY_BOX=1`, by the reproductions below, before any patch is ported. Each was then looked up in master's history, its open pull requests and the 55 tickets on bugs.ruby-lang.org whose subject names Box (D-0030).
 
 | Proposal | On master |
 |---|---|

@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# The session's own command (D-0029, docs/design/ruby-feature.md 4): what the gem installs. It runs
+# The session's own command (D-0029, docs/design/rws-design.md 3.1): what the gem installs. It runs
 # core/lib/rws/cli.rb on the Ruby that runs it, with Ruby::Box on, which has to be set before Ruby starts. It names no
 # agent; bin/rws is the command that adds what agents need.
 unless ENV["RUBY_BOX"] == "1"

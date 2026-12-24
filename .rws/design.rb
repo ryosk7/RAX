@@ -132,8 +132,7 @@ Env.new("RWS_OWN", "the escape suite: a value a box sets, to see whether its ENV
   ].freeze
 
   # The docs that state the current design; Design.check checks the paths they name.
-  CURRENT_DOCS = %w[README.md AGENTS.md CLAUDE.md box/README.md docs/design/rws-design.md
-                    docs/design/ruby-feature.md].freeze
+  CURRENT_DOCS = %w[README.md AGENTS.md CLAUDE.md box/README.md docs/design/rws-design.md].freeze
   # Names in the current docs that look like paths of this repository and are not, with what they are.
   NOT_PATHS = { "test/ruby/test_box.rb" => "CRuby's test of Ruby::Box, in the rws-master branch",
                 "box/image" => "the feature Ruby::Box::Image is required by" }.freeze

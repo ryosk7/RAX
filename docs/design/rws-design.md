@@ -9,7 +9,7 @@ comes back into the agent's context. The code runs in a restricted `Ruby::Box` w
 CRuby built with rws's patches (`box/`): it reads and edits the project except `.git/`, has no network, starts no
 process, and every write is journaled so a call's edits can be undone.
 
-This document describes what is built. Why it is built this way, the patches to CRuby and their order are in
+This document describes what is built, and why it is cut into three layers (3.1; D-0029). The earlier plans are in
 `rax-next.md`; the patches and their escape suite are in `box/README.md`; the drafts for ruby-core are in
 `ruby-core-proposals.md`. It replaces the earlier design of a separate guest process under an OS sandbox (D-0010 to
 D-0021), which git history keeps.
@@ -125,7 +125,13 @@ the session: host, store, guest, driver and the commands `ruby`, `undo`, `reset`
 `version`; its `rws ruby` prints the output and `=> value`, or the error, as Ruby would. Layer 3, agents/
 (`RWS::Agent`), is what agents need: `rws setup`, the hooks and the observation. The command loads it from any
 `rws/extension.rb` on the load path or in an installed gem (`RWS::CLI.add_command`, `CLI.printer`); bin/rws puts
-both on the load path.
+both on the load path. Layer 1 is the CRuby patches (`rws-master`, ruby-core-proposals.md).
+
+The rules between the layers: layer 2 uses layer 1 and the standard library only, never names an agent, never reads
+an agent's files and never formats text for a model; it answers with Ruby values, and a command over it prints them.
+Layer 3 uses layer 2 through its public API, and layer 2 never requires anything from layer 3
+(test/core/layers_test.rb checks both). Layers 1 and 2 are judged by whether they are natural as Ruby, not by token
+counts; whether something saves an agent money is a layer 3 question, measured there. Code no layer uses is removed.
 
 ### 3.2 Trust boundaries
 
@@ -482,4 +488,8 @@ guest with the box, made state persist by images, and measured G5' inside the ag
 - A faster image for large sessions (12).
 - Portability beyond Linux and macOS.
 - Removing the README's warning, which is the person's call.
-- The ruby-core proposals (`ruby-core-proposals.md`), sent when the person decides.
+- The ruby-core proposals (`ruby-core-proposals.md`), sent when the person decides; `30f181153b` (a restricted box may
+  load `etc`, and `srand` in a box of a ractor) is still to be added there. Each must pass `make test-all` on its own.
+- Layer 2 as a gem shipped with Ruby (D-0031): a Ruby API first (open a session, evaluate, read the value, undo),
+  with the command over it; undo and reset answering with values, not a message (`Session::Reply`); its own Rakefile
+  whose `test` task runs layer 2's tests (D-0032); documentation in RDoc.

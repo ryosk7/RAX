@@ -3,7 +3,7 @@
 require "test_helper"
 
 module RWS
-  # The session's code is built to become part of Ruby (D-0029, docs/design/ruby-feature.md 2): it never loads what
+  # The session's code is built to become part of Ruby (D-0029, docs/design/rws-design.md 3.1): it never loads what
   # agents need, and names no agent.
   class LayersTest < Minitest::Test
     ROOT = File.expand_path("../..", __dir__)
