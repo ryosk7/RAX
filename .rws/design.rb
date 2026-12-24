@@ -9,16 +9,16 @@
 #                                                sections the code cites, the Ruby version and CRuby branch the
 #                                                docs name as current, and the decisions their tables list
 #
-# docs/design/rws-design.md is the design's prose; where a table there would repeat a fact kept here, it points here.
+# docs/design/rws-design.md says why rws is built as it is; the facts the code can be checked against are kept here.
 module Design
-  # A JSON frame between the host and the driver in the box (design 6.2). `from` is :host or :box.
+  # A JSON frame between the host and the driver in the box. `from` is :host or :box.
   Frame = Data.define(:name, :from, :fields, :about) do
     def to_s = "#{name} (#{from == :host ? 'host -> box' : 'box -> host'}): #{fields.keys.join(', ')}"
     alias_method :inspect, :to_s
     def pretty_print(q) = q.text(to_s)
   end
 
-  # A record type of journal.jsonl (design 8.2). Every record also has v, n, t, at and sum.
+  # A record type of journal.jsonl. Every record also has v, n, t, at and sum.
   Record = Data.define(:type, :fields, :about) do
     def to_s = "#{type}: #{fields.keys.join(', ')}"
     alias_method :inspect, :to_s
@@ -51,7 +51,7 @@ module Design
               "one turn"),
     Frame.new("result", :box, { "turn" => "the turn's number", "status" => "ok, error or timeout",
                                 "value" => "the value, inspected and cut", "error" => "class, message and frames",
-                                "changes" => "defined, assigned, changed and removed (design 7.2)",
+                                "changes" => "defined, assigned, changed and removed",
                                 "warnings" => "the turn's Warning.warn calls",
                                 "losses" => "what the image could not keep", "snapshot" => "the image, base64",
                                 "ms" => "time spent running Ruby and dumping the image",

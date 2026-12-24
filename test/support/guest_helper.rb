@@ -5,7 +5,7 @@ require "fileutils"
 require "rws/guest"
 require "rws/client"
 
-# Real guests for tests (design 13): a project with a file, a journal directory, and an outside directory with a
+# Real guests for tests: a project with a file, a journal directory, and an outside directory with a
 # secret, all in fresh temporary directories that are real paths.
 module GuestHelper
   MiB = 1024 * 1024

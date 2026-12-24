@@ -3,7 +3,7 @@
 module RWS
   # Canonical JSON for the host.
   #
-  # The host checksums journal records and model requests (design 8.2), so the
+  # The host checksums journal records and model requests, so the
   # same value must always produce the same bytes, independent of the Ruby
   # or json gem version. This module therefore implements the
   # serialisation itself and never delegates to JSON.generate, to_json or

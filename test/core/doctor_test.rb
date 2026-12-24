@@ -6,7 +6,7 @@ require "rws/doctor"
 require "support/guest_helper"
 
 module RWS
-  # rws doctor (design 10.1, 13).
+  # rws doctor.
   class DoctorTest < Minitest::Test
     include GuestHelper
 

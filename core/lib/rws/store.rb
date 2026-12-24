@@ -6,7 +6,7 @@ require "json"
 require "rws/canonical_json"
 
 module RWS
-  # A project's directory in the session store (design 8.1):
+  # A project's directory in the session store:
   #
   #   $RWS_HOME/projects/<name>-<hash>/
   #     project.json  lock  journal.jsonl  blobs/  snapshots/<turn>.bin  index.json  edits/
@@ -66,7 +66,7 @@ module RWS
       write_atomic(path("project.json"), JSON.generate("project" => @project) + "\n") unless File.exist?(path("project.json"))
     end
 
-    # Takes the project's lock without waiting. True when this process now owns the session (design 8.5).
+    # Takes the project's lock without waiting. True when this process now owns the session.
     def lock!
       FileUtils.mkdir_p(@dir, mode: 0o700) # two hosts may start at once; the lock decides which one owns it
       file = File.open(path("lock"), File::RDWR | File::CREAT, 0o600)
@@ -119,7 +119,7 @@ module RWS
       nil
     end
 
-    # Moves the project's directory, edits included, to archive/ (design 8.6). Returns the archive's path.
+    # Moves the project's directory, edits included, to archive/. Returns the archive's path.
     def archive!
       dest_root = File.join(@home, "archive")
       Dir.mkdir(dest_root, 0o700) unless File.directory?(dest_root)

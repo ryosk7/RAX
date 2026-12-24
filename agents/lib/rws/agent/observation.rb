@@ -5,7 +5,7 @@ require "rws/session"
 
 module RWS
   module Agent
-    # The text `rws ruby` prints for one turn (design 7.4, 7.5), made from the session's Result (D-0029: the session
+    # The text `rws ruby` prints for one turn, made from the session's Result (D-0029: the session
     # returns data, and what an agent's model reads is made here): plain and short, in a fixed order, with empty
     # sections left out. Every string that came from the guest is shown as data (Terminal.sanitize).
     module Observation
@@ -198,7 +198,7 @@ module RWS
         [*notes, "turn #{turn} not run: syntax error", clean(text)].join("\n")
       end
 
-      # The line after a restore (design 8.4).
+      # The line after a restore.
       def restored(turns:, methods:, modules:, values:, ms:, failed:, losses:)
         lines = ["restored session: #{turns} turns, #{methods} methods, #{modules} modules, #{values} values (#{ms(ms)})"]
         missing = Array(losses).map { "#{clean(_1['name'])} (not kept)" } +

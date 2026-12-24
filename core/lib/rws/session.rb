@@ -15,9 +15,9 @@ require "rws/store"
 module RWS
   VERSION = "0.1.0"
 
-  # A project's Ruby session (design 3.3, 8): the guest, its record in the store, and the turns. The session
+  # A project's Ruby session: the guest, its record in the store, and the turns. The session
   # that holds the project's lock owns it and journals every turn; any other is ephemeral and writes nothing
-  # to the store (design 8.6). The guest's writes to the project are journaled by the box, one directory of
+  # to the store. The guest's writes to the project are journaled by the box, one directory of
   # edits/ per box, and a turn's writes can be undone (rax-next 3).
   class Session
     # What undo and reset return: a message and whether it is an error. A turn returns a Result.
@@ -56,12 +56,12 @@ module RWS
 
     def ephemeral? = @ephemeral
 
-    # Evaluates code as the session's next turn (design 3.3) and returns a Result.
+    # Evaluates code as the session's next turn and returns a Result.
     def run(code, timeout_s: nil)
       @mutex.synchronize { run_locked(code.to_s, timeout_s) }
     end
 
-    # Kills the guest, archives the project's directory, and starts empty (design 8.7).
+    # Kills the guest, archives the project's directory, and starts empty.
     def reset
       @mutex.synchronize do
         stop_guest

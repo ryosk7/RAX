@@ -4,10 +4,10 @@ require "digest"
 require "fileutils"
 
 module RWS
-  # The journal is corrupt or a blob does not match its name (design 8.2).
+  # The journal is corrupt or a blob does not match its name.
   class JournalCorrupt < StandardError; end
 
-  # Content-addressed bodies of a project's session (design 8.1): code,
+  # Content-addressed bodies of a project's session: code,
   # output, values, errors and changes. A blob's name is the SHA-256 of its
   # bytes, so an edited blob is detected on read. Writes are atomic (temp
   # file, fsync, rename, fsync of the directory), so a record that names a

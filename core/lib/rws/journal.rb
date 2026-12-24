@@ -12,7 +12,7 @@ module RWS
   # it too.
   class JournalFailure < StandardError; end
 
-  # A project's journal of record (design 8.2): one CanonicalJSON record per
+  # A project's journal of record: one CanonicalJSON record per
   # line with gapless sequence numbers and a per-record checksum. Opening
   # checks every line; a torn last line (a crash in the middle of a write) is
   # cut off and the cut is journaled. The caller holds the project's lock, so
@@ -36,7 +36,7 @@ module RWS
     end
 
     # The complete records of the journal in dir, checked, without writing anything: a torn last line is
-    # left alone. For a session that does not own the project (design 8.6).
+    # left alone. For a session that does not own the project.
     def self.read(dir)
       path = File.join(dir, FILE)
       return [] unless File.exist?(path)

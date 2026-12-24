@@ -3,7 +3,7 @@
 $LOAD_PATH.unshift(File.expand_path("..", __dir__)) unless $LOAD_PATH.include?(File.expand_path("..", __dir__))
 
 module RWS
-  # The session's command (design 10). It names no agent (D-0029). An installed gem extends it, as RubyGems plugins
+  # The session's command. It names no agent (D-0029). An installed gem extends it, as RubyGems plugins
   # extend `gem`: its rws/extension.rb, found on the load path or in an installed gem, is loaded before a command
   # runs (the host loads none), and may add commands, print `ruby`'s results its own way, and add hints.
   module CLI

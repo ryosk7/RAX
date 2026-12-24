@@ -1,5 +1,5 @@
 #!/bin/sh
-# Finds the box Ruby, ruby master with the box patches (D-0030), and runs the rws command (design 10.1) with
+# Finds the box Ruby, ruby master with the box patches (D-0030), and runs the rws command with
 # Ruby::Box on (rax-next 4), with agents/lib on the load path so that its extension is loaded. Order: $RWS_RUBY,
 # the box Ruby box/build-ruby installs, then ruby on PATH. A Ruby without the restricted box runs rws, and
 # `rws ruby` says it cannot run and how to fix it.

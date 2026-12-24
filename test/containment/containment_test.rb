@@ -5,7 +5,7 @@ require "socket"
 require "support/guest_helper"
 
 module RWS
-  # The containment suite (design 5, 13; rax-next 5, 7): real guests, each a restricted Ruby::Box of this process,
+  # The containment suite (design 4; rax-next 5, 7): real guests, each a restricted Ruby::Box of this process,
   # through Guest. The box's gates are CRuby's (box/README.md); the escapes of the box itself are in
   # box/escape_test.rb. Disk and open files are not limited by rws: that is the operating system's (rax-next 5).
   class ContainmentTest < Minitest::Test

@@ -3,7 +3,7 @@
 require "error_highlight"
 
 module RWS
-  # What the host learns from a turn's source with Prism (design 3.3, 7.5): the syntax check and the caret line
+  # What the host learns from a turn's source with Prism: the syntax check and the caret line
   # of an error. The source is the code the host
   # journaled; the guest only names a node id and a line, which are looked up here as data.
   module Analysis

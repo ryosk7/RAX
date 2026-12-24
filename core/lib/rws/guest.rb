@@ -13,7 +13,7 @@ module RWS
   # evaluates the driver in it, and talks to the driver only in JSON strings. The box is the boundary: its file,
   # process, network and loading gates are in CRuby (box/README.md); the host stops the box when a turn passes its
   # hard limit. Nothing the driver returns is evaluated or opened: replies are size-capped JSON whose fields are
-  # checked as data (design 11, T5).
+  # checked as data (design 5, T5).
   class Guest
     DRIVER = File.expand_path("../../guest/driver.rb", __dir__)
     CODE = File.expand_path("../../guest/code.rb", __dir__)
@@ -40,7 +40,7 @@ module RWS
       def initialize(ruby:, project:, limits:, journal:, knowledge: nil) = super
     end
 
-    # What the driver requires at boot (design 6.1).
+    # What the driver requires at boot.
     BOOT_LIBS = %w[json set date time pp stringio strscan digest pathname did_you_mean].freeze
 
     # Raises ContainmentUnavailable unless this process can make a restricted box.
@@ -233,7 +233,7 @@ module RWS
     end
 
     # Each reply is one JSON object of at most max_frame bytes, with a string "t". Anything else is a broken
-    # driver (design 6.2).
+    # driver.
     def parse_frame(line)
       raise Killed.new("broken_frame", "a frame passed #{@max_frame} bytes") if line.bytesize > @max_frame
 

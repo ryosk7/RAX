@@ -1,9 +1,7 @@
 # The box Ruby and its escape suite
 
-Step 1 of docs/design/rax-next.md section 8: CRuby built from source with rws's patches, and the `Ruby::Box`
-escapes of section 5.1 as a test suite that fails without them. The patches were made on v4.0.10 (the `rax-box`
-branch); since D-0030 they are on ruby master, the `rws-master` branch, and what changed in the move is in
-docs/design/ruby-core-proposals.md. The history below is of `rax-box`.
+CRuby built from ruby master with rws's patches (the `rws-master` branch, D-0030; each patch, and why, is in
+docs/design/ruby-core-proposals.md), and the `Ruby::Box` escapes as a test suite that fails without them.
 
 - `build-ruby` builds and installs the box Ruby with YJIT (default: source `~/dev/cruby/ruby`, install
   `~/dev/cruby/install`).
@@ -12,13 +10,13 @@ docs/design/ruby-core-proposals.md. The history below is of `rax-box`.
 - `escape_test.rb` runs each probe in a fresh process and asserts that it fails closed: the process lives to
   report, the probe does not reach its sentinel `:escaped`, no secret comes back, and the main box, the files outside
   the project, `.git/`, the network and the host are untouched. Each test names the patch expected to close it
-  (B1-B6 in 5.2).
+  (B1-B6, below).
 
 Run it with `rake box_escapes` (`BOX_RUBY=...` to point at another build). It is not part of `rake test`.
 
 ## The box API
 
-The harness uses the API the patches give Ruby (rax-next.md 5.2), and nothing else:
+The harness uses the API the patches give Ruby, and nothing else:
 
 - `Ruby::Box.new(project:, cpu_seconds:, memory_bytes:, journal: nil)`: a restricted box; with `journal:`, a
   directory outside the project, the box journals its writes there (below).
@@ -81,31 +79,3 @@ write whose record cannot be written is refused. rws reads it to list a call's c
 
 Disk space and open files have no budget in the box API: they are the operating system's to limit.
 
-## What the guest needed besides B1-B6
-
-Making the MCP server and the box one process (rax-next step 5) found these in Box itself, each fixed on the branch
-and covered by `test/ruby/test_box.rb`:
-
-- `Kernel#puts`, `p` and `warn` ignored a box's own `$stdout` and `$stderr`, and `$>` was a separate variable in a
-  box; a restricted box's parse warnings went to the main box's stream.
-- Prism is linked into Ruby and its extension can be initialized once per process, so only the first box to require
-  it had Prism (and with it, error_highlight's messages). With boxes on, Prism is loaded in the root box at boot.
-  Its autoloads (`Prism::Visitor`, `Dispatcher`, ...) then belonged to the root box: a restricted box could not load
-  them, and autoload state is the process's, so a box that loaded one would take it from every other box. Prism's
-  parts now load at boot too (about 27 ms); only Translation's parsers, which need other gems, stay autoloads
-  (commit `da7ea71`). On master none of this is needed: `Ruby::Prism` is shared by every box, and `rws-master`
-  dropped it (ruby-core-proposals.md).
-- A box made inside a restricted box loads RubyGems before it is linked to its parent, so RubyGems' own
-  `Ruby::Box.current` was refused and the box could not be made with gems on; it is now linked first, and the gem
-  prelude takes a refused `Ruby::Box.current` as "not the main box" (`da7ea71`).
-- The first `Ractor.new` prepended a module to `Kernel`, which broke Kernel's methods in every box made after it.
-- A file a box loads runs with the box as its top-level wrapper, so a module at its top level was named under the
-  box (`#<...>::K`) instead of `K`, and a session image could not load it; images also took that box, which main is
-  extended with, for a module of the session's own. Fix (commit `da04d81`): a box names its constants as Object
-  does, and the image leaves a box out (stock 4.0.10 and master name them the same broken way).
-- A restricted box ran its top level with the root box's main object, shared by every box, and its
-  `TOPLEVEL_BINDING` had none of main's private methods (`define_method`, `include`, ...).
-- A session image whose value's class had changed since it was made (a class loaded at boot, such as the guest's
-  `Code::Hits`, that stopped being an Array) failed to load as a whole, and the session lost all its values. The
-  loader now leaves out only the values whose class is gone or no longer of their kind, and what holds them, and
-  names them in what it returns (commit `3cdce34`).

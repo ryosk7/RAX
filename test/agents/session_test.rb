@@ -8,7 +8,7 @@ require "rws/agent/observation"
 
 module RWS
   module Agent
-    # Persistence and restore (design 8, 13) through the session, with real guests and a temporary $RWS_HOME, read as
+    # Persistence and restore through the session, with real guests and a temporary $RWS_HOME, read as
     # what `rws ruby` prints for an agent's model: each Result rendered by Observation (D-0029).
     class SessionTest < Minitest::Test
       # A session whose run answers with the rendered text and whether the turn failed, as bin/rws prints it.

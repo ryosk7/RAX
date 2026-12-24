@@ -3,7 +3,7 @@
 require "json"
 
 module RWS
-  # The person's limits for a guest and its turns (design 7.3). Disk and open files have no limit of rws's own: those
+  # The person's limits for a guest and its turns. Disk and open files have no limit of rws's own: those
   # are the operating system's (rax-next 5). The defaults
   # are first values; $RWS_HOME/config.json may override any of them by name.
   class Limits < Data.define(

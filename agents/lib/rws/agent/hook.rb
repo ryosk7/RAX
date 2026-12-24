@@ -7,7 +7,7 @@ require "rws/terminal"
 
 module RWS
   module Agent
-    # `rws hook session-start` (design 10.1): tells the model in a few lines what the project's Ruby session holds.
+    # `rws hook session-start`: tells the model in a few lines what the project's Ruby session holds.
     # It reads only the project's index.json and starts no guest. It prints nothing for a project without a
     # session, and never fails the agent's session: errors go to $RWS_HOME/hook.log.
     module Hook

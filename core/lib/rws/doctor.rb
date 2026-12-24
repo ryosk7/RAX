@@ -6,7 +6,7 @@ require "rws/guest"
 require "rws/store"
 
 module RWS
-  # `rws doctor` (design 10.1): checks what the guest needs, runs one contained test turn in a temporary
+  # `rws doctor`: checks what the guest needs, runs one contained test turn in a temporary
   # project, and prints what to fix. Returns the exit status: 0 when everything works.
   module Doctor
     PIN = "4.1.0"

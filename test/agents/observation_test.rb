@@ -7,7 +7,7 @@ require "rws/guest"
 
 module RWS
   module Agent
-    # Golden observations (design 7.4, 7.5, 8.4): fixed frames in, exact text out.
+    # Golden observations: fixed frames in, exact text out.
     class ObservationTest < Minitest::Test
       LIMITS = Limits.default
       NO_OUTPUT = Guest::Output.new(stdout: "", stderr: "", dropped: 0)

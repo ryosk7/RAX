@@ -32,7 +32,7 @@ module RWS
     end
 
     # The host never evaluates or reflectively dispatches anything: what the
-    # guest produces is data (design 3.2, 11 T5). The guest's driver, which
+    # guest produces is data (design 2.2, 5 T5). The guest's driver, which
     # does evaluate the LLM's code, lives outside core/lib. Checked on the
     # syntax tree: no call of these methods, and no symbol naming one (which
     # could reach it through Kernel#method), except the names

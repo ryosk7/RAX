@@ -1,20 +1,20 @@
 # frozen_string_literal: true
 #
-# The guest driver (design 6; rax-next 4). The host evaluates this file in the project's restricted Ruby::Box and
+# The guest driver (rax-next 4). The host evaluates this file in the project's restricted Ruby::Box and
 # calls RWS::Driver.boot and RWS::Driver.handle with JSON strings; each returns a JSON string. It runs each turn of
 # the LLM's Ruby in the box's TOPLEVEL_BINDING as turn-NNNN.rb. Everything here runs with the box's rights, not
-# the host's: the host trusts none of it (design 3.2), and passes it no object but strings.
+# the host's: the host trusts none of it (design 2.2), and passes it no object but strings.
 #
-# The driver defines no top-level locals: they would be the LLM's (design 4).
+# The driver defines no top-level locals: they would be the LLM's (design 3).
 
 module RWS
-  # Raised in the main thread when a turn passes its soft wall clock (design 7.3). An Exception, not a
+  # Raised in the main thread when a turn passes its soft wall clock. An Exception, not a
   # StandardError, so that a plain `rescue` in the LLM's code does not swallow it.
   class TurnTimeout < Exception; end # rubocop:disable Lint/InheritException
 
   module Driver
     # Methods captured at boot and called with bind_call, so that the LLM's monkey patches do not change the
-    # driver's own I/O, dumping and reflection (design 6.1).
+    # driver's own I/O, dumping and reflection.
     M = {
       load: Kernel.instance_method(:load),
       flush: IO.instance_method(:flush),
@@ -77,7 +77,7 @@ module RWS
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
       IMAGE_MARK.call # what the driver made is not the session's, and is not in its image
       # The LLM's code cannot redefine the driver: a patch would be kept in the session's image, loaded on every
-      # restore, and would break every later guest of the session (design 11 T7).
+      # restore, and would break every later guest of the session (design 5 T7).
       [self, singleton_class, Limited, Limited::Full].each(&:freeze)
       JSON_GENERATE.call("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
                          "boot_ms" => elapsed_ms(started), "locals" => [])
@@ -110,7 +110,7 @@ module RWS
     end
 
     # method_added, singleton_method_added and const_added, prepended to Module, see every definition made
-    # with def, define_method or eval; the before/after diffs catch what an LLM-defined hook hides (design 7.2).
+    # with def, define_method or eval; the before/after diffs catch what an LLM-defined hook hides.
     def self.install_definition_hooks
       driver = self
       hooks = Module.new do
@@ -209,7 +209,7 @@ module RWS
       format("%.1f MB", n / 1024.0 / 1024.0)
     end
 
-    # Everything the session holds, for the index and the SessionStart summary (design 10.1).
+    # Everything the session holds, for the index and the SessionStart summary.
     def self.inventory
       values = named_values.map do |key, value|
         { "name" => key.split(":", 2)[1] }.merge(describe(value))
@@ -299,7 +299,7 @@ module RWS
     end
 
     # Renders the value with PP.singleline_pp into a buffer that stops at the limit, so a huge value is never
-    # fully rendered (design 7.4).
+    # fully rendered.
     class Limited
       class Full < StandardError; end
 
@@ -468,7 +468,7 @@ module RWS
       }
     end
 
-    # ---------------------------------------------------------------- restore (design 8.5)
+    # ---------------------------------------------------------------- restore
 
     def self.quietly
       out = $stdout

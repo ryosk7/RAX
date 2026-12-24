@@ -5,7 +5,7 @@ rws (Ruby Workspace) gives an LLM agent a real CRuby to think in. From any agent
 The Ruby runs in a restricted `Ruby::Box` of the host process, on CRuby built from the `rws-master` branch
 (docs/design/ruby-core-proposals.md, box/README.md): it reads and writes the project except `.git/`, has no network
 and starts no process; every write is journaled and can be undone. rws is built to become a feature of Ruby (D-0029):
-CRuby patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/rws-design.md 3.1).
+CRuby patches, a gem that ships with Ruby, and outside it what each agent needs (docs/design/rws-design.md 2.1).
 
 Design: docs/design/rws-design.md. What was measured: `rws ruby -e 'Evidence.list'` (`Evidence["G5'"]`, `.search(/re/)`;
 .rws/evidence.rb indexes docs/design/evidence.md, docs/research/ and experiments/). What was tried and stopped, and
@@ -21,7 +21,7 @@ violation. The design's checkable facts (frames, journal records, commands, envi
 and `Evidence.check` and `History.check` after a change to the records (D-0034).
 Decisions are fixed constraints: never contradict one; a change of a decision needs the person's OK first,
 and a new one is a `Decisions.add` at the end of that file.
-What is left to build is in docs/design/rws-design.md 16. Section 8 of docs/design/rax-next.md and
+What is left to build is in docs/design/rws-design.md 7. Section 8 of docs/design/rax-next.md and
 docs/roadmaps/core.md (C1-C11) are earlier plans, done.
 
 Architecture in one paragraph: the host (`rws host`, trusted Ruby) is one process per project, which every entry

@@ -9,7 +9,7 @@ require "support/guest_helper"
 
 module RWS
   module Agent
-    # The SessionStart hook from fixture indexes (design 10.1).
+    # The SessionStart hook from fixture indexes.
     class HookTest < Minitest::Test
       include GuestHelper
 
