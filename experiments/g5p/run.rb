@@ -1,13 +1,12 @@
 # frozen_string_literal: true
 
-# Runs the G5' tasks (PROTOCOL.md) through Claude Code (claude -p) or Codex (codex exec), with or without the RAX
-# plugin, and appends one JSON line per run to results/<label>.jsonl. Usage, from the repository root:
-#   ruby experiments/g5p/run.rb claude|codex plain|rax|rax-noskill|rax-onecall LABEL MODEL REPEATS [task ids...]
-# MODEL "-" leaves Codex on its default model. Codex only: rax-noskill adds the server without the plugin (no skill);
-# rax-onecall runs a copy of RAX whose server instructions ask for the whole task in one ruby call. rax-shell has no MCP
-# server: `rax setup codex` writes the rule that lets `rax ruby` run and the AGENTS.md lines (D-0026). rax-code is
-# rax-shell once the guide names the guest's Code queries (Prism), to keep its runs apart.
-# Task ids s1 and s2 (structure.rb) run only when named.
+# Runs the G5' tasks (PROTOCOL.md) through Claude Code (claude -p) or Codex (codex exec), with or without rws, and
+# appends one JSON line per run to results/<label>.jsonl. Usage, from the repository root:
+#   ruby experiments/g5p/run.rb claude|codex plain|rws LABEL MODEL REPEATS [task ids...]
+# MODEL "-" leaves Codex on its default model. The rws arm is what `rws setup <agent>` writes: for Claude Code its
+# settings and its CLAUDE.md lines as system prompt, for Codex its rule and AGENTS.md lines (D-0026). Earlier arms
+# (rax, rax-noskill and rax-onecall, an MCP server removed by D-0027; rax-shell, the guide before `Code`; rax-code,
+# what rws is now) are in results/ under those names. Task ids s1 and s2 (structure.rb) run only when named.
 
 require "json"
 require "open3"
@@ -15,15 +14,15 @@ require "tmpdir"
 require "fileutils"
 require_relative "tasks"
 require_relative "structure"
-require_relative "../../agents/lib/rax/setup"
+$LOAD_PATH.unshift(File.expand_path("../../core/lib", __dir__), File.expand_path("../../agents/lib", __dir__))
+require "rws/agent/setup"
 
 module G5P
   REPO = File.expand_path("../..", __dir__)
   TIMEOUT = 1800
   BUDGET_USD = Float(ENV.fetch("G5P_BUDGET_USD", "30"))
   CLAUDE_TOOLS = %w[Read Write Edit Glob Grep Bash].freeze
-  CLAUDE_RAX_TOOLS = %w[mcp__plugin_rax_rax__ruby mcp__plugin_rax_rax__ruby_undo].freeze
-  # The person's own MCP servers are hidden (--strict-mcp-config would also drop the plugin's server).
+  # The person's own MCP servers to hide, if any.
   DISALLOWED_MCP = ENV.fetch("G5P_DISALLOWED_MCP", "")
 
   def self.materialize(project, files)
@@ -41,72 +40,28 @@ module G5P
   end
 
   def self.claude(arm, model, prompt, _root)
-    tools = CLAUDE_TOOLS + (arm == "rax" ? CLAUDE_RAX_TOOLS : [])
     settings = { "autoMemoryEnabled" => false, "disableClaudeAiConnectors" => true }
-    # rax-shell: what `rax setup claude` writes, the settings here and its CLAUDE.md lines as system prompt (D-0026).
-    Rax::Setup.claude_settings!(settings) if %w[rax-shell rax-code].include?(arm)
+    RWS::Agent::Setup.claude_settings!(settings) if arm == "rws"
     cmd = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model,
            "--setting-sources", "project",
            "--no-session-persistence", "--settings", JSON.generate(settings),
-           "--allowedTools", tools.join(",")]
+           "--allowedTools", CLAUDE_TOOLS.join(",")]
     # Without a value the flag would take the next argument, and the tools meant to be allowed would be disallowed.
     cmd += ["--disallowedTools", DISALLOWED_MCP] unless DISALLOWED_MCP.empty?
-    cmd += ["--plugin-dir", REPO] if arm == "rax"
-    cmd += ["--append-system-prompt", guide(arm)] if %w[rax-shell rax-code].include?(arm)
-    cmd.reject(&:empty?)
+    cmd += ["--append-system-prompt", RWS::Agent::Setup::GUIDE] if arm == "rws"
+    cmd
   end
 
-  # The guide that `rax setup` writes; rax-shell runs without its sentence on the guest's Code queries.
-  CODE_SENTENCE = / For Ruby code, `Code` answers.*?and nothing\s+else\./m
-
-  def self.guide(arm)
-    return Rax::Setup::GUIDE if arm == "rax-code"
-
-    Rax::Setup::GUIDE.sub(CODE_SENTENCE, "").tap { raise "the guide changed" if _1 == Rax::Setup::GUIDE }
-  end
-
-  # A Codex home per run: the person's login, no config, hooks, skills or MCP servers of theirs; in the rax arm the
-  # plugin is installed and the server added as README says, with approval off (codex exec cannot ask).
-  ONECALL_FROM = "do the work in Ruby and bring back only the result."
-  ONECALL_TO = "do the whole task in one ruby call when you can, as you would write one shell script, and bring " \
-               "back only the result."
-
-  # A copy of RAX whose server instructions ask for one ruby call per task (arm rax-onecall).
-  def self.onecall_repo(root)
-    copy = File.join(root, "rax-onecall")
-    FileUtils.mkdir_p(copy)
-    %w[bin core skills .codex-plugin .agents .claude-plugin .ruby-version].each do |entry|
-      FileUtils.cp_r(File.join(REPO, entry), copy) if File.exist?(File.join(REPO, entry))
-    end
-    mcp = File.join(copy, "core", "lib", "rax", "mcp.rb")
-    text = File.read(mcp)
-    raise "the instructions changed: #{ONECALL_FROM}" unless text.include?(ONECALL_FROM)
-
-    File.write(mcp, text.sub(ONECALL_FROM, ONECALL_TO))
-    copy
-  end
-
+  # A Codex home per run: the person's login, no config, hooks, skills or MCP servers of theirs; in the rws arm what
+  # `rws setup codex` writes.
   def self.codex_home(arm, root)
     home = File.join(root, "codex-home")
     FileUtils.mkdir_p(home)
     FileUtils.cp(File.expand_path("~/.codex/auth.json"), home)
     File.chmod(0o600, File.join(home, "auth.json"))
-    if %w[rax-shell rax-code].include?(arm)
-      system({ "CODEX_HOME" => home }, File.join(REPO, "bin", "rax"), "setup", "codex", out: File::NULL, exception: true)
-    elsif arm.start_with?("rax")
-      env = { "CODEX_HOME" => home }
-      repo = arm == "rax-onecall" ? onecall_repo(root) : REPO
-      unless arm == "rax-noskill"
-        system(env, "codex", "plugin", "marketplace", "add", repo, out: File::NULL, err: File::NULL, exception: true)
-        system(env, "codex", "plugin", "add", "rax@rax", out: File::NULL, err: File::NULL, exception: true)
-      end
-      File.write(File.join(home, "config.toml"), <<~TOML, mode: "a")
-        [mcp_servers.rax]
-        command = #{File.join(repo, 'bin', 'rax').inspect}
-        args = ["mcp"]
-        default_tools_approval_mode = "approve"
-        env = { RAX_HOME = #{File.join(root, 'rax-home').inspect} }
-      TOML
+    if arm == "rws"
+      system({ "CODEX_HOME" => home, "RWS_HOME" => File.join(root, "rws-home") }, File.join(REPO, "bin", "rws"),
+             "setup", "codex", out: File::NULL, exception: true)
     end
     home
   end
@@ -127,7 +82,7 @@ module G5P
       { answer: r["result"].to_s, is_error: r["is_error"], turns: r["num_turns"], cost_usd: r["total_cost_usd"],
         input: u["input_tokens"].to_i + u["cache_creation_input_tokens"].to_i + u["cache_read_input_tokens"].to_i,
         cached: u["cache_read_input_tokens"].to_i, output: u["output_tokens"].to_i,
-        ruby_calls: steps.count { _1.match?(/\ABash: .*\brax (ruby|undo)\b/m) }, steps:, calls: claude_calls(events) }
+        ruby_calls: steps.count { _1.match?(/\ABash: .*\brws (ruby|undo)\b/m) }, steps:, calls: claude_calls(events) }
     else
       events = out.each_line.filter_map { JSON.parse(_1) rescue nil }
       usage = events.select { _1["type"] == "turn.completed" }.map { _1["usage"] || {} }
@@ -138,8 +93,7 @@ module G5P
         cost_usd: nil, input: usage.sum { _1["input_tokens"].to_i }, cached: usage.sum { _1["cached_input_tokens"].to_i },
         output: usage.sum { _1["output_tokens"].to_i },
         ruby_calls: items.count do
-          (_1["type"] == "mcp_tool_call" && _1["server"].to_s == "rax") ||
-            (_1["type"] == "command_execution" && _1["command"].to_s.match?(/\brax (ruby|undo)\b/))
+          _1["type"] == "command_execution" && _1["command"].to_s.match?(/\brws (ruby|undo)\b/)
         end,
         steps: items.reject { _1["type"] == "agent_message" }.map { step(_1) } }
     end
@@ -230,7 +184,7 @@ module G5P
   end
 
   def self.run_one(tool, arm, model, task)
-    root = File.realpath(Dir.mktmpdir("rax-g5p-"))
+    root = File.realpath(Dir.mktmpdir("rws-g5p-"))
     project = File.join(root, "project")
     FileUtils.mkdir_p(project)
     system("git", "init", "-q", project, exception: true)
@@ -238,26 +192,25 @@ module G5P
     system("git", "-C", project, "add", "-A", exception: true)
     system("git", "-C", project, "-c", "user.name=g5p", "-c", "user.email=g5p@invalid", "commit", "-qm", "fixture",
            exception: true)
-    env = { "RAX_HOME" => File.join(root, "rax-home") }
+    env = { "RWS_HOME" => File.join(root, "rws-home") }
     env["CODEX_HOME"] = codex_home(arm, root) if tool == "codex"
-    env["PATH"] = "#{File.join(REPO, 'bin')}#{File::PATH_SEPARATOR}#{ENV['PATH']}" if %w[rax-shell rax-code].include?(arm)
+    env["PATH"] = "#{File.join(REPO, 'bin')}#{File::PATH_SEPARATOR}#{ENV['PATH']}" if arm == "rws"
     cmd = send(tool, arm, model, task.fetch("prompt"), root)
     out, err, status = Open3.capture3(env, "timeout", TIMEOUT.to_s, *cmd, chdir: project)
     reply = parse(tool, out, err)
-    # Ruby turns as RAX's journal counts them, where the server got RAX_HOME.
-    journals = Dir.glob(File.join(root, "rax-home", "projects", "*", "journal.jsonl"))
+    # Ruby turns as rws's journal counts them.
+    journals = Dir.glob(File.join(root, "rws-home", "projects", "*", "journal.jsonl"))
     reply[:ruby_turns] = journals.sum { |j| File.readlines(j).count { _1.match?(/"t":"turn_(end|killed)"/) } }
     [reply, read_project(project), status.exitstatus]
   ensure
-    system("pkill", "-f", "cli.rb host #{project}") if project # the host `rax ruby` started for this run
+    system("pkill", "-f", "cli.rb host #{project}") if project # the host `rws ruby` started for this run
     FileUtils.rm_rf(root) if root
   end
 
   def self.main(argv)
     tool, arm, label, model, repeats, *ids = argv
-    arms = tool == "codex" ? %w[plain rax rax-noskill rax-onecall rax-shell rax-code] : %w[plain rax rax-shell rax-code]
-    unless %w[claude codex].include?(tool) && arms.include?(arm) && repeats
-      raise ArgumentError, "usage: run.rb claude|codex plain|rax|rax-noskill|rax-onecall|rax-shell LABEL MODEL REPEATS [ids]"
+    unless %w[claude codex].include?(tool) && %w[plain rws].include?(arm) && repeats
+      raise ArgumentError, "usage: run.rb claude|codex plain|rws LABEL MODEL REPEATS [ids]"
     end
 
     tasks = ids.empty? ? G5P.tasks : G5P.tasks + G5P.structure_tasks

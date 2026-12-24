@@ -13,7 +13,7 @@ def kind(use)
   when "Grep", "Glob" then "Grep/Glob"
   when "Bash"
     c = i["command"].to_s
-    c.match?(/\brax ruby\b/) ? "Bash: rax ruby" : c.match?(/python|ruby -e|ruby -r|ruby - |<<'?EOF/) ? "Bash: inline script" :
+    c.match?(/\br(?:ax|ws) ruby\b/) ? "Bash: rws ruby" : c.match?(/python|ruby -e|ruby -r|ruby - |<<'?EOF/) ? "Bash: inline script" :
       c.match?(/make |test|rspec|pytest/) ? "Bash: tests" : c.match?(/\A\s*(cd \S+ && )?(git|gh) /) ? "Bash: git" : "Bash: other"
   when "Edit", "Write" then "Edit/Write"
   when "Agent", "Task" then "Agent result"

@@ -3,7 +3,7 @@
 require "json"
 
 ROOT = File.expand_path(ENV.fetch("TRANSCRIPTS", "~/.claude/projects"))
-LOOK_BASH = /\A\s*(cd [^&;]+(&&|;)\s*)?(rg|grep|cat|head|tail|sed -n|nl|wc|ls|find|tree|git (status|log|show|diff|grep)|rax ruby)\b/
+LOOK_BASH = /\A\s*(cd [^&;]+(&&|;)\s*)?(rg|grep|cat|head|tail|sed -n|nl|wc|ls|find|tree|git (status|log|show|diff|grep)|r(?:ax|ws) ruby)\b/
 
 def look?(name, input)
   return true if %w[Read Grep Glob].include?(name)
