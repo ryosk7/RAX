@@ -17,7 +17,7 @@ def kind(name, input)
   when /\A(ls|find|tree|du)\b/ then "Bash:list"
   when /\Agit\b/ then "Bash:git"
   when /\b(make|rake|test|pytest|npm (run )?test|bundle exec|minitest)\b/ then "Bash:build/test"
-  when /\brax\b/ then "Bash:rax"
+  when /\brws\b/ then "Bash:rws"
   when /\A(cd|~|\/|\.)/ then "Bash:#{first.split('/').last[0, 12]}"
   else "Bash:other"
   end
