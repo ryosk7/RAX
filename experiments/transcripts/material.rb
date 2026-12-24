@@ -7,7 +7,7 @@ require "json"
 
 ROOT = File.expand_path(ENV.fetch("TRANSCRIPTS", "~/.claude/projects"))
 BYTES_PER_TOKEN = 3.5
-CATS = %w[test search read rax other own prompt].freeze
+CATS = %w[test search read rws other own prompt].freeze
 
 def category(name, input)
   return "search" if %w[Grep Glob LS].include?(name)
@@ -15,7 +15,7 @@ def category(name, input)
   return "other" unless name == "Bash"
 
   cmd = input["command"].to_s.sub(/\A\s*cd [^&;]+(&&|;)\s*/, "")
-  return "rax" if cmd.match?(/\brax ruby\b/)
+  return "rws" if cmd.match?(/\brws ruby\b/)
   return "test" if cmd.match?(/\b(make|rake|rspec|pytest|minitest|go test|cargo test|npm (run )?test)\b|_test\.rb|-Itest/)
   return "search" if cmd.match?(/\A(rg|grep|find|ls|wc|tree|git (status|log|show|diff|grep|ls-files))\b/)
   return "read" if cmd.match?(/\A(cat|sed -n|head|tail|nl)\b/)

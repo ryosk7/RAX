@@ -84,7 +84,7 @@ Dir.glob("#{ROOT}/#{ENV.fetch('PROJ', '*')}/**/*.jsonl").each do |path|
           cmd = input["command"].to_s
           reads.each_key { |k| reads[k] = :dirty if cmd.include?(File.basename(k[0])) }
           repeated = cmd.lines.select { |l| l.strip.bytesize >= 30 && sent_lines[l.strip] }.sum { _1.strip.bytesize }
-          marks << [cmd.match?(/\brax ruby\b/) ? :repeat_rax : :repeat_other, repeated, calls.size, segment] if repeated.positive?
+          marks << [cmd.match?(/\brws ruby\b/) ? :repeat_rws : :repeat_other, repeated, calls.size, segment] if repeated.positive?
           cmd.lines.each { |l| sent_lines[l.strip] = true if l.strip.bytesize >= 30 }
         end
       end
@@ -118,6 +118,6 @@ end
 
 # INPUT: the input tokens of the same transcripts, as tally.rb prints them.
 input = Integer(ENV.fetch("INPUT"))
-%i[reread repeat_rax repeat_other targeted].each do |k|
+%i[reread repeat_rws repeat_other targeted].each do |k|
   printf "%-13s n=%5d  saved %12d tokens  %5.2f%% of input\n", k, totals["#{k}_n"], totals[k], 100.0 * totals[k] / input
 end
