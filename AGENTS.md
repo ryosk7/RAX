@@ -36,7 +36,7 @@ What good work looks like here:
 - Ruby as pinned in `.ruby-version` (master's version, D-0030); standard library and bundled gems only; a new
   dependency needs the person's OK. No Rails, no ActiveSupport.
 - Small and direct. Prefer `Data` value objects and explicit interfaces; no speculative abstractions.
-- Tests are minitest under `test/`, run by `make verify`. They never call a real LLM or the network and never touch
+- Tests are minitest under `test/`, run by `rake test`. They never call a real LLM or the network and never touch
   the person's real store; use temp dirs and scripted models. Containment tests launch real guests.
 - The host never evaluates, `Marshal.load`s, `send`s or opens paths from anything the guest produced; guest frames are
   size-capped JSON treated as data.

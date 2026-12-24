@@ -55,10 +55,10 @@ jobs:
         run: BASERUBY="$(ruby -e 'print RbConfig.ruby')" box/build-ruby "$RUNNER_TEMP/cruby/ruby" "$BOX_PREFIX"
       - name: Codex CLI, for the tests that drive real Codex with a fake model
         run: npm install -g @openai/codex@0.174.0 && codex --version
-      - name: make verify
-        run: make verify BOX_RUBY="$BOX_PREFIX/bin/ruby"
-      - name: make box-escapes
-        run: make box-escapes BOX_RUBY="$BOX_PREFIX/bin/ruby"
+      - name: rake test
+        run: "$BOX_PREFIX/bin/rake" test BOX_RUBY="$BOX_PREFIX/bin/ruby"
+      - name: rake box_escapes
+        run: "$BOX_PREFIX/bin/rake" box_escapes BOX_RUBY="$BOX_PREFIX/bin/ruby"
       - name: What a box sees of the gems (on failure)
         if: failure()
         run: RUBY_BOX=1 "$BOX_PREFIX/bin/ruby" -W:no-experimental experiments/macos/box-paths.rb

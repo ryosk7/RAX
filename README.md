@@ -59,5 +59,5 @@ tool (experiments/g5p/results.md).
 
 ## Development
 
-`make verify` checks the Ruby pin and runs every test on the box Ruby, the containment tests with real guests
-included. `make box-escapes` runs the escape suite of the box itself (box/README.md).
+`rake test` checks the Ruby pin and runs every test on the box Ruby, the containment tests with real guests
+included. `rake box_escapes` runs the escape suite of the box itself (box/README.md).

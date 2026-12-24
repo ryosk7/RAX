@@ -109,7 +109,7 @@ own model clients; `rax run` and the clients had gone in `a4f21a9`.
    proposed after layer 1.
 3. **Tests.** Decided with question 2 (D-0031): minitest, as today. Ruby's CI runs a bundled gem's own tests with
    `rake test` in its directory (`make test-bundled-gems`), so the gem gets a Rakefile whose `test` task runs the
-   tests `make verify` runs.
+   tests `rake test` runs here.
 4. **Where layer 3 lives.** Decided (D-0032): in this repository, with layer 2, until the gem is proposed. Before
    that, layer 2 moves to a repository of its own, which Ruby's CI would clone and the ruby organization would
    likely take over; agents/, experiments/ and box/ stay here, and layer 3 later ships as a gem of its own that
@@ -150,8 +150,8 @@ own model clients; `rax run` and the clients had gone in `a4f21a9`.
       rws's tests fail only where step 4d changes rws.
    d. Move bin/rws, doctor, box/build-ruby and `.ruby-version` to the master branch in one change.
       Done: `.ruby-version` is 4.1.0, master's version; box/build-ruby builds `rws-master`; rws uses `Ruby::Prism`
-      and json 3; `make verify` passes `RWS_RUBY` to the bin/rws its tests run, and `make box-escapes` runs the escape
+      and json 3; `rake test` passes `RWS_RUBY` to the bin/rws its tests run, and `rake box_escapes` runs the escape
       suite's host side on the box Ruby. CI builds with a released base Ruby, as master has no release.
 5. Settle the open questions with the person.
 
-Each step keeps `make verify` passing and changes no behaviour an agent sees, except where the step says so.
+Each step kept the tests passing (`make verify` then, `rake test` now) and changes no behaviour an agent sees, except where the step says so.

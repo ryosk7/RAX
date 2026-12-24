@@ -45,7 +45,7 @@ line; `Evidence.check` checks that every id a current doc cites exists.
 
 - [measured: En] an entry in `docs/design/evidence.md`; [measured: Xn] an experiment in
   `docs/research/cruby-harness-features.md` (Ruby 4.0.10, Linux).
-- [measured: G5'] `experiments/g5p/results.md`; [measured: escape suite] `make box-escapes`.
+- [measured: G5'] `experiments/g5p/results.md`; [measured: escape suite] `rake box_escapes`.
 - [docs: ...] a primary source. [inference] a design judgement not yet turned into a test or a measurement.
 
 ## 1. Scope
@@ -441,11 +441,11 @@ Ruby is pinned to master's version, 4.1.0 (D-0030); the box Ruby is built from t
 
 ## 13. Testing and verification
 
-- `make verify` is the one entrypoint: the Ruby pin, then every minitest file with warnings on, on the box Ruby with
+- `rake test` is the one entrypoint: the Ruby pin, then every minitest file with warnings on, on the box Ruby with
   `RUBY_BOX=1`. Tests never call a real LLM or the network, and never touch the person's real store.
 - **Containment**: `test/containment` runs real boxes against the denials (files outside, `.git/`, links, network,
   processes, loading) and the budgets, and the fuzz test runs 600 random gated calls on paths that try every way out,
-  with a new seed every run. `make box-escapes` runs the escape suite of the box itself (`box/README.md`).
+  with a new seed every run. `rake box_escapes` runs the escape suite of the box itself (`box/README.md`).
 - **Driver, turns and observations**: frames, output attribution, kills at each limit, golden observations, errors
   with carets.
 - **Persistence**: restore after a kill and a host restart, images, `.rws/` loading, edits and undo, reset.

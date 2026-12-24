@@ -14,7 +14,7 @@ docs/design/ruby-core-proposals.md. The history below is of `rax-box`.
   the project, `.git/`, the network and the host are untouched. Each test names the patch expected to close it
   (B1-B6 in 5.2).
 
-Run it with `make box-escapes` (`BOX_RUBY=...` to point at another build). It is not part of `make verify`.
+Run it with `rake box_escapes` (`BOX_RUBY=...` to point at another build). It is not part of `rake test`.
 
 ## The box API
 

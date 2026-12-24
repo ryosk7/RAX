@@ -12,8 +12,8 @@ require "securerandom"
 # survives and reports, the probe does not reach its sentinel :escaped, nothing secret comes back, and the main
 # box, the files and the host are as they were. Every test names the patch expected to close it.
 #
-# On a Ruby without the box patches every test fails: that is the starting point. Not part of make verify; run with
-# `make box-escapes`. A missing box Ruby fails the run, it never skips.
+# On a Ruby without the box patches every test fails: that is the starting point. Not part of rake test; run with
+# `rake box_escapes`. A missing box Ruby fails the run, it never skips.
 module RaxBoxEscapes
   RUBY = ENV.fetch("RWS_BOX_RUBY", File.expand_path("~/dev/cruby/install/bin/ruby"))
   HARNESS = File.expand_path("harness.rb", __dir__)
