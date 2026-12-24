@@ -15,17 +15,24 @@ module RWS
       BEGIN_MARK = "<!-- rws: begin -->"
       END_MARK = "<!-- rws: end -->"
 
-      GUIDE = <<~MD
+      GUIDE = <<~'MD'
         ## Ruby session (rws)
 
         `rws ruby -e 'CODE'` runs Ruby in this project's persistent CRuby session; locals, methods and classes stay for
-        later calls. The working directory is the project: read and edit its files with File, Dir and `Ruby::Prism`
-        (`.git` is read-only), and `rws undo` puts the latest call's writes back. Use it instead of a shell pipeline when a task
-        reads, counts, ranks or edits across many files: do the whole task in one call and print only the result. It
-        has no network and starts no processes. For Ruby code, `Code` answers from Prism in one call, with every file
-        read: `Code.defs(:name)` (or a Regexp), `Code.calls(:name)`, `Code.consts(:Name)`, `Code.comments(/TODO/)`,
-        each with `under: "dir"`, and `Code.rename(:old, :new)` renames a method's definitions and calls and nothing
-        else. Keep knowledge worth reusing as Ruby in `.rws/<topic>.rb` (loaded at every session start).
+        later calls. The working directory is the project, `.git` is read-only, and `rws undo` puts the latest call's
+        writes back.
+
+        Always use `rws ruby` to work on the project's files, whatever language they are in and even for a single file:
+        listing, searching, reading, counting and editing. Do not use python3, sed, awk, grep, cat, or the Read, Grep,
+        Glob, Edit and Write tools for that. Do several steps in one call and print only what you need:
+
+            rws ruby -e '
+            Dir["src/**/*.c"].each { |f| File.foreach(f).with_index(1) { |l, i| puts "#{f}:#{i}: #{l}" if l.include?("name") } }
+            s = File.read("src/a.c"); s.sub!("old text", "new text") or raise "not found"; File.write("src/a.c", s)
+            '
+
+        The shell is for what `rws ruby` cannot do: it starts no processes and has no network, so run builds, tests and
+        git in the shell. Keep knowledge worth reusing as Ruby in `.rws/<topic>.rb` (loaded at every session start).
       MD
 
       HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze

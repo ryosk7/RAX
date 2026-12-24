@@ -68,38 +68,6 @@ module RWS
         assert_equal '[[1, 2], "Ruby::Prism::Dispatcher", 3]', value(r)
       end
 
-      # Code answers from Prism over the project's Ruby, and renames a method without touching a longer name or a string.
-      def test_code_queries_and_rename
-        FileUtils.mkdir_p(File.join(@project, "app"))
-        File.write(File.join(@project, "app/a.rb"), <<~RUBY)
-          class A
-            def fetch_user(id) = id # TODO: cache
-            def fetch_user_count = 0
-            def run = fetch_user(1) + Settings.get("fetch_user").size
-          end
-        RUBY
-        File.write(File.join(@project, "app/b.rb"), "B = A.new.fetch_user(2)\n")
-        s = open_session
-        r = s.run("puts Code.defs(:fetch_user), Code.calls(:fetch_user), Code.consts(:Settings), Code.comments(/TODO/)")
-        refute r.error, r.text
-        assert_includes r.text, "1 hit in 1 of 2 .rb files read\napp/a.rb:2 def fetch_user(id) = id # TODO: cache"
-        assert_includes r.text, "2 hits in 2 of 2 .rb files read\napp/a.rb:4 def run"
-        assert_includes r.text, "app/b.rb:1 B = A.new.fetch_user(2)"
-        assert_includes r.text, "app/a.rb:4 def run = fetch_user(1) + Settings.get"
-        assert_includes r.text, "app/a.rb:2 # TODO: cache"
-        r = s.run('Code.rename(:fetch_user, :find_user, under: "app").size')
-        assert_equal "3", value(r)
-        assert_equal <<~RUBY, File.read(File.join(@project, "app/a.rb"))
-          class A
-            def find_user(id) = id # TODO: cache
-            def fetch_user_count = 0
-            def run = find_user(1) + Settings.get("fetch_user").size
-          end
-        RUBY
-        assert_equal "B = A.new.find_user(2)\n", File.read(File.join(@project, "app/b.rb"))
-        assert_equal "1", value(s.run("Code.defs(:find_user).size")) # the changed files are read again
-      end
-
       # A reply frame larger than a pipe's buffer (the snapshot of a big value) must arrive whole: fd 4 can be
       # non-blocking, where one syswrite writes only part of it.
       def test_a_big_value_comes_back_in_one_frame
