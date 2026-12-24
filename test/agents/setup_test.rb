@@ -63,34 +63,9 @@ module RWS
       def test_setup_rewrites_a_hook_of_a_moved_checkout
         require "rws/agent/setup"
         old = { "hooks" => { "SessionStart" => [{ "hooks" => [{ "type" => "command",
-                                                                 "command" => "/old/place/bin/rws hook session-start" }] }],
-                             "UserPromptSubmit" => [{ "hooks" => [{ "type" => "command",
-                                                                     "command" => "/old/place/bin/rws hook user-prompt-submit" }] }] } }
-        Setup.add_handoff!(Setup.claude_settings!(old))
+                                                                 "command" => "/old/place/bin/rws hook session-start" }] }] } }
+        Setup.claude_settings!(old)
         assert_equal HOOK, old.dig("hooks", "SessionStart")
-        assert_equal [{ "hooks" => [Setup::HANDOFF] }], old.dig("hooks", "UserPromptSubmit")
-      end
-
-      def test_the_handoff_hook_only_when_asked
-        require "rws/agent/setup"
-        require "tmpdir"
-        require "stringio"
-        hook = [{ "hooks" => [{ "type" => "command", "command" => "#{File.join(ROOT, 'bin', 'rws')} hook user-prompt-submit",
-                                "timeout" => 10 }] }]
-        Dir.mktmpdir do |home|
-          Setup.claude(home: home, out: StringIO.new)
-          assert_nil JSON.parse(File.read(File.join(home, "settings.json"))).dig("hooks", "UserPromptSubmit")
-          2.times { assert_equal 0, Setup.claude(home: home, out: StringIO.new, handoff: true) }
-          settings = JSON.parse(File.read(File.join(home, "settings.json")))
-          assert_equal hook, settings.dig("hooks", "UserPromptSubmit")
-          assert_equal HOOK, settings.dig("hooks", "SessionStart")
-        end
-        Dir.mktmpdir do |dir|
-          project = File.realpath(dir)
-          system("git", "init", "-q", project, exception: true)
-          Setup.claude_project(project, out: StringIO.new, handoff: true)
-          assert_equal hook, JSON.parse(File.read(File.join(project, ".claude", "settings.local.json"))).dig("hooks", "UserPromptSubmit")
-        end
       end
 
       def test_setup_for_one_project_keeps_the_entries_out_of_git

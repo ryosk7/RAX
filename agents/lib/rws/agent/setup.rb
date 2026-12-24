@@ -30,9 +30,6 @@ module RWS
       MD
 
       HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
-      # Only with --handoff: Claude Code alone, as it reads the transcript's usage.
-      HANDOFF_NOTE = "wrote the UserPromptSubmit hook: from 100k tokens of context, turns go to a subagent (slower)"
-      HANDOFF = { "type" => "command", "command" => "#{BIN} hook user-prompt-submit", "timeout" => 10 }.freeze
 
       module_function
 
@@ -58,34 +55,30 @@ module RWS
       CLAUDE_COMMANDS = ["rws ruby", "rws undo"].freeze
 
       def claude(home: ENV["CLAUDE_CONFIG_DIR"].to_s.empty? ? File.join(Dir.home, ".claude") : ENV["CLAUDE_CONFIG_DIR"],
-                 out: $stdout, handoff: false)
+                 out: $stdout)
         FileUtils.mkdir_p(home)
         settings_path = File.join(home, "settings.json")
         settings = File.exist?(settings_path) ? JSON.parse(File.read(settings_path)) : {}
         claude_settings!(settings)
-        add_handoff!(settings) if handoff
         File.write(settings_path, JSON.pretty_generate(settings) + "\n")
         write_guide(File.join(home, "CLAUDE.md"))
         out.puts("wrote the rws entries of #{settings_path}\nwrote the rws section of #{File.join(home, 'CLAUDE.md')}")
-        out.puts(HANDOFF_NOTE) if handoff
         out.puts("put #{File.dirname(BIN)} on PATH so that `rws` is found") unless on_path?
         0
       end
 
       # Claude Code in one project only: the same entries in the project's .claude/settings.local.json (the user's
       # own settings for the project, which Claude Code keeps out of git) and the guide in the project's CLAUDE.md.
-      def claude_project(project, out: $stdout, handoff: false)
+      def claude_project(project, out: $stdout)
         settings_path = File.join(project, ".claude", "settings.local.json")
         FileUtils.mkdir_p(File.dirname(settings_path))
         settings = File.exist?(settings_path) ? JSON.parse(File.read(settings_path)) : {}
         claude_settings!(settings)
-        add_handoff!(settings) if handoff
         File.write(settings_path, JSON.pretty_generate(settings) + "\n")
         guide = File.join(project, "CLAUDE.md")
         write_guide(guide)
         ignore_local_settings(project)
         out.puts("wrote the rws entries of #{settings_path}\nwrote the rws section of #{guide}")
-        out.puts(HANDOFF_NOTE) if handoff
         out.puts("put #{File.dirname(BIN)} on PATH so that `rws` is found") unless on_path?
         0
       end
@@ -111,18 +104,14 @@ module RWS
         add_hook!(settings)
       end
 
-      # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape.
-      def add_hook!(config) = put_hook!(config, "SessionStart", HOOK, "rws hook session-start")
-
-      def add_handoff!(config) = put_hook!(config, "UserPromptSubmit", HANDOFF, "rws hook user-prompt-submit")
-
-      # rws's hook for the event, written in place where one is there (its command names this checkout's bin/rws,
-      # which may have moved), added where none is.
-      def put_hook!(config, event, hook, suffix)
-        groups = ((config["hooks"] ||= {})[event] ||= [])
-        found = groups.flat_map { Array(_1["hooks"]) }.select { _1["command"].to_s.end_with?(suffix) }
-        found.each { _1.replace(hook.dup) }
-        groups << { "hooks" => [hook.dup] } if found.empty?
+      # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape. rws's SessionStart hook is
+      # written in place where one is there (its command names this checkout's bin/rws, which may have moved), added
+      # where none is.
+      def add_hook!(config)
+        groups = ((config["hooks"] ||= {})["SessionStart"] ||= [])
+        found = groups.flat_map { Array(_1["hooks"]) }.select { _1["command"].to_s.end_with?("rws hook session-start") }
+        found.each { _1.replace(HOOK.dup) }
+        groups << { "hooks" => [HOOK.dup] } if found.empty?
         config
       end
 
