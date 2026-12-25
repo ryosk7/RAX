@@ -307,6 +307,23 @@ module RWS
         assert_match(/"svc" => "a"\/"b"}/, say("r = Array.new(6000) { |i| { 'svc' => %w[a b][i % 2] } }; nil"))
       end
 
+      # ---- .rws
+
+      def know(text, name = "logs.rb")
+        FileUtils.mkdir_p(File.join(@project, ".rws"))
+        File.write(File.join(@project, ".rws", name), text)
+      end
+
+      def test_a_method_of_a_file_that_changed_is_the_new_one
+        know("def answer = 1\n")
+        assert_equal "1", value("load PROJECT.join('.rws/logs.rb').to_s; def mine = answer; answer")
+        reopen
+        assert_equal "[1, 1]", value("[answer, mine]")
+        know("# Now two.\n\ndef answer = 2\n")
+        reopen
+        assert_equal "[2, 2]", value("[answer, mine]")
+      end
+
       # Whatever plain data turns make and change, a new guest has what the old one had, shared in the same way.
       def test_random_sessions_survive_restarts
         random = Random.new(11)

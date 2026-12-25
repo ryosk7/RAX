@@ -212,6 +212,12 @@ module RWS
       list << [kind, mod, name] if list && list.size < 10_000
     end
 
+    # The full path of a file right in .rws, or nil. `load ".rws/x.rb"` leaves the name as it was written.
+    def self.knowledge_file(path)
+      path = File.expand_path(path, PROJECT.to_s) if path
+      path if path && File.dirname(path) == "#{PROJECT}/.rws" && File.file?(path)
+    end
+
     # ---------------------------------------------------------------- the session's names
 
     def self.locals = call(:local_variables, BIND) - [:_]
@@ -727,6 +733,15 @@ module RWS
 
         # Constants of the top level are named here as they are; no local, instance variable or global is.
         def guard(what) = @skip.key?("const:#{what}") ? nil : super
+
+        # What a .rws file defines at the top level is the file's, also when a turn loaded it: a guest loads the files
+        # before the session, whose older methods would hide those of a file that changed since.
+        def methods_of(mod, own)
+          list = super
+          return list unless mod.equal?(::Object)
+
+          list.reject { |m| Driver.knowledge_file(Driver.call(:um_location, Driver.call(:instance_method, mod, m["name"]))&.first) }
+        end
 
         def enc(value)
           check(value) if String === value && !value.frozen?
