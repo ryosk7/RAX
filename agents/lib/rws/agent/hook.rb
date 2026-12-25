@@ -13,6 +13,7 @@ module RWS
     module Hook
       MAX_LINES = 40
       MAX_ITEMS = 12
+      MAX_SHAPES = 6
 
       module_function
 
@@ -50,10 +51,13 @@ module RWS
         lines << "This project has a persistent Ruby session (`rws <<'EOF'`): #{index['turns']} turns so far, " \
                  "last at #{clean(index['updated_at'])}."
         lines << list("values", index["values"]) { |v| "#{v['name']} (#{[v['class'], v['size']].compact.join(', ')})" }
+        shapes = Array(index["shapes"]).select { _1.is_a?(Hash) }.first(MAX_SHAPES)
+        lines.concat(shapes.map { |s| "  #{clean(s['name'])}: #{clean(s['text'], 450)}" })
         lines << list("methods", index["methods"]) { |m| "#{m['name']}/#{m['arity']}#{m['at'] ? " #{m['at']}" : ''}" }
         lines << list("classes and modules", index["modules"]) { |m| "#{m['kind']} #{m['name']}" }
         lines << list("not kept across restarts", index["losses"]) { |l| l["name"].to_s }
-        lines << "These are still defined in the session; use them there instead of recomputing them."
+        lines << "These are still defined in the session; use them there instead of recomputing them. A call says so " \
+                 "when a value it uses is older than the files it was made from."
         lines.compact.first(MAX_LINES).join("\n") + "\n"
       end
 
@@ -66,7 +70,7 @@ module RWS
         "#{label}: #{shown.join(', ')}#{more}"
       end
 
-      def clean(text) = Terminal.sanitize(text.to_s)[0, 200]
+      def clean(text, most = 200) = Terminal.sanitize(text.to_s)[0, most]
 
       def log(home, error)
         Dir.mkdir(home, 0o700) unless File.directory?(home)

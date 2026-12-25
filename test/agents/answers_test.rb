@@ -230,6 +230,79 @@ module RWS
         assert_match(/not kept across restarts: .*rows/, say(BIG))
       end
 
+      # ---- global variables
+
+      def test_a_global_variable_is_a_value_like_any_other
+        text = say(BIG.sub("rows", "$rows").sub("; nil", "; $n = File.read('a.txt').size; $never; nil"))
+        assert_match(/^assigned: \$rows \(Array, 3000 items\), \$n \(Integer\)$/, text)
+        assert_match(/^\$rows: \[{"id" => Integer/, text)
+        assert_equal 1, packs.size
+        assert_match(/^changed: \$rows/, say("$rows.pop; nil"))
+        say("$small = [$rows[5], -> { $n }]; def size_of_rows = $rows.size")
+        reopen
+        assert_equal "[2999, 6, true, 6]", value("[size_of_rows, $n, $small[0].equal?($rows[5]), $small[1].call]")
+        refute_match(/__rws/, value("instance_variables"))
+        File.write(File.join(@project, "a.txt"), "longer than before")
+        assert_match(/^\$n is older than what it was made from: a\.txt/, say("$n"))
+        say("$n = nil")
+        reopen
+        assert_equal "nil", value("$n")
+      end
+
+      def test_a_global_that_cannot_be_kept_is_named
+        assert_match(/not kept across restarts: \$file/, say("$file = File.open('a.txt'); nil"))
+      end
+
+      # ---- constants
+
+      def test_large_data_in_a_constant_is_a_pack
+        say(BIG.sub("rows", "ROWS"))
+        say("first = ROWS.first; FEW = [1]; def rows_there = ROWS.size")
+        assert_equal 1, packs.size
+        kept = packs
+        reopen
+        assert_equal "[3000, true, [1]]", value("[rows_there, first.equal?(ROWS[0]), FEW]")
+        assert_equal kept, packs
+        say("ROWS << 1; nil")
+        reopen
+        assert_equal "3001", value("ROWS.size")
+        assert_equal "2", value("Object.send(:remove_const, :ROWS); ROWS = [1, 2]; ROWS.size")
+        reopen
+        assert_equal "[1, 2]", value("ROWS")
+      end
+
+      # Whatever a .rws file sets is what the file says now, not what it said when the session was saved.
+      def test_what_a_knowledge_file_sets_is_loaded_from_the_file
+        file = "TABLE = Array.new(6000) { [%d] }\n$limit = [%d]\n"
+        FileUtils.mkdir_p(File.join(@project, ".rws"))
+        File.write(File.join(@project, ".rws/t.rb"), format(file, 1, 1))
+        reopen
+        assert_equal "[[1], [1]]", value("[TABLE[0], $limit]")
+        assert_empty packs
+        File.write(File.join(@project, ".rws/t.rb"), format(file, 2, 2))
+        reopen
+        assert_equal "[[2], [2]]", value("[TABLE[0], $limit]")
+      end
+
+      # ---- what the next session is told
+
+      def index = JSON.parse(File.read(Dir[File.join(@home, "projects/*/index.json")][0]))
+
+      def test_the_next_session_is_told_the_shape_of_what_there_is
+        say(BIG)
+        say("$last = rows.last(100); few = [1]; nil")
+        assert_equal %w[$last rows], index["shapes"].map { _1["name"] }
+        assert_match(/\A\[{"id" => Integer 2900\.\.2999/, index["shapes"][0]["text"])
+        kept = index["shapes"]
+        reopen
+        value("1")
+        assert_equal kept, index["shapes"]
+        value("$last.each { _1['new'] = 1.5 }; 1")
+        assert_includes index["shapes"][0]["text"], '"new" => Float 1.5'
+        value("$last = nil; 1")
+        assert_equal %w[rows], index["shapes"].map { _1["name"] }
+      end
+
       # Whatever plain data turns make and change, a new guest has what the old one had, shared in the same way.
       def test_random_sessions_survive_restarts
         random = Random.new(11)

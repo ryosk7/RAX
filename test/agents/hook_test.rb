@@ -75,8 +75,14 @@ module RWS
           methods: Object#scan/1 turn-0003.rb:2
           classes and modules: class TodoScan
           not kept across restarts: index
-          These are still defined in the session; use them there instead of recomputing them.
+          These are still defined in the session; use them there instead of recomputing them. A call says so when a value it uses is older than the files it was made from.
         TEXT
+      end
+
+      def test_the_shapes_of_large_values_are_shown
+        write_index("turns" => 1, "updated_at" => "x", "values" => [{ "name" => "rows", "class" => "Array", "size" => "40 items" }],
+                    "shapes" => [{ "name" => "rows", "text" => "[{id: Integer 0..39}, ...]" }], "methods" => [], "modules" => [], "losses" => [])
+        assert_includes hook[1], "values: rows (Array, 40 items)\n  rows: [{id: Integer 0..39}, ...]\n"
       end
 
       def test_long_lists_are_cut_and_the_summary_stays_short

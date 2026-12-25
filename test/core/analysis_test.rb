@@ -44,6 +44,7 @@ module RWS
       assert_equal [["rows"], ["rows"], false], names("rows += [1]", "rows")
       assert_equal [%w[a rows], ["rows"], false], names("a, rows = rows", "a", "rows")
       assert_equal [%w[@log LIMIT], %w[@log LIMIT], false], names("@log.first(LIMIT)")
+      assert_equal [%w[$n $recs], ["$recs"], false], names("$n = $recs.size")
     end
 
     def test_a_block_or_a_method_may_have_a_local_of_the_same_name

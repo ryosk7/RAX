@@ -45,10 +45,12 @@ module RWS
       ivars: Kernel.instance_method(:instance_variables),
       ivar_get: Kernel.instance_method(:instance_variable_get),
       ivar_set: Kernel.instance_method(:instance_variable_set),
+      ivar_remove: Kernel.instance_method(:remove_instance_variable),
       mod_name: Module.instance_method(:name),
       constants: Module.instance_method(:constants),
       const_get: Module.instance_method(:const_get),
       const_defined: Module.instance_method(:const_defined?),
+      const_remove: Module.instance_method(:remove_const),
       const_location: Module.instance_method(:const_source_location),
       instance_method: Module.instance_method(:instance_method),
       private_methods: Module.instance_method(:private_instance_methods),
@@ -70,7 +72,7 @@ module RWS
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
     MAIN = TOPLEVEL_BINDING.receiver
     # The driver's mutable state; the module itself is frozen after boot.
-    S = Struct.new(:warnings, :recording, :baseline, :files, :edits, :sources, :shapes, :records, :naming, :packs, :next_pack, :whole, :mixed, :unsaved).new
+    S = Struct.new(:warnings, :recording, :baseline, :files, :edits, :sources, :shapes, :records, :naming, :packs, :next_pack, :whole, :mixed, :unsaved, :globals, :loaded, :access, :recent, :forms).new
     BIND = TOPLEVEL_BINDING
 
     def self.call(name, receiver, *args, **kw, &blk) = M.fetch(name).bind_call(receiver, *args, **kw, &blk)
@@ -98,6 +100,10 @@ module RWS
       S.whole = false
       S.mixed = {}
       S.unsaved = []
+      S.access = {}
+      S.loaded = {}
+      S.recent = []
+      S.forms = {}
       install_warning_capture
       install_file_watch
       install_definition_hooks
@@ -111,6 +117,7 @@ module RWS
       PP.singleton_class.prepend(Module.new { def width_for(_out) = 79 })
       Digest::SHA256 # autoloaded: `edited` would load it as the turn's own
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
+      S.globals = global_variables.to_h { [_1, true] }
       IMAGE_MARK.call # what the driver made is not the session's, and is not in its image
       # The LLM's code cannot redefine the driver: a patch would be kept in the session's image, loaded on every
       # restore, and would break every later guest of the session (design 5 T7).
@@ -221,10 +228,26 @@ module RWS
       end
     end
 
-    # [key, value] for every name a snapshot keeps: locals, main's ivars, top-level value constants.
+    # { :$name => value } of the global variables the session's code made. One that is nil is as good as not there: Ruby
+    # lists every global that any code names.
+    def self.globals
+      made = global_variables.reject { S.globals.key?(_1) || !_1.match?(/\A\$[[:alpha:]_]\w*\z/) }
+      made.to_h { [_1, access(_1)[0].call] }.compact
+    end
+
+    # Whether a constant or global still has the value a .rws file gave it: that file is loaded again in every guest.
+    def self.loaded?(key, value) = S.loaded.key?(key) && call(:equal, S.loaded[key], value)
+
+    def self.own_globals = globals.reject { |name, value| loaded?("global:#{name}", value) }
+
+    # What reads and what sets a global variable.
+    def self.access(name) = S.access[name.to_s] ||= call(:eval, BIND, "[-> { #{name} }, ->(v) { #{name} = v }]", "(rws)", 1)
+
+    # [key, value] for every name a snapshot keeps: locals, main's ivars, globals, top-level value constants.
     def self.named_values
       call(:local_variables, BIND).reject { _1 == :_ }.map { ["local:#{_1}", call(:local_get, BIND, _1)] } +
         call(:ivars, MAIN).map { ["ivar:#{_1}", call(:ivar_get, MAIN, _1)] } +
+        globals.map { |name, value| ["global:#{name}", value] } +
         value_constants.map { ["const:#{_1}", call(:const_get, ::Object, _1, false)] }
     end
 
@@ -393,6 +416,38 @@ module RWS
       end
     end
 
+    FORMS = 6
+
+    # For the next session's start: the shapes of the large values that were set last, { name => shape }, the latest
+    # first. Each stands on its own or names another of them.
+    def self.note_forms(changes, state)
+      names = %w[assigned changed].flat_map { |key| changes[key].map { _1["name"] } }
+      return if names.empty? && changes["removed"].empty?
+
+      waiting = S.packs.reject(&:values).flat_map { |p| p.names.keys.map { _1.split(":", 2)[1] } }
+      values = state.values_at(:locals, :ivars, :globals, :consts).reduce({}) { |all, space| all.merge(space.transform_keys(&:to_s)) }
+      S.recent = (S.recent - names - changes["removed"]) + names
+      said = S.records
+      S.records = {}
+      forms = {}
+      S.recent.reverse_each do |name|
+        break if forms.size == FORMS
+
+        S.naming = name
+        text = if waiting.include?(name) then S.forms[name]
+               elsif [Array, Hash].include?(call(:klass, values[name])) then shape(values[name])
+               end
+        forms[name] = text if text
+      rescue RWS::TurnTimeout
+        raise
+      rescue Exception # rubocop:disable Lint/RescueException
+        next
+      end
+      S.forms = forms
+    ensure
+      S.records = said if said
+    end
+
     # ---------------------------------------------------------------- where values came from
 
     # A turn's values came from the files it read and from those of the session's values it read. S.sources:
@@ -444,7 +499,7 @@ module RWS
         at = turn_location(call(:const_location, ::Object, name))
         module_info(value, name.to_s).merge("at" => at)
       end
-      { "values" => values, "methods" => methods, "modules" => modules }
+      { "values" => values, "methods" => methods, "modules" => modules, "shapes" => S.forms.map { |name, text| { "name" => name, "text" => text } } }
     end
 
     # ---------------------------------------------------------------- a turn
@@ -453,6 +508,7 @@ module RWS
       {
         locals: call(:local_variables, BIND).to_h { [_1, call(:local_get, BIND, _1)] },
         ivars: call(:ivars, MAIN).to_h { [_1, call(:ivar_get, MAIN, _1)] },
+        globals: globals,
         consts: call(:constants, ::Object, false).reject { S.baseline.key?(_1) }.to_h { [_1, call(:const_get, ::Object, _1, false)] },
         methods: object_methods.to_h { [_1, true] },
       }
@@ -496,7 +552,7 @@ module RWS
       assigned = []
       values = {}
       removed = []
-      %i[locals ivars consts].each do |space|
+      %i[locals ivars globals consts].each do |space|
         b = before[space]
         a = after[space]
         a.each do |name, value|
@@ -641,6 +697,9 @@ module RWS
       end
     end
 
+    # The image has no global variables: they are kept in it as instance variables of main with this prefix.
+    GLOBAL = "@__rws_global_"
+
     # The image's dumper, without the names that are elsewhere, and raising Shared for an object of a pack.
     def self.dumper
       Class.new(::Ruby::Box::Image::Dumper) do
@@ -658,8 +717,12 @@ module RWS
         # The locals come first, then main's instance variables, then those of modules (with a prefix).
         def roots(hash, prefix = "")
           space = prefix.empty? && @spaces.shift
+          hash = hash.merge(Driver.own_globals.reject { |name, _| @skip.key?("global:#{name}") }.transform_keys { :"#{GLOBAL}#{_1[1..]}" }) if space == "ivar"
           space ? super(hash.reject { |name, _| @skip.key?("#{space}:#{name}") }, prefix) : super
         end
+
+        # Constants of the top level are named here as they are; no local, instance variable or global is.
+        def guard(what) = @skip.key?("const:#{what}") ? nil : super
 
         def enc(value)
           check(value) if String === value && !value.frozen?
@@ -736,7 +799,9 @@ module RWS
 
     def self.plain_roots
       locals = call(:local_variables, BIND).reject { _1 == :_ }.map { ["local:#{_1}", call(:local_get, BIND, _1)] }
-      (locals + call(:ivars, MAIN).map { ["ivar:#{_1}", call(:ivar_get, MAIN, _1)] })
+      ivars = call(:ivars, MAIN).map { ["ivar:#{_1}", call(:ivar_get, MAIN, _1)] }
+      consts = value_constants.map { ["const:#{_1}", call(:const_get, ::Object, _1, false)] }.reject { |key, v| loaded?(key, v) }
+      (locals + ivars + own_globals.map { |name, value| ["global:#{name}", value] } + consts)
         .select { |_, v| [Array, Hash].include?(call(:klass, v)) }.to_h
     end
 
@@ -769,16 +834,24 @@ module RWS
       kept
     end
 
-    # Loads the waiting packs that hold one of the names, or all of them.
+    # Loads the waiting packs that hold one of the names, or all of them. Those of ivars, globals and constants
+    # always: any method may use one.
     def self.unpack(names, all)
       S.packs.each do |p|
-        next if p.values || !(all || S.whole || p.names.keys.any? { |key| key.start_with?("ivar:") || names.include?(key.split(":", 2)[1]) })
+        next if p.values || !(all || S.whole || p.names.keys.any? { |key| !key.start_with?("local:") || names.include?(key.split(":", 2)[1]) })
 
         values, frozen = LOAD.call(p.bytes)
         frozen.each(&:freeze)
         p.names.each do |key, i|
           space, name = key.split(":", 2)
-          space == "local" ? call(:local_set, BIND, name, values[i]) : call(:ivar_set, MAIN, name, values[i])
+          case space
+          when "local" then call(:local_set, BIND, name, values[i])
+          when "ivar" then call(:ivar_set, MAIN, name, values[i])
+          when "const" # set by code at a turn's place: only what the session's code set is in its image
+            call(:const_remove, ::Object, name) if call(:const_defined, ::Object, name, false)
+            call(:eval, BIND, "->(v) { ::#{name} = v }", "turn-0000.rb", 1).call(values[i])
+          else access(name)[1].call(values[i])
+          end
         end
         p.values = values
       end
@@ -804,7 +877,7 @@ module RWS
       S.packs = packs
       S.unsaved = [] # until here a timeout leaves the packs as they were, and what was written since is still named
       S.whole ||= dumper.procs? # a proc may use a local that the turn's code does not name
-      [bytes, losses.filter_map { |name, reason| { "name" => name, "reason" => reason[0, 300] } unless name == "_" }]
+      [bytes, losses.filter_map { |name, reason| { "name" => name.sub(/\A#{GLOBAL}/o, "$"), "reason" => reason[0, 300] } unless name == "_" }]
     end
 
     def self.small?(value)
@@ -816,7 +889,9 @@ module RWS
 
     # Whether anything outside the packs could hold an object of one: false for a session of numbers and names only.
     def self.holds_objects?(packs)
-      return true if call(:constants, ::Object, false).any? { !S.baseline.key?(_1) } || object_methods.any? { method_info(::Object, _1)&.fetch("at") }
+      packed = packs.flat_map { _1.names.keys }
+      own = call(:constants, ::Object, false).reject { S.baseline.key?(_1) || packed.include?("const:#{_1}") }
+      return true if !own.empty? || object_methods.any? { method_info(::Object, _1)&.fetch("at") }
 
       keys = packs.flat_map { _1.names.keys } << "local:_"
       named_values.any? { |key, v| !keys.include?(key) && !small?(v) && !(call(:klass, v).equal?(String) && v.frozen?) }
@@ -825,7 +900,8 @@ module RWS
     # What the host keeps for the driver with the image, and gives back to restore: JSON.
     def self.notes
       packs = S.packs.map { { "id" => _1.id, "names" => _1.names, "about" => _1.about, "times" => _1.times } }
-      JSON_GENERATE.call("packs" => packs, "next" => S.next_pack, "whole" => S.whole, "sources" => S.sources)
+      JSON_GENERATE.call("packs" => packs, "next" => S.next_pack, "whole" => S.whole, "sources" => S.sources,
+                         "recent" => S.recent, "forms" => S.forms)
     end
 
     def self.run(frame)
@@ -845,7 +921,7 @@ module RWS
       stale = stale(names["read"])
       S.edits = {}
       before = state
-      watched = %i[locals ivars consts].flat_map do |space|
+      watched = %i[locals ivars globals consts].flat_map do |space|
         before[space].filter_map { |name, value| [space, name, value] unless name == :_ || call(:is_a, value, ::Module) }
       end
       written = nil
@@ -892,7 +968,9 @@ module RWS
       unsaved = (written || watched.map { true }).zip(watched).filter_map { |w, (space, name, _)| "#{space.to_s.chomp('s')}:#{name}" if w }
       S.unsaved |= unsaved
       written = watched.zip(written || []).filter_map { |(space, name, _), w| [space, name] if w }
-      changes = changes(before, state, events, written)
+      now = state
+      changes = changes(before, now, events, written)
+      note_forms(changes, now)
       note_sources((changes["assigned"] + changes["changed"]).map { _1["name"] }, names["read"], files)
       changes["removed"].each { S.sources.delete(_1) }
       snap_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -955,6 +1033,8 @@ module RWS
       rescue RWS::TurnTimeout
         errors << { "file" => nil, "line" => nil, "error" => "loading passed its time budget" }
       end
+      S.loaded = value_constants.to_h { ["const:#{_1}", call(:const_get, ::Object, _1, false)] }
+                                .merge(globals.transform_keys { "global:#{_1}" })
       IMAGE_MARK.call # the files are loaded again before every restore: they are not in the session's image
       S.warnings = nil
       { "t" => "loaded", "loaded" => loaded, "errors" => errors, "ms" => elapsed_ms(started) }
@@ -969,6 +1049,8 @@ module RWS
       S.next_pack = notes["next"]
       S.whole ||= notes["whole"]
       S.sources = notes["sources"]
+      S.recent = notes["recent"] || []
+      S.forms = notes["forms"] || {}
       S.packs = notes["packs"].map do |p|
         Pack.new(id: p["id"], names: p["names"], about: p["about"], times: p["times"], bytes: bytes.fetch(p["id"]).unpack1("m0"), sent: true)
       end
@@ -984,6 +1066,9 @@ module RWS
         restore_notes(frame)
         begin
           failed = quietly { IMAGE_LOAD.call(image.unpack1("m0"), BIND) }
+          call(:ivars, MAIN).select { _1.start_with?(GLOBAL) }.each do |name|
+            access("$#{name.to_s.delete_prefix(GLOBAL)}")[1].call(call(:ivar_remove, MAIN, name))
+          end
         rescue RWS::TurnTimeout
           raise
         rescue Exception => e # rubocop:disable Lint/RescueException

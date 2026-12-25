@@ -423,6 +423,7 @@ module RWS
         "values" => clean_list(inventory["values"], %w[name class size]),
         "methods" => clean_list(inventory["methods"], %w[name arity at]),
         "modules" => clean_list(inventory["modules"], %w[name kind at]),
+        "shapes" => clean_list(inventory["shapes"], %w[name text]),
         "losses" => clean_list(@losses, %w[name reason]),
       )
     end

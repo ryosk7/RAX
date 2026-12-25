@@ -85,7 +85,7 @@ module RWS
         when Ruby::Prism::ConstantReadNode then all ||= %i[TOPLEVEL_BINDING ObjectSpace].include?(node.name)
         end
         node.compact_child_nodes.each { visit.(_1, blocks) }
-        kind = node.class.name[/::((?:LocalVariable|InstanceVariable|Constant)(?:Read|Write|Target|\w+Write)Node)\z/, 1] or return
+        kind = node.class.name[/::((?:LocalVariable|InstanceVariable|GlobalVariable|Constant)(?:Read|Write|Target|\w+Write)Node)\z/, 1] or return
         return if kind.start_with?("LocalVariable") && node.depth != blocks
 
         note.(node.name.to_s, kind.match?(/Variable(?:Write|Target)|Constant(?:Write|Target)/))
