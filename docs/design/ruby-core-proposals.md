@@ -262,6 +262,11 @@ Checks: `make btest` 2163 pass, also with `--yjit-call-threshold=1` (2160) and w
 for ZJIT; it is passed only to this build's configure); `make test-all` 42448 tests, the same 3 environment
 failures as on master.
 
+Found in use (2026-12-25, `rws-master` 300d6f9ad6): a string that became a Hash key counted as written. `rb_fstring` gives back a
+bare string's unused capacity through `rb_str_resize`, which prepares for a write. `rb_fstring` now takes the flag off
+for that call. `rb_str_resize` itself still counts at an unchanged length: callers such as `StringIO#read` with a buffer
+write to the string right after it.
+
 Open for ruby-core, besides the earlier name, old headers and nesting questions: whether the flags load the JIT ivar
 writes gain is acceptable, or the flag should instead live in the shape, which those writes already guard.
 

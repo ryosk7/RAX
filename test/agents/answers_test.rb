@@ -230,6 +230,17 @@ module RWS
         assert_match(/not kept across restarts: .*rows/, say(BIG))
       end
 
+      # ---- values a turn wrote to
+
+      # A string that becomes a Hash key is only read: `changed` would tell the model something false.
+      def test_data_whose_strings_became_hash_keys_is_not_changed
+        say("rows = Array.new(3) { |i| { 'svc' => %w[ab cd][i % 2] * 3, 'long' => 'x' * 5000 } }; nil")
+        ["rows.group_by { _1['svc'] }.size", "rows.to_h { [_1['long'], 1] }.size", "rows.each { |r| -r['svc'] }.size", "Set.new(rows.map { _1['long'] }).size"]
+          .each { refute_match(/^changed:/, say(_1), _1) }
+        assert_match(/^changed: rows/, say("rows.group_by { _1['svc'] }; rows[0]['svc'].setbyte(0, 65); nil"))
+        assert_match(/^changed: rows/, say("rows[1]['long'] << 'y'; rows.group_by { _1['long'] }; nil"))
+      end
+
       # ---- global variables
 
       def test_a_global_variable_is_a_value_like_any_other
