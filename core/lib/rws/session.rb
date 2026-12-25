@@ -3,6 +3,7 @@
 require "json"
 require "tmpdir"
 require "fileutils"
+require "rws/version"
 require "rws/analysis"
 require "rws/snapshot"
 require "rws/guest"
@@ -14,8 +15,6 @@ require "rws/ruby_install"
 require "rws/store"
 
 module RWS
-  VERSION = "0.1.0"
-
   # A project's Ruby session: the guest, its record in the store, and the turns. The session
   # that holds the project's lock owns it and journals every turn; any other is ephemeral and writes nothing
   # to the store. The guest's writes to the project are journaled by the box, one directory of

@@ -18,8 +18,8 @@ module RWS
         hook after-search     add the definitions a search in the shell did not show (Claude Code's PostToolUse hook)
       TEXT
       HINT = "for Codex: rws setup codex"
-      # Layer 2 names nothing of this checkout; this says where its box Ruby comes from.
-      BOX_HINT = "rws needs the box Ruby: build it with box/build-ruby, or set RWS_RUBY to its ruby"
+      # Layer 2 names nothing of this checkout or gem; this says where its box Ruby comes from.
+      BOX_HINT = "rws needs the box Ruby: build it with #{File.expand_path('../../../../box/build-ruby', __dir__)}, or set RWS_RUBY to its ruby"
 
       module_function
 

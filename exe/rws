@@ -1,0 +1,5 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The command the gem installs. The Ruby that installed the gem need not be the box Ruby: bin/rws finds that one.
+exec("/bin/sh", File.expand_path("../bin/rws", __dir__), *ARGV)

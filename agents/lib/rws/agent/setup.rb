@@ -142,12 +142,12 @@ module RWS
         File.write(path, text)
       end
 
-      # True when `rws` on PATH is this checkout's, directly or through a link.
+      # True when `rws` on PATH is this checkout's, directly or through a link, or the command RubyGems made for the gem.
       def on_path?
         bin = File.realpath(BIN)
         ENV["PATH"].to_s.split(File::PATH_SEPARATOR).any? do |dir|
           candidate = File.join(File.expand_path(dir), "rws")
-          File.executable?(candidate) && File.realpath(candidate) == bin
+          File.executable?(candidate) && (File.realpath(candidate) == bin || File.read(candidate).match?(/\bGem\.activate\w*\('rws', 'rws'/))
         rescue SystemCallError
           false
         end

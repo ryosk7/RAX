@@ -65,17 +65,19 @@ fix or a single report. What to know before relying on these numbers:
 
 ## Install
 
-Requirements: the CRuby that `box/build-ruby` builds from the `rws-master` branch, ruby master with rws's patches
-(installed to `~/dev/cruby/install`, or set `RWS_RUBY` to its `ruby`). `bin/rws` runs it with `RUBY_BOX=1`.
-
-Put `bin/` of a checkout of this repository on PATH and run the setup for your agent:
-
 ```
-export PATH="/path/to/rws/bin:$PATH"
+gem install rws
+"$(gem contents rws | grep box/build-ruby)"   # builds the Ruby it needs, from source, into ~/dev/cruby/install
 rws setup claude   # Claude Code
 rws setup codex    # Codex
 rws doctor
 ```
+
+The gem alone is not enough. Requirements: the CRuby that `box/build-ruby` builds from the `rws-master` branch, ruby master with rws's patches
+(installed to `~/dev/cruby/install`, or set `RWS_RUBY` to its `ruby`). `bin/rws` runs it with `RUBY_BOX=1`.
+
+After updating the gem, run the setup again: the agent's settings name the installed version's files. To run a checkout
+of this repository instead, put its `bin/` on PATH (`export PATH="/path/to/rws/bin:$PATH"`).
 
 `rws setup claude` allows `rws` with code on its standard input and `rws undo` in `~/.claude/settings.json` and
 excludes them from the Bash sandbox (the box contains them; Claude Code 2.1.352 still sandboxes every command with a
@@ -107,3 +109,7 @@ There is no MCP server: with the same tasks, agents spent fewer tokens through t
 
 `rake test` checks the Ruby pin and runs every test on the box Ruby, the containment tests with real guests
 included. `rake box_escapes` runs the escape suite of the box itself (box/README.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).
