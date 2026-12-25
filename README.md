@@ -1,6 +1,7 @@
 # rws
 
-An experimental execution model for LLM agents on CRuby.
+A persistent, contained Ruby session for coding agents. Experimental, and it needs a CRuby built with rws's patches
+([Install](#install)).
 
 rws gives coding agents (Claude Code, Codex, any agent with a shell) one command, `rws`, that runs the Ruby on its
 standard input in real CRuby (ruby master with rws's patches) in a persistent session per project. Locals, methods,
@@ -51,6 +52,9 @@ Claude Code 2.1.352 with Claude Opus 5.5, three runs of each task without → wi
 | Request logs: one report | 3/3 → 3/3 | 4.0 → 5.0 | $0.12 → $0.14 |
 | Sum of the means | 20/21 → 21/21 | 104.0 → 90.7 (-13%) | $2.80 → $2.40 (-14%) |
 
+The tasks, how they are graded and the logs of every run in the table are in
+[rws-bench](https://github.com/ryosk7/rws-bench).
+
 It helps where an agent changes many places or comes back to the same data, and makes no clear difference to a small bug
 fix or a single report. What to know before relying on these numbers:
 
@@ -65,6 +69,13 @@ fix or a single report. What to know before relying on these numbers:
 
 ## Install
 
+The gem alone is not enough: rws runs on ruby master with rws's patches, which `box/build-ruby` builds from the
+`rws-master` branch of github.com/ryosk7/ruby. Building it needs git, a C compiler, make, a Ruby to start from, and
+
+- Debian and Ubuntu: `autoconf bison pkg-config rustc libyaml-dev libssl-dev libffi-dev zlib1g-dev libgmp-dev`
+- macOS, from Homebrew: `autoconf bison gmp libyaml openssl@3`, and Rust. Homebrew's bison has to come first on PATH, and
+  `CONFIGURE_ARGS` has to name the libraries, as [the CI workflow](https://github.com/ryosk7/rws/blob/main/.github/workflows/verify.yml) does.
+
 ```
 gem install rws
 "$(gem contents rws | grep box/build-ruby)"   # builds the Ruby it needs, from source, into ~/dev/cruby/install
@@ -73,25 +84,30 @@ rws setup codex    # Codex
 rws doctor
 ```
 
-The gem alone is not enough. Requirements: the CRuby that `box/build-ruby` builds from the `rws-master` branch, ruby master with rws's patches
-(installed to `~/dev/cruby/install`, or set `RWS_RUBY` to its `ruby`). `bin/rws` runs it with `RUBY_BOX=1`.
+Where that Ruby is installed somewhere else, set `RWS_RUBY` to its `ruby`.
 
 After updating the gem, run the setup again: the agent's settings name the installed version's files. To run a checkout
 of this repository instead, put its `bin/` on PATH (`export PATH="/path/to/rws/bin:$PATH"`).
 
-`rws setup claude` allows `rws` with code on its standard input and `rws undo` in `~/.claude/settings.json` and
-excludes them from the Bash sandbox (the box contains them; Claude Code 2.1.352 still sandboxes every command with a
-heredoc, so with that sandbox turned on use `rws -e 'CODE'`), adds the SessionStart hook that tells each session what
-the project's session holds, a hook that adds to a `grep` the definitions of the names it searched for where nothing has
-shown them yet (at most 1,500 characters, and nothing after other commands), and adds a short section on what `rws` is
-for to `~/.claude/CLAUDE.md`. `rws setup codex`
-writes `~/.codex/rules/rws.rules`, which lets `rws -e` and `rws undo` run outside Codex's sandbox, the same hook in
-`~/.codex/hooks.json` (Codex asks you once to trust it) and the same section in `~/.codex/AGENTS.md`. Running it again
-rewrites them in place and keeps your other settings. To try rws in one project first, run `rws setup claude
---project` in it: the entries go into that project's `.claude/settings.local.json` (kept out of git) and the section
-into its `CLAUDE.md`. A link to `bin/rws` on PATH works too (`ln -s /path/to/rws/bin/rws ~/.local/bin/rws`). Another
-agent needs the same three things: `rws` and `rws undo` run without a prompt and outside its sandbox, `rws hook
-session-start` at session start, and the section in its instructions.
+`rws setup claude` writes to `~/.claude`:
+
+- `settings.json`: `rws` with code on its standard input, `rws -e`, `rws --timeout` and `rws undo` run without a prompt
+  and outside the Bash sandbox, as the box contains them. (Claude Code 2.1.352 still sandboxes every command with a
+  heredoc: with that sandbox turned on, use `rws -e 'CODE'`.)
+- `settings.json`: a SessionStart hook that tells each session what the project's session holds, and a hook that adds to a
+  `grep` the definitions of the names it searched for where nothing has shown them yet (at most 1,500 characters, and
+  nothing after other commands).
+- `CLAUDE.md`: a short section on what `rws` is for.
+
+`rws setup codex` writes to `~/.codex`: `rules/rws.rules`, which lets `rws -e` and `rws undo` run outside Codex's
+sandbox, the SessionStart hook in `hooks.json` (Codex asks you once to trust it), and the same section in `AGENTS.md`. The
+hook for `grep` is for Claude Code only.
+
+Running either again rewrites its entries in place and keeps your other settings. To try rws in one project first, run
+`rws setup claude --project` in it: the entries go into that project's `.claude/settings.local.json` (kept out of git)
+and the section into its `CLAUDE.md`. A link to `bin/rws` on PATH works too (`ln -s /path/to/rws/bin/rws
+~/.local/bin/rws`). Another agent needs three things: `rws` and `rws undo` run without a prompt and outside its
+sandbox, `rws hook session-start` at session start, and the section in its instructions.
 
 There is no MCP server: with the same tasks, agents spent fewer tokens through the shell than through an MCP tool.
 

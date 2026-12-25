@@ -17,7 +17,7 @@ rws works inside the agents people already use, and is built to become a feature
 central claim, measured: multi-step tasks in Claude Code and in Codex succeed at least as often with fewer tokens
 with rws than without it. It holds on the measured tasks: Codex 18/18 in both arms with 12.0% fewer tokens, Claude
 Code (Opus 5.5) 18/18 in both arms with 32.4% fewer tokens and 33.3% less reported cost (six multi-step tasks,
-three runs each, 2026-12-19).
+three runs each, 2026-12-19). A later comparison on other tasks, with smaller gains, is in the README.
 
 Not goals:
 
