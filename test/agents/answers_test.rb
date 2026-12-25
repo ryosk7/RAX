@@ -234,7 +234,7 @@ module RWS
 
       def test_a_global_variable_is_a_value_like_any_other
         text = say(BIG.sub("rows", "$rows").sub("; nil", "; $n = File.read('a.txt').size; $never; nil"))
-        assert_match(/^assigned: \$rows \(Array, 3000 items\), \$n \(Integer\)$/, text)
+        assert_match(/^assigned: \$n \(Integer\), \$rows \(Array, 3000 items\)$/, text)
         assert_match(/^\$rows: \[{"id" => Integer/, text)
         assert_equal 1, packs.size
         assert_match(/^changed: \$rows/, say("$rows.pop; nil"))

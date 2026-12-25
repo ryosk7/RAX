@@ -229,10 +229,10 @@ module RWS
     end
 
     # { :$name => value } of the global variables the session's code made. One that is nil is as good as not there: Ruby
-    # lists every global that any code names.
+    # lists every global that any code names. By name: the order Ruby lists them in differs from run to run.
     def self.globals
       made = global_variables.reject { S.globals.key?(_1) || !_1.match?(/\A\$[[:alpha:]_]\w*\z/) }
-      made.to_h { [_1, access(_1)[0].call] }.compact
+      made.sort.to_h { [_1, access(_1)[0].call] }.compact
     end
 
     # Whether a constant or global still has the value a .rws file gave it: that file is loaded again in every guest.
