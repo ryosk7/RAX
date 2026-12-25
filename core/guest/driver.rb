@@ -107,6 +107,8 @@ module RWS
       require "error_highlight"
       ErrorHighlight.formatter = Module.new { def self.message_for(_spot) = "" }
       ArgumentError.new.detailed_message
+      # pp asks for the width in the same way: here it is the one pp takes without a terminal.
+      PP.singleton_class.prepend(Module.new { def width_for(_out) = 79 })
       Digest::SHA256 # autoloaded: `edited` would load it as the turn's own
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
       IMAGE_MARK.call # what the driver made is not the session's, and is not in its image

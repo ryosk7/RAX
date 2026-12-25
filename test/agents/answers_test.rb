@@ -88,6 +88,16 @@ module RWS
         assert_match(/^nan: \[Float, \.\.\.\]$/, text)
       end
 
+      # It must not load io/console, which the box refuses.
+      def test_pp_prints
+        text = say("pp({ 'a' => 1 }); pp Array.new(30) { 'word' }; require 'stringio'; PP.pp([1], StringIO.new).string")
+        assert_equal "ok", @last.status, text
+        lines = @last.stdout.lines(chomp: true)
+        assert_equal ['{"a" => 1}', '["word",', ' "word",'], lines.first(3)
+        assert_equal '"[1]\\n"', @last.value["text"]
+        assert_equal '"[1]\\n"', value("[1].pretty_inspect")
+      end
+
       # ---- values older than their files
 
       def test_a_value_older_than_its_file_is_named
