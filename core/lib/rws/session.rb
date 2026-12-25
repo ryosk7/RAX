@@ -4,6 +4,7 @@ require "json"
 require "tmpdir"
 require "fileutils"
 require "rws/analysis"
+require "rws/snapshot"
 require "rws/guest"
 require "rws/edits"
 require "rws/journal"
@@ -125,7 +126,7 @@ module RWS
       @locals = []
       @losses = []
       @snapshot_turn = nil
-      @snapshot_bytes = nil
+      @snapshot = nil
       @inventory = nil
       @edit_turns = []
       blobs = @journal ? @journal.blobs : (@store.exist? ? BlobStore.new(@store.path("blobs")) : nil)
@@ -148,8 +149,9 @@ module RWS
           @edit_turns.reject! { _1["turn"] == r["turn"] }
         end
       end
-      @snapshot_bytes = @store.read_snapshot(@snapshot_turn) if @snapshot_turn
-      if @snapshot_turn && @snapshot_bytes.nil?
+      bytes = @store.read_snapshot(@snapshot_turn) if @snapshot_turn
+      @snapshot = bytes && Snapshot.load(bytes)
+      if @snapshot_turn && @snapshot.nil?
         @notes << Result::Note.new(kind: :image_missing, detail: @snapshot_turn)
       end
       @restore_pending = @turns.positive?
@@ -232,12 +234,13 @@ module RWS
 
     def restore(reason)
       boot_ms = @guest.boot["boot_ms"]
-      if @snapshot_bytes.nil?
+      if @snapshot.nil?
         journal(:guest_start, reason: reason, boot_ms: boot_ms, restore_ms: 0, failed: [])
         return
       end
 
-      frame = { "t" => "restore", "snapshot" => [@snapshot_bytes].pack("m0") }
+      frame = { "t" => "restore", "snapshot" => [@snapshot.image].pack("m0"), "about" => @snapshot.about,
+                "packs" => @snapshot.packs.map { |id, bytes| [id, [bytes].pack("m0")] } }
       reply = @guest.request(frame, timeout_ms: @limits.boot_ms)
       raise Guest::Killed.new("broken_frame", "expected restored") unless reply["t"] == "restored"
 
@@ -294,6 +297,7 @@ module RWS
       @codes[turn] = code
       journal(:turn_begin, turn: turn, code_ref: blob(code))
       frame = { "t" => "run", "turn" => turn, "code" => code, "soft_ms" => soft, "value_chars" => @limits.value_chars,
+                "names" => Analysis.names(code, @locals).to_h.transform_keys(&:to_s),
                 "snapshot_ms" => [@limits.hard_extra_ms / 2, 1000].max, "snapshot_bytes" => @limits.snapshot_bytes }
       reply = begin
         @guest.request(frame, timeout_ms: soft + @limits.hard_extra_ms)
@@ -313,42 +317,56 @@ module RWS
       [timeout_s * 1000, @limits.soft_ms].min
     end
 
-    # The project paths this turn wrote, journaled as turn_edits, and a line for each that changed.
-    def take_edits(turn)
-      return [] unless @edits_dir
+    # The project paths this turn wrote, journaled as turn_edits: the file each changed, and the lines by like changes.
+    # edited: what the guest says its `edit` calls did.
+    def take_edits(turn, edited)
+      return unless @edits_dir
 
       entries, lines = Edits.read(@edits_dir, @edits_lines)
       from = @edits_lines
       @edits_lines = lines
-      return [] if entries.empty?
+      return if entries.empty?
 
       unless @ephemeral
         record = { "turn" => turn, "dir" => @edits_dir.delete_prefix(@store.dir + "/"), "from" => from, "to" => lines }
         @edit_turns << record
         journal(:turn_edits, **record.transform_keys(&:to_sym))
       end
-      Edits.summary(@store.project, @edits_dir, entries)
+      Edits.changes(@store.project, @edits_dir, entries, edited)
     end
 
-    def edit_notes(turn)
-      changed = take_edits(turn)
-      changed.empty? ? [] : [Result::Note.new(kind: :written, detail: changed)]
+    SHOWN_GROUPS = 40
+
+    def edit_notes(turn, edited = {})
+      files, groups = take_edits(turn, edited)
+      return [] if files.nil? || files.empty?
+
+      detail = { "files" => files.map { |f| f.to_h.transform_keys(&:to_s).transform_values { _1.is_a?(String) ? utf8(_1) : _1 } } }
+      detail["groups"] = groups.first(SHOWN_GROUPS).map do |g|
+        { "from" => g.to && g.from, "to" => g.to, "places" => g.places.size, "files" => g.files,
+          "at" => g.places.first.then { |p| { "path" => utf8(p.path), "line" => p.line, "removed" => p.removed.first(20), "added" => p.added.first(20),
+                                              "more" => [p.removed.size - 20, 0].max + [p.added.size - 20, 0].max } } }
+      end
+      detail["more"] = groups.drop(SHOWN_GROUPS).sum { _1.places.size }
+      [Result::Note.new(kind: :written, detail: detail)]
     end
 
     def finish(turn, code, reply, background)
       output = @guest.take_output
-      @notes.concat(edit_notes(turn))
+      stale = Array(reply["stale"]).select { _1.is_a?(Hash) }
+      @notes << Result::Note.new(kind: :stale, detail: stale) unless stale.empty?
+      @notes.concat(edit_notes(turn, reply["edited"].is_a?(Hash) ? reply["edited"] : {}))
       error = reply["error"].is_a?(Hash) ? reply["error"] : nil
       caret = error && caret_for(error)
-      snapshot = reply["snapshot"].is_a?(String) ? reply["snapshot"].unpack1("m0") : nil
+      snapshot = taken_snapshot(reply)
       @locals = Array(reply["locals"]).grep(String)
       previous_losses = @losses.map { _1["name"] }
       @losses = Array(reply["losses"]).select { _1.is_a?(Hash) }
       new_losses = @losses.reject { previous_losses.include?(_1["name"]) }
       if snapshot
-        @snapshot_bytes = snapshot
+        @snapshot = snapshot
         @snapshot_turn = turn
-        @store.write_snapshot(turn, snapshot) unless @ephemeral
+        @store.write_snapshot(turn, snapshot.parts) unless @ephemeral
       end
       unless @ephemeral
         @journal.append_durable(
@@ -366,6 +384,18 @@ module RWS
                  background: background && utf8(background.stdout + background.stderr),
                  changes: reply["changes"].is_a?(Hash) ? reply["changes"] : {}, losses: new_losses,
                  warnings: Array(reply["warnings"]), ms: reply["ms"].is_a?(Hash) ? reply["ms"] : {}, notes: take_notes)
+    end
+
+    # The image, and the packs: the guest sends only those the host does not have yet.
+    def taken_snapshot(reply)
+      return nil unless reply["snapshot"].is_a?(String)
+
+      packs = Array(reply["packs"]).to_h do |id, bytes|
+        [id, bytes ? bytes.unpack1("m0") : @snapshot&.packs&.fetch(id, nil)]
+      end
+      return nil if packs.any? { |_, bytes| bytes.nil? } # a pack that nobody has: the last snapshot stays the good one
+
+      Snapshot.new(image: reply["snapshot"].unpack1("m0"), packs: packs, about: reply["about"].is_a?(String) ? reply["about"] : nil)
     end
 
     def json_ms(ms)

@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
+require "digest"
 require "fileutils"
+require "rws/changed_lines"
 
 module RWS
   # The writes of the box to the project. The box journals each project path before its first write in a
@@ -29,26 +31,48 @@ module RWS
 
     def unescape(path) = path.gsub(/%([0-9A-F]{2})/) { _1[1..].hex.chr }.force_encoding(Encoding::UTF_8)
 
+    # What a turn did to one path: kind is "changed", "new", "deleted" or "other"; text says it in words.
+    File_ = Data.define(:path, :kind, :added, :removed, :text)
+
     # One line per path, in the order first written: what the turn did to it.
-    def summary(project, dir, entries)
+    def summary(project, dir, entries) = files(project, dir, entries).map(&:text)
+
+    # The File_ of each path, in the order first written; yields path, before and after of those with both.
+    def files(project, dir, entries)
       entries.uniq(&:path).filter_map do |e|
         target = File.join(project, e.path)
         now = lstat(target)
         before = e.kind == "file" ? File.binread(File.join(dir, e.seq.to_s)) : nil
+        file = ->(kind, added, removed, words) { File_.new(path: e.path, kind: kind, added: added, removed: removed, text: "#{e.path}#{words}") }
         case
         when e.kind == "absent" && now.nil? then nil
-        when now.nil? then "#{e.path} (deleted#{before ? ", -#{count_lines(before)}" : ''})"
-        when now.directory? then e.kind == "dir" ? nil : "#{e.path}/ (new directory)"
-        when !now.file? then "#{e.path} (#{now.ftype})"
-        when before.nil? then "#{e.path} (new, +#{count_lines(File.binread(target))})"
+        when now.nil?
+          lines = before ? count_lines(before) : 0
+          file.("deleted", 0, lines, " (deleted#{before ? ", -#{lines}" : ''})")
+        when now.directory? then e.kind == "dir" ? nil : file.("other", 0, 0, "/ (new directory)")
+        when !now.file? then file.("other", 0, 0, " (#{now.ftype})")
+        when before.nil?
+          lines = count_lines(File.binread(target))
+          file.("new", lines, 0, " (new, +#{lines})")
         else
           after = File.binread(target)
           next nil if after == before && (now.mode & 0o7777) == e.mode
 
+          yield e.path, before, after if block_given?
           added, removed = diff_counts(before, after)
-          "#{e.path} (+#{added} -#{removed})"
+          file.("changed", added, removed, " (+#{added} -#{removed})")
         end
       end
+    end
+
+    # [files, groups of changed lines]. edited: { path => [digest before, digest after] } of what the turn's `edit`
+    # calls did; the code already says those changes, so a file that has no other is not in the groups.
+    def changes(project, dir, entries, edited = {})
+      texts = []
+      list = files(project, dir, entries) do |path, before, after|
+        texts << [path, before, after] unless edited[path] == [before, after].map { Digest::SHA256.hexdigest(_1) }
+      end
+      [list, ChangedLines.groups(texts)]
     end
 
     def lstat(path)

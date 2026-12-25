@@ -86,6 +86,7 @@ Each harness function is done by CRuby's own machinery where possible.
 | Budgets and kills | B5: CPU at the timer interrupt, allocation in `newobj_of` and malloc, `Ruby::Box#stop` | the stop unwinds to the box's entry without the box's `rescue` or `ensure` |
 | Persistent state | the box's `TOPLEVEL_BINDING`, `Binding#eval(code, "turn-NNNN.rb", 1)` | a top-level `def` is a private method of `Object`; classes are top-level constants |
 | Values and code across restarts | `Ruby::Box::Image` (B7) | one dump of what the session made, procs and methods as source in their nesting; nothing is run again |
+| Large data across restarts | `Marshal`, `ObjectSpace.watch_writes` (B8), Prism | plain Arrays and Hashes of 5,000 objects or more are packs beside the image: written again only after a write, loaded when a turn's code names one or may reach any (`eval`, `binding`, a kept proc). Values that share an object share a pack; when something that is not plain data holds one of its objects, the values stay in the image |
 | What a call changed | `method_added`, `singleton_method_added`, `const_added`; `ObjectSpace.watch_writes` (B8) | definitions from the hooks; values whose objects were written from the write barrier |
 | Project edits and undo | the box's write journal (`journal:`) | each project path journaled before its first write in a turn |
 | Syntax check, carets | Prism and `ErrorHighlight.spot` in the host | 0.13 ms parse; the caret drawn on the journaled source |
@@ -154,8 +155,8 @@ Ruby is pinned to master's version, 4.1.0; the box Ruby is built from the `rws-m
 
 - Capabilities from the box to the host (a sub-LLM call for map-reduce over data, a web fetch), each with policy,
   approvals and the journaling of effects; each needs a decision.
-- A faster image for large sessions: 150-350 ms for 50,000 rows of data, against about 20 ms for
-  Marshal (measured when the image was built, 2026-12-19).
+- A faster image for large data that is not plain (objects, or plain data that an object or a class holds): plain data
+  is in Marshal packs beside the image.
 - Portability beyond Linux and macOS.
 - Removing the README's warning, once the box has had outside review.
 - The ruby-core proposals (`ruby-core-proposals.md`), not sent yet; `30f181153b` (a restricted box may

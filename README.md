@@ -27,6 +27,15 @@ EOF
 `edit(path, old, new)` replaces the one place in a file with exactly that text, or raises. The rest is plain Ruby. Codex
 keeps heredocs in its sandbox, so there the same is `rws -e '...'`.
 
+The answer says what the agent would otherwise look up next:
+
+- the lines the call changed in files, a change made in many places once (`301 times in 301 files "first_day_of_week" ->
+  "week_start", first lang/l1.php:4`), up to about 2,000 characters;
+- the shape of large new Arrays and Hashes (`rows: [{"id" => Integer 0..199, "kind" => "a"/"b"}, ...]`), from at most
+  1,000 elements of each;
+- values that are older than a file they were made from (`recs is older than what it was made from: app.log changed
+  since`). This knows the files read with `File` and what builds on it, not those read with `IO.read`.
+
 ## Install
 
 Requirements: the CRuby that `box/build-ruby` builds from the `rws-master` branch, ruby master with rws's patches

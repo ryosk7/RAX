@@ -48,13 +48,70 @@ module RWS
           restored(turns: d["turns"], methods: d["methods"], modules: d["modules"], values: d["values"], ms: d["ms"],
                    failed: d["failed"], losses: d["losses"])
         when :image_missing then "the image of turn #{d} is missing: nothing from the session's turns was restored"
-        when :written then "files written: #{Array(d).join(', ')}"
+        when :written then written(d)
+        when :stale then stale(d)
         when :restart_failed then "the guest could not be restarted: #{d}"
         else clean(d)
         end
       end
 
       def clean(text) = Terminal.sanitize(text.to_s)
+
+      FILES = 12 # named one by one; of more, the counts and the first few
+      DIFF_CHARS = 2000
+      LINE_CHARS = 160
+      DIFF_LINES = 6 # of one change
+
+      # The files written, then the lines changed: a change made in many places once, with how many.
+      def written(detail)
+        files = Array(detail["files"])
+        lines = ["files written: #{files.size > FILES ? many_files(files) : files.map { clean(_1['text']) }.join(', ')}"]
+        left = detail["more"].to_i
+        room = DIFF_CHARS
+        Array(detail["groups"]).each do |g|
+          text = group(g)
+          room -= text.size
+          room.negative? ? left += g["places"] : lines << text
+        end
+        lines << "... and #{left} more #{left == 1 ? 'change' : 'changes'}" if left.positive?
+        lines.join("\n")
+      end
+
+      def many_files(files)
+        kinds = files.group_by { _1["kind"] }.map do |kind, list|
+          counts = [["+", "added"], ["-", "removed"]].filter_map { |sign, key| (n = list.sum { _1[key] }).positive? && "#{sign}#{n}" }
+          "#{list.size} #{kind}#{counts.empty? ? '' : " (#{counts.join(' ')})"}"
+        end
+        "#{kinds.join(', ')}: #{files.first(5).map { clean(_1['path']) }.join(', ')} and #{files.size - 5} more"
+      end
+
+      def group(group)
+        at = group["at"]
+        place = "#{clean(at['path'])}:#{at['line']}"
+        head = place
+        if group["places"] > 1
+          change = group["to"] ? " #{cut(group['from'].inspect)} -> #{cut(group['to'].inspect)}" : ""
+          head = "#{group['places']} times in #{group['files']} #{group['files'] == 1 ? 'file' : 'files'}#{change}, first #{place}"
+        end
+        body = [["-", at["removed"]], ["+", at["added"]]].flat_map do |sign, list|
+          shown = list.first(DIFF_LINES).map { "  #{sign} #{cut(_1)}" }
+          list.size > DIFF_LINES ? [*shown, "  #{sign} ..."] : shown
+        end
+        [head, *body].join("\n")
+      end
+
+      def cut(text)
+        text = clean(text)
+        text.size > LINE_CHARS ? "#{text[0, LINE_CHARS]}..." : text
+      end
+
+      def stale(list)
+        list.map do |v|
+          files = Array(v["files"]).map { clean(_1) }.join(", ")
+          more = v["more"].to_i.positive? ? " and #{v['more']} more files" : ""
+          "#{clean(v['name'])} is older than what it was made from: #{files}#{more} changed since"
+        end.join("\n")
+      end
 
       def ms(value)
         return "? ms" unless value.is_a?(Numeric)
@@ -126,6 +183,7 @@ module RWS
           end
           out << "#{key}: #{values.join(', ')}" unless values.empty?
         end
+        Array(changes["shapes"]).each { |s| out << "#{Array(s['names']).map { clean(_1) }.join(', ')}: #{clean(s['text'])}" }
         removed = Array(changes["removed"]).map { clean(_1) }
         out << "removed: #{removed.join(', ')}" unless removed.empty?
         lost = Array(losses).filter_map { |l| l.is_a?(Hash) && "#{clean(l['name'])} (#{clean(l['reason'])})" }

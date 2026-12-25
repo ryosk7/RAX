@@ -34,5 +34,32 @@ module RWS
       assert_nil Analysis.caret("x = 1", [], nil, "RuntimeError")
       assert_nil Analysis.caret("x = 1", [], "3", "RuntimeError")
     end
+
+    def names(code, *locals) = Analysis.names(code, locals).then { [_1.used.sort, _1.read.sort, _1.all] }
+
+    def test_the_names_a_turn_uses
+      assert_equal [%w[b rows], ["rows"], false], names("b = rows.size", "rows", "other")
+      assert_equal [["rows"], [], false], names("rows = 1\nputs rows", "rows")
+      assert_equal [["rows"], ["rows"], false], names("rows = rows.sort", "rows")
+      assert_equal [["rows"], ["rows"], false], names("rows += [1]", "rows")
+      assert_equal [%w[a rows], ["rows"], false], names("a, rows = rows", "a", "rows")
+      assert_equal [%w[@log LIMIT], %w[@log LIMIT], false], names("@log.first(LIMIT)")
+    end
+
+    def test_a_block_or_a_method_may_have_a_local_of_the_same_name
+      assert_equal [["rows"], ["rows"], false], names("rows.each { |r| r }", "rows", "r")
+      assert_equal [["rows"], ["rows"], false], names("3.times { -> { rows } }", "rows")
+      assert_equal [[], [], false], names("def m(rows) = rows", "rows")
+      ["def rows.first = 1", "class << rows; end", "class A < rows; end"].each do |code|
+        assert_includes names(code, "rows")[1], "rows", code
+      end
+    end
+
+    def test_code_that_may_use_any_name
+      ["eval('ro' + 'ws')", "binding", "local_variable_get(x)", "send(:eval, 'rows')", "send(name)", "load 'a.rb'", "TOPLEVEL_BINDING"].each do |code|
+        assert names(code, "rows").last, code
+      end
+      ["Marshal.load(s)", "o.send(:size)", "rows.map(&:first)"].each { |code| refute names(code, "rows").last, code }
+    end
   end
 end

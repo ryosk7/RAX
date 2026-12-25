@@ -69,7 +69,11 @@ module RWS
     def test_writes_and_a_restore_are_notes
       s = open_session
       r = s.run("File.write('a.txt', 'changed'); kept = [1]")
-      assert_equal [Result::Note.new(kind: :written, detail: ["a.txt (+1 -1)"])], r.notes
+      assert_equal [:written], r.notes.map(&:kind)
+      written = r.notes.first.detail
+      assert_equal [{ "path" => "a.txt", "kind" => "changed", "added" => 1, "removed" => 1, "text" => "a.txt (+1 -1)" }], written["files"]
+      assert_equal [{ "from" => "hello", "to" => "changed", "places" => 1, "files" => 1,
+                      "at" => { "path" => "a.txt", "line" => 1, "removed" => ["hello"], "added" => ["changed"], "more" => 0 } }], written["groups"]
       s = reopen(s)
       r = s.run("kept")
       assert_equal "[1]", r.value["text"]

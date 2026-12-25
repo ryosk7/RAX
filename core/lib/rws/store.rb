@@ -87,14 +87,14 @@ module RWS
     def write_atomic(target, bytes)
       tmp = "#{target}.tmp-#{Process.pid}"
       File.open(tmp, File::WRONLY | File::CREAT | File::TRUNC | File::BINARY, 0o600) do |f|
-        f.write(bytes)
+        f.write(*bytes)
         f.fsync
       end
       File.rename(tmp, target)
       fsync_dir(File.dirname(target))
     end
 
-    # Writes a snapshot's bytes without reading them, and keeps the last three.
+    # Writes a snapshot's bytes (a String, or an Array of its parts) without reading them, and keeps the last three.
     def write_snapshot(turn, bytes)
       write_atomic(path("snapshots", format("%06d.bin", turn)), bytes)
       snapshots.reverse.drop(KEEP_SNAPSHOTS).each { |t| File.delete(path("snapshots", format("%06d.bin", t))) }

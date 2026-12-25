@@ -43,7 +43,7 @@ module RWS
     BOX_CALL = ["guest.rb", "box", :eval].freeze
     FORBIDDEN = %i[eval instance_eval class_eval module_eval instance_exec class_exec send __send__ public_send
                    define_method const_get binding].freeze
-    NAME_LISTS = { "analysis.rb" => "DEFINING_CALLS" }.freeze
+    NAME_LISTS = { "analysis.rb" => "REACHING_CALLS" }.freeze
 
     def test_the_core_has_no_eval_or_reflective_dispatch
       offenders = core_files.flat_map do |file|

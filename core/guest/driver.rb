@@ -19,8 +19,10 @@ class Object
               end
     raise ArgumentError, problem, caller_locations(1) if problem
 
+    was = text.dup
     text[at, old.bytesize] = new.b
     File.binwrite(path, text)
+    RWS::Driver.edited(path, was, text)
     nil
   end
 end
@@ -68,7 +70,7 @@ module RWS
     TURN_FILE = /\Aturn-(\d{4,})\.rb\z/
     MAIN = TOPLEVEL_BINDING.receiver
     # The driver's mutable state; the module itself is frozen after boot.
-    S = Struct.new(:warnings, :recording, :baseline).new
+    S = Struct.new(:warnings, :recording, :baseline, :files, :edits, :sources, :shapes, :records, :naming, :packs, :next_pack, :whole, :mixed, :unsaved).new
     BIND = TOPLEVEL_BINDING
 
     def self.call(name, receiver, *args, **kw, &blk) = M.fetch(name).bind_call(receiver, *args, **kw, &blk)
@@ -80,13 +82,24 @@ module RWS
       %w[json set date time pp stringio strscan digest pathname did_you_mean box/image].each { require _1 } # Guest::BOOT_LIBS
       const_set(:JSON_GENERATE, JSON.method(:generate))
       const_set(:JSON_PARSE, JSON.method(:parse))
-      const_set(:IMAGE_DUMP, ::Ruby::Box::Image.method(:dump))
+      const_set(:Dumper, dumper)
+      const_set(:DUMP, Marshal.method(:dump))
+      const_set(:LOAD, Marshal.method(:load))
       const_set(:IMAGE_LOAD, ::Ruby::Box::Image.method(:load))
       const_set(:IMAGE_MARK, ::Ruby::Box::Image.method(:mark))
       ::Object.const_set(:PROJECT, Pathname.new(project).freeze)
       S.warnings = nil
       S.recording = nil
+      S.sources = {}
+      S.shapes = {}
+      S.records = {}
+      S.packs = []
+      S.next_pack = 1
+      S.whole = false
+      S.mixed = {}
+      S.unsaved = []
       install_warning_capture
+      install_file_watch
       install_definition_hooks
       # Loaded here: the first error would load them as the turn's own. error_highlight's own formatter asks for the
       # terminal's width through io/console, which the box does not load, and the error's message was lost; the host
@@ -94,11 +107,12 @@ module RWS
       require "error_highlight"
       ErrorHighlight.formatter = Module.new { def self.message_for(_spot) = "" }
       ArgumentError.new.detailed_message
+      Digest::SHA256 # autoloaded: `edited` would load it as the turn's own
       S.baseline = call(:constants, ::Object, false).to_h { [_1, true] }
       IMAGE_MARK.call # what the driver made is not the session's, and is not in its image
       # The LLM's code cannot redefine the driver: a patch would be kept in the session's image, loaded on every
       # restore, and would break every later guest of the session (design 5 T7).
-      [self, singleton_class, Limited, Limited::Full].each(&:freeze)
+      [self, singleton_class, Limited, Limited::Full, Dumper, Pack].each(&:freeze)
       JSON_GENERATE.call("t" => "boot", "ruby" => RUBY_VERSION, "platform" => RUBY_PLATFORM,
                          "boot_ms" => elapsed_ms(started), "locals" => [])
     end
@@ -111,6 +125,56 @@ module RWS
           nil
         end
       end)
+    end
+
+    # Which files the turn reads and writes, for S.sources.
+    def self.install_file_watch
+      driver = self
+      File.singleton_class.prepend(Module.new do
+        %i[read binread readlines foreach].each do |name|
+          define_method(name) do |path, *args, **opts, &block|
+            driver.file(path, :read)
+            super(path, *args, **opts, &block)
+          end
+        end
+        %i[write binwrite].each do |name|
+          define_method(name) do |path, *args, **opts, &block|
+            driver.file(path, :written)
+            super(path, *args, **opts, &block)
+          end
+        end
+        %i[open new].each do |name|
+          define_method(name) do |path, *args, **opts, &block|
+            mode = args.first || opts[:mode]
+            driver.file(path, mode.nil? || (mode.is_a?(String) && mode.match?(/\Ar[^+]*\z/)) ? :read : :written)
+            super(path, *args, **opts, &block)
+          end
+        end
+      end)
+    end
+
+    MAX_FILES = 1000
+
+    def self.file(path, how)
+      files = S.files
+      return unless files && files.size < MAX_FILES && (path.is_a?(String) || path.is_a?(Pathname))
+
+      path = File.expand_path(path)
+      files[path] = how unless files[path] == :written
+    rescue ArgumentError, SystemCallError # not a name: the call itself says so
+      nil
+    end
+
+    # What `edit` did to a file in this turn, as digests of its bytes before the first edit and after the last.
+    def self.edited(path, before, after)
+      return unless S.edits
+
+      path = File.expand_path(path).delete_prefix("#{PROJECT}/")
+      was, now = [before, after].map { Digest::SHA256.hexdigest(_1) }
+      from, to = S.edits[path]
+      S.edits[path] = [from && to == was ? from : was, now]
+    rescue ArgumentError # a name that expand_path does not take: the lines are shown
+      nil
     end
 
     # method_added, singleton_method_added and const_added, prepended to Module, see every definition made
@@ -213,11 +277,157 @@ module RWS
       format("%.1f MB", n / 1024.0 / 1024.0)
     end
 
+    # ---------------------------------------------------------------- the shape of a value
+
+    SHAPE_FROM = 20 # fewer elements are quickly printed
+    SHAPE_LOOKS = 1000 # at most this many elements are looked at, spread evenly
+    SHAPE_CHARS = 400
+
+    # What a large Array or Hash holds, in a line that reads like the Ruby for it: the keys as they are written, the
+    # classes with an example or how far they reach, the few values a string takes, and what only some elements have.
+    def self.shape(value)
+      size = value.size
+      return nil if size < SHAPE_FROM
+
+      list = value.class.equal?(Hash) ? evenly(value.keys).then { |keys| [{ keys: keys, values: keys.map { |k| value[k] } }] } : evenly(value)
+      text = value.class.equal?(Hash) ? "{#{kinds(list[0][:keys])} => #{kinds(list[0][:values])}}" : "[#{kinds(list)}, ...]"
+      text = "#{text[0, SHAPE_CHARS]}..." if text.size > SHAPE_CHARS
+      size > SHAPE_LOOKS ? "#{text} (from #{SHAPE_LOOKS} of #{size})" : text
+    end
+
+    def self.evenly(list, most = SHAPE_LOOKS)
+      list.size > most ? Array.new(most) { list[_1 * list.size / most] } : list
+    end
+
+    def self.kinds(list, depth = 0)
+      groups = list.group_by do |v|
+        case v
+        when nil then :nil
+        when true, false then :bool
+        when Integer, Float, String, Symbol, Time, Array, Hash then v.class
+        else call(:klass, v)
+        end
+      end
+      texts = groups.sort_by { |_, vs| -vs.size }.first(4).map do |kind, vs|
+        text = kind_text(kind, vs, depth)
+        groups.size > 1 ? "#{text} #{percent(vs.size, list.size)}" : text
+      end
+      texts.join(" | ")
+    end
+
+    def self.percent(part, all) = "in #{(100.0 * part / all).round.clamp(1, 99)}%"
+
+    def self.kind_text(kind, list, depth)
+      if kind == :nil then "nil"
+      elsif kind == :bool then list.uniq.size == 1 ? list[0].to_s : "true/false"
+      elsif [Integer, Float, Time].include?(kind)
+        low, high = (list.grep_v(Float).empty? ? list.reject(&:nan?) : list).minmax
+        return kind.to_s if low.nil? # nothing but NaN
+
+        low == high ? "#{kind} #{low.inspect}" : "#{kind} #{low.inspect}..#{high.inspect}"
+      elsif [String, Symbol].include?(kind)
+        few = list.uniq
+        if few.size <= 6 && few.size * 2 <= list.size && few.all? { _1.size <= 24 } then few.sort.map(&:inspect).join("/")
+        else "#{kind} #{list[0][0, 40].inspect}"
+        end
+      elsif depth >= 3 then call(:mod_name, kind).to_s
+      elsif kind == Array then array_text(list, depth)
+      elsif kind == Hash then hash_text(list, depth)
+      else call(:mod_name, kind) || "(anonymous class)"
+      end
+    end
+
+    def self.array_text(list, depth)
+      sizes = list.map(&:size).minmax
+      return "[]" if sizes == [0, 0]
+      # As many elements in each: a row, whose columns are told apart, unless it is a list of records.
+      if sizes[0] == sizes[1] && sizes[0] <= 6 && (sizes[0] == 1 || !list.all? { |a| a.all?(Hash) || a.all?(Array) })
+        return "[#{Array.new(sizes[0]) { |i| kinds(list.map { _1[i] }, depth + 1) }.join(', ')}]"
+      end
+
+      "[#{kinds(evenly(list.flat_map { evenly(_1, 20) }), depth + 1)}, ...] of #{sizes.uniq.join('..')}"
+    end
+
+    # Hashes with the same few keys are records, and each key is named; others are tables.
+    def self.hash_text(list, depth)
+      keys = list.flat_map { |h| h.size > 24 ? (break nil) : h.keys }
+      names = keys&.uniq
+      return "{}" if names && names.empty?
+
+      if names && names.size <= 24 && names.all? { _1.is_a?(String) || _1.is_a?(Symbol) } && keys.size * 3 >= names.size * list.size
+        # The fields of a record are said once: later values that hold the same ones name the value they were said of.
+        said = S.records[names.sort_by(&:to_s)] ||= S.naming
+        return "{#{names.first(2).map(&:inspect).join(', ')}, ... as in #{said}}" if names.size > 3 && said != S.naming
+
+        fields = names.map do |k|
+          with = list.select { _1.key?(k) }
+          some = with.size < list.size ? " #{percent(with.size, list.size)}" : ""
+          "#{k.is_a?(Symbol) ? "#{k.inspect.delete_prefix(':')}:" : "#{k.inspect} =>"} #{kinds(with.map { _1[k] }, depth + 1)}#{some}"
+        end
+        return "{#{fields.join(', ')}}"
+      end
+      pairs = evenly(list.flat_map { |h| h.first(20) })
+      "{#{kinds(pairs.map(&:first), depth + 1)} => #{kinds(pairs.map(&:last), depth + 1)}}"
+    end
+
+    # [names, shape] of the values a turn assigned; a shape said before in this guest is "like" the name it was said of.
+    def self.shapes(assigned)
+      found = {}
+      assigned.each do |name, value|
+        next unless [Array, Hash].include?(call(:klass, value))
+
+        S.naming = name
+        text = shape(value) and (found[text] ||= []) << name
+      rescue RWS::TurnTimeout
+        raise
+      rescue Exception # rubocop:disable Lint/RescueException
+        next
+      end
+      found.map do |text, names|
+        key = text.sub(/ \(from \d+ of \d+\)\z/, "")
+        said = S.shapes[key]
+        S.shapes[key] ||= names[0]
+        { "names" => names, "text" => said ? "like #{said}" : text }
+      end
+    end
+
+    # ---------------------------------------------------------------- where values came from
+
+    # A turn's values came from the files it read and from those of the session's values it read. S.sources:
+    # name => { path => [size, mtime in ns] }.
+    def self.note_sources(names, read, files)
+      return if names.empty?
+
+      from = files.select { |_, how| how == :read }.keys.first(MAX_FILES).filter_map { |path| (at = stamp(path)) && [path, at] }.to_h
+      read.each { |name| from = (S.sources[name] || {}).merge(from) }
+      written = files.select { |_, how| how == :written }
+      from = from.reject { |path, _| written.key?(path) }.first(MAX_FILES).to_h
+      names.each { |name| from.empty? ? S.sources.delete(name) : S.sources[name] = from }
+    end
+
+    def self.stamp(path)
+      stat = File.stat(path)
+      [stat.size, (stat.mtime.to_i * 1_000_000_000) + stat.mtime.nsec] if stat.file?
+    rescue SystemCallError, ArgumentError, SecurityError, IOError # a name with a null byte, a path out of reach
+      nil
+    end
+
+    # Of the names a turn is about to read, those with a file that changed since.
+    def self.stale(names)
+      checked = Hash.new { |h, path| h[path] = [stamp(path)] }
+      names.filter_map do |name|
+        changed = (S.sources[name] || {}).filter_map { |path, was| path unless checked[path][0] == was }
+        { "name" => name, "files" => changed.first(3).map { _1.delete_prefix("#{PROJECT}/") }, "more" => [changed.size - 3, 0].max } unless changed.empty?
+      end
+    end
+
     # Everything the session holds, for the index and the SessionStart summary.
     def self.inventory
-      values = named_values.map do |key, value|
+      waiting = S.packs.reject(&:values).flat_map { |p| p.names.map { |key, _| [key, p.about[key]] } }.to_h
+      values = named_values.reject { |key, _| waiting.key?(key) }.map do |key, value|
         { "name" => key.split(":", 2)[1] }.merge(describe(value))
       end
+      values += waiting.map { |key, about| { "name" => key.split(":", 2)[1] }.merge(about) }
       methods = object_methods.filter_map do |name|
         info = method_info(::Object, name)
         info if info && info["at"]
@@ -282,6 +492,7 @@ module RWS
       end
 
       assigned = []
+      values = {}
       removed = []
       %i[locals ivars consts].each do |space|
         b = before[space]
@@ -292,6 +503,7 @@ module RWS
           next if b.key?(name) && call(:equal, b[name], value)
 
           assigned << { "name" => name.to_s }.merge(describe(value))
+          values[name.to_s] = value
         end
         (b.keys - a.keys).each { removed << _1.to_s }
       end
@@ -299,7 +511,8 @@ module RWS
         value = after[space][name]
         { "name" => name.to_s }.merge(describe(value)) if after[space].key?(name) && call(:equal, before[space][name], value)
       end
-      { "defined" => defined.uniq, "assigned" => assigned, "changed" => changed, "removed" => removed }
+      { "defined" => defined.uniq, "assigned" => assigned, "changed" => changed, "removed" => removed,
+        "shapes" => shapes(assigned.map { |a| [a["name"], values[a["name"]]] }) }
     end
 
     # Renders the value with PP.singleline_pp into a buffer that stops at the limit, so a huge value is never
@@ -401,11 +614,214 @@ module RWS
       end
     end
 
-    # The session as a box image (B7): locals, main's ivars, and the classes, modules, methods, constants and
+    # ---------------------------------------------------------------- packs: large plain data, saved beside the image
+
+    # Arrays and Hashes of nothing but plain data are kept out of the box image when they are large: Marshal reads them
+    # back faster, a pack that did not change is not written again, and a new guest loads one only when a turn names it.
+    # Values that share an object are in one pack, so that they still share it afterwards.
+    #   names   { "local:rows" => index of its value }
+    #   bytes   Marshal of [values, their frozen objects]
+    #   about   { key => describe(value) }
+    #   values  the values, nil while the pack is not loaded
+    #   seen    every object in them that can change, by identity; nil until it is needed
+    #   times   whether there is a Time, which can change unseen (Time#utc)
+    #   sent    whether the host has the bytes
+    Pack = Struct.new(:id, :names, :bytes, :about, :values, :seen, :times, :sent)
+    PACK_FROM = 5000 # objects; less is quick in the image
+
+    # A value of the image shares an object with a pack.
+    class Shared < StandardError
+      attr_reader :pack
+
+      def initialize(pack)
+        @pack = pack
+        super("shared")
+      end
+    end
+
+    # The image's dumper, without the names that are elsewhere, and raising Shared for an object of a pack.
+    def self.dumper
+      Class.new(::Ruby::Box::Image::Dumper) do
+        def initialize(binding, limit, skip, packs)
+          super(binding, limit)
+          @skip = skip
+          @packs = packs.map { [_1, _1.seen] }
+          @spaces = %w[local ivar]
+        end
+
+        def procs? = @nodes.any? { _1.is_a?(Array) && _1[0] == :proc }
+
+        private
+
+        # The locals come first, then main's instance variables, then those of modules (with a prefix).
+        def roots(hash, prefix = "")
+          space = prefix.empty? && @spaces.shift
+          space ? super(hash.reject { |name, _| @skip.key?("#{space}:#{name}") }, prefix) : super
+        end
+
+        def enc(value)
+          check(value) if String === value && !value.frozen?
+          super
+        end
+
+        def add(value, node)
+          check(value)
+          super
+        end
+
+        def check(value)
+          @packs.each { |pack, seen| raise Shared, pack if seen.key?(value) }
+        end
+      end
+    end
+
+    # What the values are made of: [objects that can change, frozen objects, whether there is a Time], or nil when it is
+    # not all plain data.
+    def self.walk(values)
+      seen = {}.compare_by_identity
+      frozen = {}.compare_by_identity
+      times = false
+      stack = values.dup
+      until stack.empty?
+        v = stack.pop
+        case v
+        when Integer, Float, Symbol, nil, true, false then next
+        when String
+          next if seen.key?(v) || frozen.key?(v)
+          return nil unless v.class.equal?(String) && v.instance_variables.empty?
+
+          (v.frozen? ? frozen : seen)[v] = true
+        when Array, Hash, Time
+          next if seen.key?(v)
+          return nil unless [Array, Hash, Time].include?(v.class) && v.instance_variables.empty?
+
+          seen[v] = true
+          frozen[v] = true if v.frozen?
+          if Array === v then stack.concat(v)
+          elsif Hash === v
+            return nil if v.default_proc || v.compare_by_identity?
+
+            stack << v.default if v.default
+            v.each_pair do |k, x|
+              stack << k unless String === k && k.frozen? && k.instance_variables.empty?
+              stack << x
+            end
+          else times = true
+          end
+        else return nil
+        end
+      end
+      [seen, frozen, times]
+    end
+
+    def self.seen(pack) = pack.seen ||= walk(pack.values)[0]
+
+    # Sorts the session's values into packs, writing only those that changed. written: the names whose value the turn
+    # changed in place; touched: whether it could reach a value at all. Returns the packs, or the ones there were.
+    def self.pack(room, written, touched)
+      waiting, live = S.packs.partition { _1.values.nil? }
+      roots = plain_roots.reject { |key, _| waiting.any? { |p| p.names.key?(key) } }
+      kept = live.select do |p|
+        p.names.keys.none? { written.include?(_1) } && !(p.times && touched) &&
+          p.values.each_with_index.all? { |v, i| p.names.any? { |key, at| at == i && roots.key?(key) && v.equal?(roots[key]) } }
+      end
+      kept.each { |p| p.names = roots.filter_map { |key, v| (i = p.values.index { _1.equal?(v) }) && [key, i] }.to_h }
+      new = roots.reject { |key, v| kept.any? { _1.names.key?(key) } || S.mixed[key].equal?(v) }
+      made = new.empty? ? kept : join(kept, new)
+      made.each { |p| p.about = p.names.to_h { |key, i| [key, describe(p.values[i])] } }
+      made.sum { _1.bytes.bytesize } + waiting.sum { _1.bytes.bytesize } > room ? waiting : waiting + made
+    end
+
+    def self.plain_roots
+      locals = call(:local_variables, BIND).reject { _1 == :_ }.map { ["local:#{_1}", call(:local_get, BIND, _1)] }
+      (locals + call(:ivars, MAIN).map { ["ivar:#{_1}", call(:ivar_get, MAIN, _1)] })
+        .select { |_, v| [Array, Hash].include?(call(:klass, v)) }.to_h
+    end
+
+    # The packs with new among them: a new value that is large, or that shares an object with a pack or a large value,
+    # goes into one new pack with all it shares with. Small ones that share with none stay in the image.
+    def self.join(kept, new)
+      walked = new.filter_map { |key, v| (w = walk([v])) && [key, w] }.to_h
+      in_pack = ->(w) { kept.select { |p| w[0].each_key.any? { |o| seen(p).key?(o) } } }
+      with = walked.to_h { |key, w| [key, in_pack.(w)] }
+      go = walked.keys.select { walked[_1][0].size + walked[_1][1].size >= PACK_FROM || !with[_1].empty? }
+      return kept if go.empty?
+
+      merged = go.flat_map { with[_1] }.uniq(&:id)
+      all = {}.compare_by_identity
+      [*go.map { walked[_1][0] }, *merged.map { seen(_1) }].each { all.update(_1) }
+      while (more = (walked.keys - go).find { |key| walked[key][0].each_key.any? { all.key?(_1) } })
+        go << more
+        all.update(walked[more][0])
+      end
+      names = merged.flat_map { |p| p.names.map { |key, i| [key, p.values[i]] } }.to_h.merge(go.to_h { [_1, new[_1]] })
+      values = names.values.uniq(&:__id__)
+      _, frozen, times = walk(values)
+      bytes = DUMP.call([values, frozen.keys])
+      made = Pack.new(id: 0, names: names.transform_values { |v| values.index { _1.equal?(v) } }, bytes: bytes, values: values,
+                      seen: all, times: times, sent: false)
+      made.id = S.next_pack
+      S.next_pack += 1
+      kept.reject { |p| merged.any? { _1.equal?(p) } } << made
+    rescue TypeError # an object with singleton methods, say: the image says what it cannot keep
+      kept
+    end
+
+    # Loads the waiting packs that hold one of the names, or all of them.
+    def self.unpack(names, all)
+      S.packs.each do |p|
+        next if p.values || !(all || S.whole || p.names.keys.any? { |key| key.start_with?("ivar:") || names.include?(key.split(":", 2)[1]) })
+
+        values, frozen = LOAD.call(p.bytes)
+        frozen.each(&:freeze)
+        p.names.each do |key, i|
+          space, name = key.split(":", 2)
+          space == "local" ? call(:local_set, BIND, name, values[i]) : call(:ivar_set, MAIN, name, values[i])
+        end
+        p.values = values
+      end
+    end
+
+    # The session as a box image (B7) and packs: locals, main's ivars, and the classes, modules, methods, constants and
     # values the session's code made, procs included. What it cannot keep, or what passes the cap, is a loss.
-    def self.snapshot(cap)
-      bytes, losses = IMAGE_DUMP.call(BIND, limit: cap)
+    def self.snapshot(cap, written, touched)
+      packs = pack(cap, written, touched)
+      begin
+        packs.each { seen(_1) if _1.values } if packs.any?(&:values) && holds_objects?(packs)
+        skip = packs.flat_map { _1.names.keys }.to_h { [_1, true] }
+        skip["local:_"] = true if packs.any?(&:values) && !small?(call(:local_get, BIND, :_))
+        dumper = Dumper.new(BIND, cap - packs.sum { _1.bytes.bytesize }, skip, packs.select(&:seen))
+        bytes, losses = dumper.dump
+      rescue Shared => e # what is not plain data holds an object of a pack: its values are kept in the image, with that
+        e.pack.names.each { |key, i| S.mixed[key] = e.pack.values[i] }
+        packs = packs.reject { _1.equal?(e.pack) }
+        retry
+      end
+      S.packs = packs
+      S.unsaved = [] # until here a timeout leaves the packs as they were, and what was written since is still named
+      S.whole ||= dumper.procs? # a proc may use a local that the turn's code does not name
       [bytes, losses.filter_map { |name, reason| { "name" => name, "reason" => reason[0, 300] } unless name == "_" }]
+    end
+
+    def self.small?(value)
+      case value
+      when Integer, Float, Symbol, nil, true, false then true
+      else false
+      end
+    end
+
+    # Whether anything outside the packs could hold an object of one: false for a session of numbers and names only.
+    def self.holds_objects?(packs)
+      return true if call(:constants, ::Object, false).any? { !S.baseline.key?(_1) } || object_methods.any? { method_info(::Object, _1)&.fetch("at") }
+
+      keys = packs.flat_map { _1.names.keys } << "local:_"
+      named_values.any? { |key, v| !keys.include?(key) && !small?(v) && !(call(:klass, v).equal?(String) && v.frozen?) }
+    end
+
+    # What the host keeps for the driver with the image, and gives back to restore: JSON.
+    def self.notes
+      packs = S.packs.map { { "id" => _1.id, "names" => _1.names, "about" => _1.about, "times" => _1.times } }
+      JSON_GENERATE.call("packs" => packs, "next" => S.next_pack, "whole" => S.whole, "sources" => S.sources)
     end
 
     def self.run(frame)
@@ -416,23 +832,39 @@ module RWS
       status = "ok"
       value = nil
       error = nil
+      files = nil
       events = []
       S.warnings = []
+      names = frame["names"].is_a?(Hash) ? frame["names"] : { "used" => [], "read" => [], "all" => true }
+      S.whole ||= code.include?("TOPLEVEL_BINDING") # a method of it may use locals that no later turn names
+      unpack(names["used"], names["all"])
+      stale = stale(names["read"])
+      S.edits = {}
       before = state
       watched = %i[locals ivars consts].flat_map do |space|
         before[space].filter_map { |name, value| [space, name, value] unless name == :_ || call(:is_a, value, ::Module) }
       end
-      written = []
+      written = nil
       allocated = GC.stat(:total_allocated_objects)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       Thread.handle_interrupt(RWS::TurnTimeout => :never) do
         begin
           with_soft_clock(soft) do
             S.recording = events
+            S.files = {}
             # Which of the session's values the code wrote in place: an element, an ivar, a character.
             result = nil
-            written = WATCH_WRITES.call(watched.map(&:last)) { result = call(:eval, BIND, code, file, 1) }
+            raised = nil
+            written = WATCH_WRITES.call(watched.map(&:last)) do
+              result = call(:eval, BIND, code, file, 1)
+            rescue Exception => e # rubocop:disable Lint/RescueException
+              raised = e # what it wrote before that is known too
+            end
+            raise raised if raised
+
             S.recording = nil
+            files = S.files
+            S.files = nil
             call(:local_set, BIND, :_, result)
             value = render(result, Integer(frame.fetch("value_chars")))
           end
@@ -444,28 +876,39 @@ module RWS
           error = error_info(e)
         ensure
           S.recording = nil
+          files ||= S.files || {}
+          S.files = nil
         end
       end
       ruby_ms = elapsed_ms(started)
       flush_output
       warnings = S.warnings
       S.warnings = nil
-      changes = changes(before, state, events, watched.zip(written).filter_map { |(space, name, _), w| [space, name] if w })
+      # When a timeout came between, nobody knows what was written: for the snapshot, anything may have been.
+      unsaved = (written || watched.map { true }).zip(watched).filter_map { |w, (space, name, _)| "#{space.to_s.chomp('s')}:#{name}" if w }
+      S.unsaved |= unsaved
+      written = watched.zip(written || []).filter_map { |(space, name, _), w| [space, name] if w }
+      changes = changes(before, state, events, written)
+      note_sources((changes["assigned"] + changes["changed"]).map { _1["name"] }, names["read"], files)
+      changes["removed"].each { S.sources.delete(_1) }
       snap_started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       snapshot = nil
       losses = []
       Thread.handle_interrupt(RWS::TurnTimeout => :never) do
         with_soft_clock(Integer(frame.fetch("snapshot_ms"))) do
-          snapshot, losses = snapshot(Integer(frame.fetch("snapshot_bytes")))
+          snapshot, losses = snapshot(Integer(frame.fetch("snapshot_bytes")), S.unsaved, names["all"] || !names["used"].empty? || S.whole)
         end
       rescue RWS::TurnTimeout
         snapshot = nil
         losses = [{ "name" => "(all)", "reason" => "dumping the snapshot passed its time budget" }]
       end
+      packs = S.packs.map { |p| [p.id, (p.sent ? nil : [p.bytes].pack("m0"))] }
+      S.packs.each { _1.sent = true } if snapshot
       {
         "t" => "result", "turn" => turn, "status" => status, "value" => value, "error" => error,
         "changes" => changes, "warnings" => warnings, "losses" => losses,
-        "snapshot" => snapshot && [snapshot].pack("m0"),
+        "snapshot" => snapshot && [snapshot].pack("m0"), "packs" => snapshot && packs, "about" => snapshot && notes,
+        "stale" => stale, "edited" => S.edits,
         "ms" => { "ruby" => ruby_ms, "snapshot" => elapsed_ms(snap_started) },
         "allocated" => GC.stat(:total_allocated_objects) - allocated,
         "locals" => call(:local_variables, BIND).map(&:to_s), "inventory" => inventory,
@@ -495,6 +938,7 @@ module RWS
       Thread.handle_interrupt(RWS::TurnTimeout => :never) do
         with_soft_clock(Integer(frame.fetch("soft_ms"))) do
           Array(frame.fetch("files")).each do |path|
+            S.whole ||= File.read(path).include?("TOPLEVEL_BINDING") # its methods may use locals no turn names
             quietly { call(:load, MAIN, String(path)) }
             loaded << path
           rescue RWS::TurnTimeout
@@ -512,12 +956,28 @@ module RWS
       { "t" => "loaded", "loaded" => loaded, "errors" => errors, "ms" => elapsed_ms(started) }
     end
 
+    # The packs stay as bytes until a turn needs them; their locals are named, so that code that uses them compiles.
+    def self.restore_notes(frame)
+      return unless frame["about"]
+
+      notes = JSON_PARSE.call(frame["about"])
+      bytes = frame["packs"].to_h
+      S.next_pack = notes["next"]
+      S.whole ||= notes["whole"]
+      S.sources = notes["sources"]
+      S.packs = notes["packs"].map do |p|
+        Pack.new(id: p["id"], names: p["names"], about: p["about"], times: p["times"], bytes: bytes.fetch(p["id"]).unpack1("m0"), sent: true)
+      end
+      S.packs.each { |p| p.names.each_key { |key| call(:local_set, BIND, key.delete_prefix("local:"), nil) if key.start_with?("local:") } }
+    end
+
     # Loads the session's last image into this box. What could not be made again is reported, and the rest loads.
     def self.restore(frame)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       S.warnings = []
       failed = []
       if (image = frame["snapshot"])
+        restore_notes(frame)
         begin
           failed = quietly { IMAGE_LOAD.call(image.unpack1("m0"), BIND) }
         rescue RWS::TurnTimeout

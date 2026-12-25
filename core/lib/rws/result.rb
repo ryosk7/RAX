@@ -21,7 +21,10 @@ module RWS
     #   knowledge_stopped why loading .rws was stopped
     #   restored          the restore: "turns", "methods", "modules", "values", "ms", "failed", "losses"
     #   image_missing     the turn whose image is missing
-    #   written           the project files the turn wrote, one summary each
+    #   written           what the turn did to the project's files: "files" ("path", "kind", "added", "removed", "text"
+    #                     each), "groups" of like changes ("from" and "to" of one line, "places", "files", the first "at"),
+    #                     and how many places "more" there are
+    #   stale             values the turn read that are older than a file they came from: "name", "files", "more" each
     #   restart_failed    why the guest could not be started again
     Note = Data.define(:kind, :detail) do
       def to_json_object = { "kind" => kind.to_s, "detail" => detail }
