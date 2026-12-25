@@ -789,7 +789,9 @@ module RWS
       begin
         packs.each { seen(_1) if _1.values } if packs.any?(&:values) && holds_objects?(packs)
         skip = packs.flat_map { _1.names.keys }.to_h { [_1, true] }
-        skip["local:_"] = true if packs.any?(&:values) && !small?(call(:local_get, BIND, :_))
+        # `_` is not there yet when the session's first turn failed.
+        last = call(:local_get, BIND, :_) if call(:local_variables, BIND).include?(:_)
+        skip["local:_"] = true if packs.any?(&:values) && !small?(last)
         dumper = Dumper.new(BIND, cap - packs.sum { _1.bytes.bytesize }, skip, packs.select(&:seen))
         bytes, losses = dumper.dump
       rescue Shared => e # what is not plain data holds an object of a pack: its values are kept in the image, with that

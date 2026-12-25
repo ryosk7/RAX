@@ -196,6 +196,14 @@ module RWS
         assert_equal "2999", value("rows.size")
       end
 
+      def test_a_first_turn_that_fails_keeps_its_data
+        assert_match(/^RuntimeError: stop$/, say("#{BIG.delete_suffix('; nil')}; raise 'stop'"))
+        assert_equal "error", @last.status
+        assert_equal "3000", value("rows.size")
+        reopen
+        assert_equal "3000", value("rows.size")
+      end
+
       # A timeout stops the code, not what it had already done to the data.
       def test_a_turn_that_ran_out_of_time_keeps_what_it_changed
         reopen(soft_ms: 300)
