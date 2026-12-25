@@ -11,10 +11,13 @@ while [ -L "$SELF" ]; do
 done
 ROOT=$(cd "$(dirname "$SELF")/.." && pwd)
 is_pin() { [ -x "$1" ] && [ "$("$1" -e 'print RUBY_VERSION' 2>/dev/null)" = "$PIN" ]; }
+# Set by chruby, RVM and others for the person's own Ruby. Together with GEM_HOME it hides the box Ruby's own gems, which
+# the guest needs to start.
+unset GEM_PATH
 for candidate in "${RWS_RUBY:-}" "$HOME/dev/cruby/install/bin/ruby" "$(command -v ruby 2>/dev/null)"; do
   if [ -n "$candidate" ] && is_pin "$candidate"; then
     RUBY_BOX=1 exec "$candidate" -W:no-experimental -E UTF-8 -I "$ROOT/core/lib" -I "$ROOT/agents/lib" "$ROOT/core/exe/rws" "$@"
   fi
 done
-echo "rws: Ruby $PIN with the box patches not found. Build it with box/build-ruby or set RWS_RUBY to its ruby." >&2
+echo "rws: Ruby $PIN with the box patches not found. Build it with $ROOT/box/build-ruby or set RWS_RUBY to its ruby." >&2
 exit 1
