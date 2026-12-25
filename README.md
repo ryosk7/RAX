@@ -36,6 +36,33 @@ The answer says what the agent would otherwise look up next:
 - values that are older than a file they were made from (`recs is older than what it was made from: app.log changed
   since`). This knows the files read with `File` and what builds on it, not those read with `IO.read`.
 
+## With and without rws
+
+Claude Code 2.1.352 with Claude Opus 5.5, three runs of each task without → with rws `a902d86`, on 2026-12-25:
+
+| Task | Right | Round trips | Cost |
+|---|---|---|---|
+| Carbon, PHP: move two keys in hundreds of locale files | 2/3 → 3/3 | 20.0 → 16.0 | $0.46 → $0.33 |
+| jq, C: change the argument order of four functions, over two sessions | 3/3 → 3/3 | 14.0 → 12.0 | $0.56 → $0.42 |
+| Request logs: other questions about the same data in five sessions | 3/3 → 3/3 | 24.3 → 20.0 | $0.65 → $0.54 |
+| Carbon, PHP: a bug fix (`briannesbitt__carbon-3005`) | 3/3 → 3/3 | 19.7 → 16.0 | $0.45 → $0.41 |
+| jq, C: a bug fix (`jqlang__jq-2750`) | 3/3 → 3/3 | 13.7 → 13.7 | $0.40 → $0.39 |
+| axum, Rust: a bug fix (`tokio-rs__axum-734`) | 3/3 → 3/3 | 8.3 → 8.0 | $0.16 → $0.17 |
+| Request logs: one report | 3/3 → 3/3 | 4.0 → 5.0 | $0.12 → $0.14 |
+| Sum of the means | 20/21 → 21/21 | 104.0 → 90.7 (-13%) | $2.80 → $2.40 (-14%) |
+
+It helps where an agent changes many places or comes back to the same data, and makes no clear difference to a small bug
+fix or a single report. What to know before relying on these numbers:
+
+- The sums of round trips and cost differ by more than chance explains (p about 0.01 or less, permutation test). Three
+  runs are too few to say so of one task. Time fell by 5%, within the noise.
+- The number of right answers shows no difference: the one wrong run failed only a test about the current time, and had
+  everything else right.
+- rws was improved while watching these same tasks, and four of the seven were written for this benchmark; the bug
+  fixes are from SWE-bench Multilingual. Tasks it has never seen may gain less.
+- Cost depends on how the prompt cache was hit, most of all in the jq change over two sessions. Without that task, cost
+  fell by 12%.
+
 ## Install
 
 Requirements: the CRuby that `box/build-ruby` builds from the `rws-master` branch, ruby master with rws's patches
