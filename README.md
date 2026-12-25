@@ -86,8 +86,9 @@ rws doctor
 
 Where that Ruby is installed somewhere else, set `RWS_RUBY` to its `ruby`.
 
-After updating the gem, run the setup again: the agent's settings name the installed version's files. To run a checkout
-of this repository instead, put its `bin/` on PATH (`export PATH="/path/to/rws/bin:$PATH"`).
+After updating the gem, run the setup again: the agent's settings name the installed version's files. Fixes to the Ruby
+come only with a new build: run `box/build-ruby` again, which first brings its source up to date, then `rws stop` in the
+projects whose session is running. To run a checkout of this repository instead, put its `bin/` on PATH (`export PATH="/path/to/rws/bin:$PATH"`).
 
 `rws setup claude` writes to `~/.claude`:
 

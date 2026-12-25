@@ -24,6 +24,9 @@ if ! git -C "$src" rev-parse --verify --quiet rws-master >/dev/null; then
   git -C "$src" fetch --depth 1 "$fork" rws-master:rws-master
 fi
 git -C "$src" switch rws-master
+# A source that is there already may be older than the branch. Commits of one's own are kept.
+git -C "$src" pull --ff-only "$fork" rws-master ||
+  echo "build-ruby: $src was not updated to the newest rws-master; building it as it is" >&2
 
 (cd "$src" && ./autogen.sh)
 build="$src/../build"
