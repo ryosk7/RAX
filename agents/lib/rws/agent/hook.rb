@@ -36,9 +36,33 @@ module RWS
         0
       end
 
+      # `rws hook after-search`: Claude Code's PostToolUse and PostToolUseFailure hook of its shell and search tools. After a
+      # grep it adds the definitions of the names searched for that the model has not seen, and is silent otherwise.
+      def after_search(stdin: $stdin, stdout: $stdout, env: ENV)
+        home = Store.home(env)
+        begin
+          input = JSON.parse(stdin.read.to_s)
+          given = input["tool_input"].is_a?(Hash) ? input["tool_input"] : {}
+          command = input["tool_name"] == "Grep" ? "grep '#{given['pattern'].to_s.delete("'")}'" : given["command"].to_s
+          return 0 unless command.include?("grep") || command.match?(/\b(?:rg|ag)\b/)
+
+          require "rws/agent/definitions"
+          shown = [JSON.generate(input["tool_response"] || input["error"]), transcript(input["transcript_path"])].join("\n")
+          text = Definitions.after(command, Store.project_root(input["cwd"] || Dir.pwd), shown)
+          stdout.write(JSON.generate(output(text, input["hook_event_name"] || "PostToolUse")) + "\n") if text
+        rescue StandardError => e
+          log(home, e, "after-search")
+        end
+        0
+      end
+
+      def transcript(path)
+        path.is_a?(String) && File.file?(path) ? File.read(path, encoding: Encoding::UTF_8).scrub : ""
+      end
+
       # Claude Code and Codex both read hook output as JSON whose additionalContext reaches the model; it is printed at
       # startup, on resume and after a compaction of the context.
-      def output(text) = { "hookSpecificOutput" => { "hookEventName" => "SessionStart", "additionalContext" => text } }
+      def output(text, event = "SessionStart") = { "hookSpecificOutput" => { "hookEventName" => event, "additionalContext" => text } }
 
       # knowledge: Knowledge.note for the project, or nil.
       def summary(index, knowledge = nil)
@@ -72,10 +96,10 @@ module RWS
 
       def clean(text, most = 200) = Terminal.sanitize(text.to_s)[0, most]
 
-      def log(home, error)
+      def log(home, error, hook = "session-start")
         Dir.mkdir(home, 0o700) unless File.directory?(home)
         File.open(File.join(home, "hook.log"), File::WRONLY | File::APPEND | File::CREAT, 0o600) do |f|
-          f.puts("#{Time.now.utc.strftime('%FT%TZ')} session-start: #{error.class}: #{error.message}")
+          f.puts("#{Time.now.utc.strftime('%FT%TZ')} #{hook}: #{error.class}: #{error.message}")
         end
       rescue SystemCallError
         nil

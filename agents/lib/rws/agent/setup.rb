@@ -41,6 +41,7 @@ module RWS
                          .sub("rws <<'EOF'\n", "rws -e '\n").sub("    EOF\n") { "    '\n\nWrite a single quote in the code as `'\\''`.\n" }.freeze
 
       HOOK = { "type" => "command", "command" => "#{BIN} hook session-start", "timeout" => 10 }.freeze
+      SEARCH_HOOK = { "type" => "command", "command" => "#{BIN} hook after-search", "timeout" => 5 }.freeze
 
       module_function
 
@@ -115,16 +116,18 @@ module RWS
         excluded = ((settings["sandbox"] ||= {})["excludedCommands"] ||= [])
         CLAUDE_COMMANDS.each { |c| excluded << c unless excluded.include?(c) }
         add_hook!(settings)
+        %w[PostToolUse PostToolUseFailure].each { add_hook!(settings, _1, SEARCH_HOOK, "Bash|Grep") }
+        settings
       end
 
-      # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape. rws's SessionStart hook is
+      # Claude Code's settings.json and Codex's hooks.json take hooks in the same shape. A hook of rws is
       # written in place where one is there (its command names this checkout's bin/rws, which may have moved), added
       # where none is.
-      def add_hook!(config)
-        groups = ((config["hooks"] ||= {})["SessionStart"] ||= [])
-        found = groups.flat_map { Array(_1["hooks"]) }.select { _1["command"].to_s.end_with?("rws hook session-start") }
-        found.each { _1.replace(HOOK.dup) }
-        groups << { "hooks" => [HOOK.dup] } if found.empty?
+      def add_hook!(config, event = "SessionStart", hook = HOOK, matcher = nil)
+        groups = ((config["hooks"] ||= {})[event] ||= [])
+        found = groups.flat_map { Array(_1["hooks"]) }.select { _1["command"].to_s.end_with?(hook["command"].delete_prefix(File.dirname(BIN) + "/")) }
+        found.each { _1.replace(hook.dup) }
+        groups << { "matcher" => matcher, "hooks" => [hook.dup] }.compact if found.empty?
         config
       end
 

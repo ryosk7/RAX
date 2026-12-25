@@ -12,6 +12,8 @@ module RWS
       ROOT = File.expand_path("../..", __dir__)
       HOOK = [{ "hooks" => [{ "type" => "command", "command" => "#{File.join(ROOT, 'bin', 'rws')} hook session-start",
                               "timeout" => 10 }] }].freeze
+      SEARCH_HOOK = [{ "matcher" => "Bash|Grep", "hooks" => [{ "type" => "command", "command" => "#{File.join(ROOT, 'bin', 'rws')} hook after-search",
+                                                               "timeout" => 5 }] }].freeze
 
       def test_there_is_no_mcp_server_or_plugin
         %w[core/lib/rws/mcp.rb .claude-plugin .codex-plugin .agents skills hooks].each do |path|
@@ -57,7 +59,7 @@ module RWS
           assert_equal "x", settings["model"]
           assert_equal ["Read", "Bash(rws)", "Bash(rws -e *)", "Bash(rws --timeout *)", "Bash(rws undo *)"], settings.dig("permissions", "allow")
           assert_equal ["rws", "rws -e *", "rws --timeout *", "rws undo *"], settings.dig("sandbox", "excludedCommands")
-          assert_equal HOOK, settings.dig("hooks", "SessionStart")
+          assert_equal({ "SessionStart" => HOOK, "PostToolUse" => SEARCH_HOOK, "PostToolUseFailure" => SEARCH_HOOK }, settings["hooks"])
           assert_equal 1, File.read(File.join(home, "CLAUDE.md")).scan(Setup::BEGIN_MARK).size
           assert_includes File.read(File.join(home, "CLAUDE.md")), "rws <<'EOF'"
         end
@@ -82,7 +84,7 @@ module RWS
           2.times { assert_equal 0, Setup.claude_project(project, out: StringIO.new) }
           settings = JSON.parse(File.read(File.join(project, ".claude", "settings.local.json")))
           assert_equal ["Bash(rws)", "Bash(rws -e *)", "Bash(rws --timeout *)", "Bash(rws undo *)"], settings.dig("permissions", "allow")
-          assert_equal HOOK, settings.dig("hooks", "SessionStart")
+          assert_equal({ "SessionStart" => HOOK, "PostToolUse" => SEARCH_HOOK, "PostToolUseFailure" => SEARCH_HOOK }, settings["hooks"])
           guide = File.read(File.join(project, "CLAUDE.md"))
           assert guide.start_with?("# project\n\n")
           assert_equal 1, guide.scan(Setup::BEGIN_MARK).size

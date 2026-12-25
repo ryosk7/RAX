@@ -15,6 +15,7 @@ module RWS
       TEXT
       HOOK_USAGE = <<~TEXT
         hook session-start    print the project's session summary (the agents' SessionStart hook)
+        hook after-search     add the definitions a search in the shell did not show (Claude Code's PostToolUse hook)
       TEXT
       HINT = "for Codex: rws setup codex"
       # Layer 2 names nothing of this checkout; this says where its box Ruby comes from.
@@ -56,6 +57,9 @@ module RWS
         in ["session-start"]
           require "rws/agent/hook"
           Hook.session_start
+        in ["after-search"]
+          require "rws/agent/hook"
+          Hook.after_search
         else CLI.usage
         end
       end

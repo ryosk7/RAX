@@ -35,6 +35,7 @@ Not goals:
 agent's shell ── rws <<'EOF' ───────┐   (runs outside the agent's sandbox: a rule or setting from rws setup)
                rws undo / reset ────┤
 agent's SessionStart hook ─> rws hook session-start (reads index.json and .rws/)
+Claude Code's PostToolUse hook ─> rws hook after-search (adds the definitions a grep did not show; no host)
                                     │ Unix socket /tmp/rws-<uid>/<hash>.sock (directory 0700, owned by the user)
                                     v
 host: rws host PROJECT (CRuby built from rws-master, RUBY_BOX=1, trusted, the user's rights)

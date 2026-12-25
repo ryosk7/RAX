@@ -53,7 +53,9 @@ rws doctor
 `rws setup claude` allows `rws` with code on its standard input and `rws undo` in `~/.claude/settings.json` and
 excludes them from the Bash sandbox (the box contains them; Claude Code 2.1.352 still sandboxes every command with a
 heredoc, so with that sandbox turned on use `rws -e 'CODE'`), adds the SessionStart hook that tells each session what
-the project's session holds, and adds a short section on what `rws` is for to `~/.claude/CLAUDE.md`. `rws setup codex`
+the project's session holds, a hook that adds to a `grep` the definitions of the names it searched for where nothing has
+shown them yet (at most 1,500 characters, and nothing after other commands), and adds a short section on what `rws` is
+for to `~/.claude/CLAUDE.md`. `rws setup codex`
 writes `~/.codex/rules/rws.rules`, which lets `rws -e` and `rws undo` run outside Codex's sandbox, the same hook in
 `~/.codex/hooks.json` (Codex asks you once to trust it) and the same section in `~/.codex/AGENTS.md`. Running it again
 rewrites them in place and keeps your other settings. To try rws in one project first, run `rws setup claude
