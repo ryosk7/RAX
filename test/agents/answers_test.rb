@@ -303,6 +303,10 @@ module RWS
         assert_equal %w[rows], index["shapes"].map { _1["name"] }
       end
 
+      def test_alternating_data_is_not_taken_for_all_the_same
+        assert_match(/"svc" => "a"\/"b"}/, say("r = Array.new(6000) { |i| { 'svc' => %w[a b][i % 2] } }; nil"))
+      end
+
       # Whatever plain data turns make and change, a new guest has what the old one had, shared in the same way.
       def test_random_sessions_survive_restarts
         random = Random.new(11)

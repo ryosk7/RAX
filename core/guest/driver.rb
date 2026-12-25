@@ -320,8 +320,12 @@ module RWS
       size > SHAPE_LOOKS ? "#{text} (from #{SHAPE_LOOKS} of #{size})" : text
     end
 
+    # One of each stretch, not always at the same place in it: of data that alternates, every sixth is always the same.
     def self.evenly(list, most = SHAPE_LOOKS)
-      list.size > most ? Array.new(most) { list[_1 * list.size / most] } : list
+      return list if list.size <= most
+
+      random = Random.new(1)
+      Array.new(most) { |i| list[(i + random.rand) * list.size / most] }
     end
 
     def self.kinds(list, depth = 0)
